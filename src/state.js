@@ -13,6 +13,7 @@ import {
   HOURS_PER_TURN,
   START_HOUR,
   BOSS_WARN_TURN,
+  BASE_MAX_FOCUS,
 } from "./data.js";
 import { sfx } from "./sfx.js";
 import { syncLootUid } from "./loot.js";
@@ -55,6 +56,8 @@ export function makeHero(classId, rng, idx) {
     xp: 0,
     hp: cls.hp,
     maxHp: cls.hp,
+    focus: BASE_MAX_FOCUS,
+    maxFocus: BASE_MAX_FOCUS,
     stats: { ...cls.stats },
     weapon: cls.weapon,
     armor: cls.armor,
@@ -79,7 +82,14 @@ export function newGameState(seedStr) {
     ap: AP_PER_TURN,
     turn: 1,
     gold: 60,
-    bag: { potion: 3, elixir: 0, bomb: 1, tonic: 0, scroll_map: 0 },
+    bag: {
+      potion: 3,
+      elixir: 0,
+      bomb: 1,
+      tonic: 0,
+      scroll_map: 0,
+      focus_crystal: 1,
+    },
     stash: [],
     phase: "explore", // explore | combat | event | town | over | won
     combat: null,
@@ -209,6 +219,8 @@ export function deserializeState(json) {
   for (const h of state.party) {
     h.defending = false;
     if (h.trinket === undefined) h.trinket = null;
+    if (h.maxFocus === undefined) h.maxFocus = BASE_MAX_FOCUS;
+    if (h.focus === undefined) h.focus = h.maxFocus;
   }
   syncLootUid(state);
   return state;

@@ -44,6 +44,7 @@ import {
 } from "./anim.js";
 import { roll3dDice, hide3dDice } from "./dice3d.js";
 import { getTileAt, getTileMods, battlefieldSig } from "./battlefield.js";
+import { hexNeighbors, hexKey } from "./hex.js";
 
 export function randomSeed() {
   const a = [
@@ -98,7 +99,9 @@ export function createView(game) {
   // локальное состояние интерфейса
   let selectedTarget = null;
   let moveMode = false;
+  let focusMode = false;
   let eventHeroId = null;
+  let eventFocus = 0;
   let shrineHeroId = null;
   let equipFor = null;
   let localModal = null; // 'help' | 'loot' | 'newgame' | 'potion'
@@ -112,6 +115,7 @@ export function createView(game) {
   let lastTipKey = null;
   let lootState = null;
   let shownGold = null;
+  let exploreTrack = "explore";
 
   const view = {
     renderer: null,
@@ -123,11 +127,28 @@ export function createView(game) {
     openLoot,
     openHelp: () => openLocal("help", helpHtml()),
   };
+  const touchesOtherZone = (s, q, r, otherZone) =>
+    hexNeighbors(q, r).some(([nq, nr]) => {
+      const n = s.map.cells.get(hexKey(nq, nr));
+      return n && n.terrain !== "water" && n.zone === otherZone;
+    });
+
   const desiredTrack = () => {
     const s = game.state;
     if (s.phase === "combat") return s.combat?.boss ? "boss" : "combat";
-    if (s.phase === "town") return "town";
-    return "explore";
+    const cell = s.map.cells.get(hexKey(s.pos.q, s.pos.r));
+    if (s.phase === "town") {
+      if (cell) exploreTrack = cell.zone === 2 ? "explore2" : "explore";
+      return "town";
+    }
+    if (!game.moving && cell) {
+      if (cell.zone === 2 && !touchesOtherZone(s, s.pos.q, s.pos.r, 1)) {
+        exploreTrack = "explore2";
+      } else if (cell.zone === 1 && !touchesOtherZone(s, s.pos.q, s.pos.r, 2)) {
+        exploreTrack = "explore";
+      }
+    }
+    return exploreTrack;
   };
   music.unlock(desiredTrack);
 
@@ -189,6 +210,13 @@ export function createView(game) {
         const active = act && act.kind === "hero" && act.ref.id === h.id;
         const hpPct = Math.round((h.hp / h.maxHp) * 100);
         const xpPct = Math.round((h.xp / xpNext(h.level)) * 100);
+        const curFocus = h.focus ?? 0;
+        const maxFocus = h.maxFocus ?? 3;
+        const focusPips =
+          "⚡".repeat(curFocus) +
+          `<span class="spent">${"·".repeat(Math.max(0, maxFocus - curFocus))}</span>`;
+        const canDashAp =
+          s.phase === "explore" && !game.moving && !down && curFocus > 0;
         const stats = Object.entries(h.stats)
           .map(
             ([k, v]) =>
@@ -212,6 +240,11 @@ export function createView(game) {
         <div class="bar hp"><i style="width:${hpPct}%"></i></div>
         <div class="bar-label"><span>Опыт</span><span>${h.xp}/${xpNext(h.level)}</span></div>
         <div class="bar xp"><i style="width:${xpPct}%"></i></div>
+        <div class="focus-row">
+          <span class="focus-lbl">Фокус</span>
+          <span class="focus-pips" title="Фокус: тратится в бою, событиях и на +1 ОД">${focusPips}</span>
+          ${canDashAp ? `<button class="btn small focus-dash" data-action="focus-ap" data-hero="${h.id}" title="Потратить 1 Фокус: +1 ОД на этот ход">+1 ОД</button>` : ""}
+        </div>
         <div class="hero-stats">${stats}</div>
         <div class="hero-equip">
           ${chip(w, "✊ без оружия")}
@@ -476,7 +509,12 @@ export function createView(game) {
 
     const act = activeUnit(s);
     const heroTurn = act && act.kind === "hero" && !c.over && !c.busy;
-    if (!heroTurn) moveMode = false;
+    if (!heroTurn) {
+      moveMode = false;
+      focusMode = false;
+    } else if ((act.ref.focus || 0) <= 0) {
+      focusMode = false;
+    }
     const canMoveHero = !!(heroTurn && moveMode);
 
     const gridSig =
@@ -603,8 +641,12 @@ export function createView(game) {
         if (activeStats && !dead) {
           const aTile = getTileMods(c, "hero", act.ref);
           const eTile = getTileMods(c, "enemy", e);
+          const focusAcc = focusMode ? 0.25 : 0;
           const pct = Math.round(
-            calcHitChance(activeStats.acc + aTile.acc, e.eva + eTile.eva) * 100,
+            calcHitChance(
+              activeStats.acc + aTile.acc + focusAcc,
+              e.eva + eTile.eva,
+            ) * 100,
           );
           chanceEl.textContent = `🎯 ${pct}%`;
           chanceEl.className =
@@ -625,14 +667,17 @@ export function createView(game) {
     els.battleRoot.querySelector(".battle-timeline").innerHTML =
       timelineHtml(s);
 
+    const heroFocus = act && act.kind === "hero" ? act.ref.focus || 0 : 0;
     const status = c.over
       ? "Бой окончен."
       : c.busy
         ? "…"
         : heroTurn
           ? moveMode
-            ? `Ход: ${esc(act.ref.name)} — нажмите на свободную клетку на своей стороне (Esc — отмена)`
-            : `Ход: ${esc(act.ref.name)} — выберите цель и действие`
+            ? `Ход: ${esc(act.ref.name)} — выберите свободную клетку (${focusMode ? "⚡ Рывок без траты хода" : "тратит ход"}, Esc — отмена)`
+            : focusMode
+              ? `⚡ Фокус активен: ${esc(act.ref.name)} (+25% точн., +15% крит, +2 пробитие или ⚡ Рывок)`
+              : `Ход: ${esc(act.ref.name)} — выберите цель и действие`
           : `${esc(act ? act.ref.name : "Враг")} готовится к действию…`;
     els.battleRoot.querySelector(".battle-status").textContent = status;
 
@@ -653,9 +698,10 @@ export function createView(game) {
         : "";
 
     els.battleRoot.querySelector(".battle-actions").innerHTML = `
+      <button class="btn focus-btn${focusMode ? " active" : ""}" data-action="combat-focus-toggle" ${heroTurn && heroFocus > 0 ? "" : "disabled"} title="Потратить 1 Фокус: усилить атаку/скилл (+25% точн., +15% крит, +2 пробитие) ИЛИ сделать шаг без траты хода">⚡ Фокус (${heroFocus})</button>
       <button class="btn primary" data-action="combat-attack" ${heroTurn && selectedTarget ? "" : "disabled"}>⚔️ Атака</button>
       ${skillBtns}
-      <button class="btn${moveMode ? " primary" : ""}" data-action="combat-move-toggle" ${heroTurn ? "" : "disabled"} title="Перейти на свободную клетку вашей сетки (тратит ход)">👣 Шаг</button>
+      <button class="btn${moveMode ? " primary" : ""}" data-action="combat-move-toggle" ${heroTurn ? "" : "disabled"} title="${focusMode ? "Рывок за 1 Фокус: переместиться БЕЗ траты хода!" : "Перейти на свободную клетку вашей сетки (тратит ход)"}">${focusMode ? "⚡ Рывок" : "👣 Шаг"}</button>
       <button class="btn" data-action="combat-defend" ${heroTurn ? "" : "disabled"}>🛡️ Защита</button>
       <button class="btn" data-action="combat-potion" ${canPotion ? "" : "disabled"}>🧪 Зелье (${potions})</button>
       <button class="btn" data-action="combat-bomb" ${heroTurn && bombs > 0 ? "" : "disabled"}>💣 Бомба (${bombs})</button>
@@ -830,10 +876,16 @@ export function createView(game) {
     if (lastEventRef !== pe) {
       lastEventRef = pe;
       eventHeroId = null;
+      eventFocus = 0;
     }
     const meta = STAT_META[def.stat];
 
     if (!pe.result) {
+      const pickedHero = s.party.find((h) => h.id === eventHeroId && h.hp > 0);
+      const maxFocusUse = pickedHero
+        ? Math.min(pickedHero.focus || 0, def.dice)
+        : 0;
+      eventFocus = Math.min(eventFocus, maxFocusUse);
       const cards = s.party
         .map((h) => {
           const down = h.hp <= 0;
@@ -843,17 +895,28 @@ export function createView(game) {
           <div class="pc-big">${h.emoji}</div>
           <div class="pc-name">${esc(h.name)}</div>
           <div class="pc-sub">${meta.icon} ${meta.name}: ${val} · успех на d6 ≤ ${th} (${Math.round((th / 6) * 100)}%)</div>
-          <div class="pc-sub">ОЗ: ${h.hp}/${h.maxHp}${down ? " · без сознания" : ""}</div>
+          <div class="pc-sub">ОЗ: ${h.hp}/${h.maxHp} · ⚡ ${h.focus || 0}/${h.maxFocus || 3}${down ? " · без сознания" : ""}</div>
         </button>`;
         })
         .join("");
+      const focusPicker = pickedHero
+        ? `<div class="focus-event-bar">
+            <span>⚡ Вложить Фокус (гарантирует успехи):</span>
+            <div class="focus-stepper">
+              <button class="btn small" data-action="event-focus" data-delta="-1" ${eventFocus <= 0 ? "disabled" : ""}>−</button>
+              <b>${eventFocus} / ${maxFocusUse}</b>
+              <button class="btn small" data-action="event-focus" data-delta="1" ${eventFocus >= maxFocusUse ? "disabled" : ""}>＋</button>
+            </div>
+          </div>`
+        : "";
       return `<div class="modal-title">🎲 ${esc(def.title)}</div>
         <div class="modal-sub">${esc(def.text)}</div>
         <div><span class="stat-req">${meta.icon} Проверка: ${meta.name}</span>
         <span class="modal-sub" style="margin-left:8px">${def.dice} куба d6 · нужно успехов: ${def.need}</span></div>
         <div class="modal-section"><h3>Кто попытается?</h3><div class="pick-row">${cards}</div></div>
+        ${focusPicker}
         <div class="modal-actions">
-          <button class="btn primary big" data-action="event-roll" ${eventHeroId ? "" : "disabled"}>🎲 Бросить кости</button>
+          <button class="btn primary big" data-action="event-roll" ${eventHeroId ? "" : "disabled"}>🎲 Бросить кости${eventFocus > 0 ? ` (⚡ −${eventFocus})` : ""}</button>
         </div>`;
     }
 
@@ -897,7 +960,7 @@ export function createView(game) {
     const dice = pe.result.rolls
       .map(
         (r, i) =>
-          `<span class="die ${r.ok ? "ok" : "fail"}" style="${animate2d ? `animation-delay:${i * 0.28}s` : "animation:none"}">${DICE_FACES[r.v - 1]}</span>`,
+          `span class="die ${r.ok ? "ok" : "fail"}${r.focused ? " focused" : ""}" style="${animate2d ? `animation-delay:${i * 0.28}s` : "animation:none"}">${DICE_FACES[r.v - 1]}</span>`,
       )
       .join("");
 
@@ -990,7 +1053,7 @@ export function createView(game) {
             <span class="tp-emoji">${h.emoji}</span>
             <div>
               <div class="tp-name">${esc(h.name)} <span class="tp-lvl">ур. ${h.level}</span></div>
-              <div class="tp-class">${cls.name} · ОЗ ${h.hp}/${h.maxHp}</div>
+              <div class="tp-class">${cls.name} · ОЗ ${h.hp}/${h.maxHp} · ⚡ ${h.focus ?? 0}/${h.maxFocus ?? 3}</div>
             </div>
             <div class="tp-stats">${stats}</div>
           </div>
@@ -1067,7 +1130,9 @@ export function createView(game) {
         .join("")}</div></div>`
       : "";
 
-    const needRest = s.party.some((h) => h.hp < h.maxHp);
+    const needRest = s.party.some(
+      (h) => h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3),
+    );
     return `<div class="town-layout">
       <div class="town-main">
         <div class="modal-title">🏰 ${esc(cell ? cell.name || "Город" : "Город")}</div>
@@ -1076,7 +1141,7 @@ export function createView(game) {
         ${equipPick}
         ${sellBlock}
         <div class="modal-actions">
-          <button class="btn" data-action="rest" ${gold >= 15 && needRest ? "" : "disabled"}>🛏️ Ночлег — 15🪙 (полное лечение)</button>
+          <button class="btn" data-action="rest" ${gold >= 15 && needRest ? "" : "disabled"}>🛏️ Ночлег — 15🪙 (ОЗ и Фокус)</button>
           <button class="btn primary" data-action="leave-town">Покинуть город</button>
         </div>
       </div>
@@ -1362,17 +1427,22 @@ export function createView(game) {
 
   function potionHtml(s) {
     const item = CONSUMABLES[potionItem];
+    const isFocus = item.kind === "focus";
     const cards = s.party
-      .map(
-        (
-          h,
-        ) => `<button class="pick-card" data-action="potion-hero" data-hero="${h.id}" ${h.hp <= 0 || h.hp >= h.maxHp ? "disabled" : ""}>
+      .map((h) => {
+        const full = isFocus
+          ? (h.focus ?? 0) >= (h.maxFocus ?? 3)
+          : h.hp >= h.maxHp;
+        return `<button class="pick-card" data-action="potion-hero" data-hero="${h.id}" ${h.hp <= 0 || full ? "disabled" : ""}>
       <div class="pc-big">${h.emoji}</div><div class="pc-name">${esc(h.name)}</div>
-      <div class="pc-sub">ОЗ: ${h.hp}/${h.maxHp}${h.hp <= 0 ? " · без сознания" : ""}</div></button>`,
-      )
+      <div class="pc-sub">${isFocus ? `Фокус: ${h.focus ?? 0}/${h.maxFocus ?? 3} ⚡` : `ОЗ: ${h.hp}/${h.maxHp}`}${h.hp <= 0 ? " · без сознания" : ""}</div></button>`;
+      })
       .join("");
+    const prompt = isFocus
+      ? `Кому восстановить Фокус (+${item.focus} ⚡)?`
+      : `Кого вылечить (+${item.heal} ОЗ)?`;
     return `<div class="modal-title">${item.emoji} ${item.name}</div>
-      <div class="modal-sub">Кого вылечить (+${item.heal} ОЗ)? В сумке: ${s.bag[potionItem] || 0}.</div>
+      <div class="modal-sub">${prompt} В сумке: ${s.bag[potionItem] || 0}.</div>
       <div class="pick-row">${cards}</div>
       <div class="modal-actions"><button class="btn" data-action="close-local">Отмена</button></div>`;
   }
@@ -1469,13 +1539,19 @@ export function createView(game) {
     diceAnimating = false;
     selectedTarget = null;
     moveMode = false;
+    focusMode = false;
     eventHeroId = null;
+    eventFocus = 0;
     shrineHeroId = null;
     equipFor = null;
     lastEventRef = null;
     lastCombatRef = null;
     lastGridSig = "";
     shownGold = null;
+    const cell = game.state.map.cells.get(
+      hexKey(game.state.pos.q, game.state.pos.r),
+    );
+    exploreTrack = cell?.zone === 2 ? "explore2" : "explore";
     hide3dDice();
     if (stopBattleShader) {
       stopBattleShader();
@@ -1508,13 +1584,24 @@ export function createView(game) {
     const action = el.dataset.action;
     const s = game.state;
     switch (action) {
-      case "combat-skill":
+      case "focus-ap":
+        game.spendFocusForAp(el.dataset.hero);
+        break;
+      case "combat-focus-toggle":
+        focusMode = !focusMode;
+        refresh();
+        break;
+      case "combat-skill": {
+        const useFocus = focusMode;
         moveMode = false;
+        focusMode = false;
         game.combatAction("skill", {
           skillId: el.dataset.skill,
           targetUid: selectedTarget,
+          focused: useFocus,
         });
         break;
+      }
       case "end-turn":
         game.endTurn();
         break;
@@ -1598,23 +1685,35 @@ export function createView(game) {
         moveMode = !moveMode;
         refresh();
         break;
-      case "combat-move":
+      case "combat-move": {
+        const useFocus = focusMode;
         moveMode = false;
+        focusMode = false;
         game.combatAction("move", {
           row: Number(el.dataset.row),
           col: Number(el.dataset.col),
+          focused: useFocus,
         });
         break;
-      case "combat-attack":
+      }
+      case "combat-attack": {
+        const useFocus = focusMode;
         moveMode = false;
-        game.combatAction("attack", selectedTarget);
+        focusMode = false;
+        game.combatAction("attack", {
+          targetUid: selectedTarget,
+          focused: useFocus,
+        });
         break;
+      }
       case "combat-defend":
         moveMode = false;
+        focusMode = false;
         game.combatAction("defend");
         break;
       case "combat-potion":
         moveMode = false;
+        focusMode = false;
         game.combatAction(
           "potion",
           (s.bag.potion || 0) > 0 ? "potion" : "elixir",
@@ -1622,14 +1721,20 @@ export function createView(game) {
         break;
       case "combat-flee":
         moveMode = false;
+        focusMode = false;
         game.combatAction("flee");
         break;
       case "event-hero":
         eventHeroId = el.dataset.hero;
+        eventFocus = 0;
+        refresh();
+        break;
+      case "event-focus":
+        eventFocus = Math.max(0, eventFocus + Number(el.dataset.delta || 0));
         refresh();
         break;
       case "event-roll":
-        game.resolveDice(eventHeroId);
+        game.resolveDice(eventHeroId, eventFocus);
         break;
       case "event-continue":
         diceAnimating = false;
@@ -1653,6 +1758,8 @@ export function createView(game) {
         break;
       }
       case "combat-bomb":
+        moveMode = false;
+        focusMode = false;
         game.combatAction("bomb");
         break;
       case "equip-hero": {
@@ -1698,7 +1805,7 @@ export function createView(game) {
           if (s.phase === "combat") game.combatAction("bomb");
           else toast("Бомбу можно бросить только в бою!");
         } else if (s.phase === "explore") {
-          if (item.kind === "heal") {
+          if (item.kind === "heal" || item.kind === "focus") {
             potionItem = id;
             openLocal("potion", potionHtml(s));
           } else {

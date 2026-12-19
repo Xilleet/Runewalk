@@ -68,9 +68,10 @@ export function shrineBless(state, hero, stat) {
     hero.maxHp += 2;
     hero.hp += 2;
   }
+  hero.focus = hero.maxFocus;
   addLog(
     state,
-    `🗿 Святилище озаряет ${hero.name}: +1 ${stat === "str" ? "Силы" : stat === "agi" ? "Ловкости" : stat === "int" ? "Разума" : "Стойкости"}.`,
+    `🗿 Святилище озаряет ${hero.name}: +1 ${stat === "str" ? "Силы" : stat === "agi" ? "Ловкости" : stat === "int" ? "Разума" : "Стойкости"} и полный Фокус ⚡.`,
     "epic",
   );
 }
@@ -78,7 +79,13 @@ export function shrineBless(state, hero, stat) {
 export function chestLoot(state) {
   const gold = state.rng.int(20, 48);
   const potions = state.rng.int(1, 2);
-  const bonusDrop = state.rng.pick(["bomb", "tonic", "scroll_map", "elixir"]);
+  const bonusDrop = state.rng.pick([
+    "bomb",
+    "tonic",
+    "scroll_map",
+    "elixir",
+    "focus_crystal",
+  ]);
   const xp = 12;
   const item = rollLootItem(
     state.rng,

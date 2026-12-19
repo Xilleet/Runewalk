@@ -583,7 +583,17 @@ export const CONSUMABLES = {
     price: 16,
     desc: "В пути: открывает карту на 4 гекса",
   },
+  focus_crystal: {
+    name: "Кристалл фокуса",
+    emoji: "💠",
+    kind: "focus",
+    focus: 2,
+    price: 22,
+    desc: "+2 Фокуса герою",
+  },
 };
+
+export const BASE_MAX_FOCUS = 3;
 
 // Враги. tier — ярус сложности (растёт с ходами).
 export const ENEMIES = {

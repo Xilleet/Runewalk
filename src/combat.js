@@ -545,7 +545,10 @@ export function performAttack(state, attacker, target, opts = {}) {
     if (result.crit) dmg = Math.round(dmg * 1.7);
     const effDef = opts.ignoreDef
       ? 0
-      : Math.max(0, d.def + dTile.def - (a.pierce || 0));
+      : Math.max(
+          0,
+          d.def + dTile.def - ((a.pierce || 0) + (opts.pierceBonus || 0)),
+        );
     dmg = Math.max(1, dmg - effDef);
     if (target.ref.defending) dmg = Math.ceil(dmg / 2);
     if (cover.covered)
@@ -605,9 +608,10 @@ export function performAttack(state, attacker, target, opts = {}) {
   const coverTag = cover.covered
     ? ` (🧱 −${Math.round(cover.reduction * 100)}%)`
     : "";
+  const focusTag = opts.focused ? "⚡ " : "";
   const line = !hit
-    ? `${aName} промахивается по ${tName}.`
-    : `${aName} ${result.crit ? "💥 критически бьёт" : "бьёт"} ${tName}: −${result.dmg} ОЗ.${coverTag}${result.stunned ? " 💫 Оглушение!" : ""}`;
+    ? `${focusTag}${aName} промахивается по ${tName}.`
+    : `${focusTag}${aName} ${result.crit ? "💥 критически бьёт" : "бьёт"} ${tName}: −${result.dmg} ОЗ.${coverTag}${result.stunned ? " 💫 Оглушение!" : ""}`;
   c.log.push({ text: line, cls: hit ? "cl-hit" : "cl-miss" });
 
   for (const sp of result.splash) {
@@ -656,10 +660,17 @@ export function performAttack(state, attacker, target, opts = {}) {
   return result;
 }
 
-export function performSkill(state, attacker, skillId, targetEnemy) {
+export function performSkill(
+  state,
+  attacker,
+  skillId,
+  targetEnemy,
+  optsIn = {},
+) {
   const hero = attacker.ref;
   const c = state.combat;
   const sk = SKILLS[skillId];
+  const focused = !!optsIn.focused;
   hero.cds = hero.cds || {};
   hero.cds[skillId] = sk.cd;
 
@@ -667,7 +678,7 @@ export function performSkill(state, attacker, skillId, targetEnemy) {
     hero.defending = true;
     const heal = Math.min(
       hero.maxHp - hero.hp,
-      3 + Math.floor(hero.stats.vit / 3),
+      3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0),
     );
     hero.hp += heal;
     const backAllies = state.party
@@ -725,6 +736,12 @@ export function performSkill(state, attacker, skillId, targetEnemy) {
   else if (skillId === "frost_bolt")
     opts = { dmgMult: 0.8, accBonus: 0.1, noCleave: true };
 
+  if (focused) {
+    opts.accBonus = (opts.accBonus || 0) + 0.25;
+    opts.critBonus = (opts.critBonus || 0) + 0.15;
+    opts.pierceBonus = (opts.pierceBonus || 0) + 2;
+    opts.focused = true;
+  }
   const res = performAttack(state, attacker, target, opts);
   if (!res.hit) return res;
 
@@ -954,7 +971,14 @@ export function combatRewards(state) {
 
   let drop = null;
   if (state.rng.chance(0.4)) {
-    drop = state.rng.pick(["potion", "bomb", "tonic", "scroll_map", "elixir"]);
+    drop = state.rng.pick([
+      "potion",
+      "bomb",
+      "tonic",
+      "scroll_map",
+      "elixir",
+      "focus_crystal",
+    ]);
     state.bag[drop] = (state.bag[drop] || 0) + 1;
   }
 

@@ -881,3 +881,65 @@ kbd {
   0%, 100% { transform: translateY(0); }
   45% { transform: translateY(-7px) scale(1.03); }
 }
+
+/* ---------- Фокус ---------- */
+.focus-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 11px;
+}
+.focus-lbl {
+  color: var(--muted);
+}
+.focus-pips {
+  letter-spacing: 2px;
+  color: var(--gold-bright);
+  font-size: 12px;
+}
+.focus-pips .spent {
+  color: #485068;
+}
+.btn.focus-dash {
+  margin-left: auto;
+  padding: 1px 7px;
+  font-size: 10.5px;
+  border-color: #705b24;
+  color: var(--gold-bright);
+}
+
+.btn.focus-btn {
+  border-color: #5c4a1e;
+  color: var(--gold-bright);
+}
+.btn.focus-btn.active {
+  background: linear-gradient(180deg, #54421a, #362a0f);
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 14px rgba(242, 201, 107, 0.45);
+}
+
+.focus-event-bar {
+  margin-top: 12px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: rgba(212, 169, 78, 0.08);
+  border: 1px solid #5c4a1e;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.focus-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--gold-bright);
+}
+
+.die.focused {
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px var(--gold-bright), 0 0 14px rgba(242, 201, 107, 0.55);
+}

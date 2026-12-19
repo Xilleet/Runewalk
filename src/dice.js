@@ -13,17 +13,24 @@ export function statThreshold(stat) {
   return Math.max(1, Math.min(6, Math.round(statChance(stat) * 6)));
 }
 
-export function rollSkillCheck(rng, stat, diceCount = 5) {
+export function rollSkillCheck(rng, stat, diceCount = 5, focusSpent = 0) {
   const threshold = statThreshold(stat);
+  const guaranteed = Math.min(diceCount, Math.max(0, focusSpent | 0));
   const rolls = [];
   let successes = 0;
   for (let i = 0; i < diceCount; i++) {
-    const v = rng.int(1, 6);
-    const ok = v <= threshold;
-    if (ok) successes++;
-    rolls.push({ v, ok });
+    if (i < guaranteed) {
+      const v = rng.int(1, threshold);
+      successes++;
+      rolls.push({ v, ok: true, focused: true });
+    } else {
+      const v = rng.int(1, 6);
+      const ok = v <= threshold;
+      if (ok) successes++;
+      rolls.push({ v, ok, focused: false });
+    }
   }
-  return { rolls, successes, threshold, stat };
+  return { rolls, successes, threshold, stat, focusSpent: guaranteed };
 }
 
 export const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];

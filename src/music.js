@@ -172,6 +172,99 @@ const SONG_EXPLORE = [
   102,
 ];
 
+// ---------- Проклятые земли (Зона 2) ----------
+const INST_Z2 = [
+  [0.58, 0, 220, 0.03, 0.24, 0.34, 1, 0.7], // 0: тревожный лид (A3)
+  [0.55, 0, 110, 0.02, 0.28, 0.25, 2, 0.65], // 1: тяжёлый бас (A2)
+  [0.32, 0, 440, 0.01, 0.04, 0.24, 0, 1.1], // 2: холодный перезвон (A4)
+  [0.3, 0, 75, 0, 0.04, 0.1, 4, 1.4, -6], // 3: глухой пульс
+];
+
+const PAT_Z2_A = [
+  N(
+    0,
+    -0.2,
+    "D4 . F4 . | Eb4 . D4 . | C4 . D4 Eb4 | D4 . A3 . | Bb3 . D4 . | C#4 . A3 . | G3 A3 Bb3 . | A3 . . .",
+    "A3",
+  ),
+  N(
+    1,
+    0.1,
+    "D2 . . . | Eb2 . . . | C2 . . . | D2 . A2 . | Bb1 . . . | A2 . . . | G2 . Bb1 . | A2 . . .",
+    "A2",
+  ),
+  N(
+    2,
+    0.28,
+    ". D4:0.35 F4:0.35 A4:0.35 | . Eb4:0.35 G4:0.35 Bb4:0.35 | . C4:0.35 Eb4:0.35 G4:0.35 | . D4:0.35 F4:0.35 A4:0.35 | . Bb3:0.35 D4:0.35 F4:0.35 | . A4:0.35 C#5:0.35 E5:0.35 | . G4:0.35 Bb4:0.35 D5:0.35 | . A4:0.35 C#5:0.35 E5:0.35",
+    "A4",
+  ),
+  N(
+    3,
+    0.0,
+    "A3 . . . | . . A3:0.35 . | A3 . . . | . . A3:0.45 . | A3 . . . | . . A3:0.35 . | A3 . A3:0.4 . | A3 . A3:0.5 .",
+    "A3",
+  ),
+];
+const PAT_Z2_B = [
+  N(
+    0,
+    -0.2,
+    "A4 . G4 . | F4 . Eb4 . | D4 . F4 G4 | A4 . . . | Bb4 . A4 G4 | F4 . E4 . | D4 Eb4 C#4 . | D4 . . .",
+    "A3",
+  ),
+  N(
+    1,
+    0.1,
+    "D2 . A2 . | F2 . C2 . | Bb1 . F2 . | A2 . E2 . | G2 . D2 . | Bb1 . G2 . | A2 . E2 . | D2 . . .",
+    "A2",
+  ),
+  N(
+    2,
+    0.28,
+    ". D4:0.35 A4:0.35 D5:0.35 | . F4:0.35 A4:0.35 C5:0.35 | . Bb3:0.35 D4:0.35 F4:0.35 | . A4:0.35 C#5:0.35 E5:0.35 | . G4:0.35 Bb4:0.35 D5:0.35 | . F4:0.35 A4:0.35 D5:0.35 | . A4:0.35 C#5:0.35 E5:0.35 | . D4:0.35 F4:0.35 A4:0.35",
+    "A4",
+  ),
+  N(
+    3,
+    0.0,
+    "A3 . A3:0.35 . | . . A3:0.5 . | A3 . A3:0.35 . | . . A3:0.5 . | A3 . A3:0.4 . | . . A3:0.5 . | A3 . A3:0.5 A3:0.35 | A3 . . .",
+    "A3",
+  ),
+];
+const PAT_Z2_C = [
+  N(
+    0,
+    -0.2,
+    "D4 . . . | . F4 Eb4 D4 | C4 . . . | . . D4 Eb4 | F4 . . . | G4 F4 Eb4 D4 | C#4 . E4 . | D4 . . .",
+    "A3",
+  ),
+  N(
+    1,
+    0.1,
+    "D2 . . . | . . A2 . | C2 . . . | . . G2 . | Bb1 . . . | . . G2 . | A2 . . . | D2 . A2 .",
+    "A2",
+  ),
+  N(
+    2,
+    0.28,
+    "D5:0.35 . A4:0.25 . | F4:0.3 . . . | C5:0.35 . G4:0.25 . | Eb4:0.3 . . . | Bb4:0.35 . F4:0.25 . | D4:0.3 . . . | A4:0.35 . C#5:0.3 . | D5:0.3 . . .",
+    "A4",
+  ),
+  N(
+    3,
+    0.0,
+    "A3 . . . | . . . . | A3:0.5 . . . | . . A3:0.3 . | A3 . . . | . . . . | A3:0.5 . A3:0.35 . | A3 . . .",
+    "A3",
+  ),
+];
+const SONG_EXPLORE_Z2 = [
+  INST_Z2,
+  [PAT_Z2_A, PAT_Z2_B, PAT_Z2_C],
+  [0, 1, 0, 2, 1, 2],
+  92,
+];
+
 // ---------- Город / таверна ----------
 const PAT_TOWN_A = [
   N(
@@ -365,33 +458,67 @@ function buildSong(instruments, patterns, sequence, bpm = 125) {
   ];
 }
 
-function playLoop([left, right], vol = 0.24) {
+function playLoop([left, right], vol = 0.24, fadeInSec = 0.25) {
   const ac = ZZFX.audioContext;
   if (ac.state === "suspended") ac.resume();
   const buf = ac.createBuffer(2, left.length, ZZFX.sampleRate);
   buf.getChannelData(0).set(left);
   buf.getChannelData(1).set(right);
   const gain = ac.createGain();
-  gain.gain.value = vol;
+  const now = ac.currentTime;
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(vol, now + fadeInSec);
   gain.connect(ac.destination);
   const src = ac.createBufferSource();
   src.buffer = buf;
   src.loop = true;
   src.connect(gain);
   src.start();
-  return src;
+  return { src, gain };
 }
 
 const TRACKS = {
   explore: SONG_EXPLORE,
+  explore2: SONG_EXPLORE_Z2,
   town: SONG_TOWN,
   combat: SONG_COMBAT,
   boss: SONG_BOSS,
 };
 const cache = {};
-let activeNode = null;
+let activeEntry = null;
+const fadingOut = new Set();
 let currentTrack = null;
 let started = false;
+
+function fadeOutEntry(entry, fadeSec = 0) {
+  if (!entry) return;
+  if (fadeSec <= 0) {
+    clearTimeout(entry.timer);
+    try {
+      entry.src.stop();
+    } catch {
+      /* ignore */
+    }
+    try {
+      entry.gain.disconnect();
+    } catch {
+      /* ignore */
+    }
+    fadingOut.delete(entry);
+    return;
+  }
+  const ac = ZZFX.audioContext;
+  const now = ac.currentTime;
+  try {
+    entry.gain.gain.cancelScheduledValues(now);
+    entry.gain.gain.setValueAtTime(entry.gain.gain.value, now);
+    entry.gain.gain.linearRampToValueAtTime(0, now + fadeSec);
+  } catch {
+    /* ignore */
+  }
+  fadingOut.add(entry);
+  entry.timer = setTimeout(() => fadeOutEntry(entry, 0), fadeSec * 1000 + 90);
+}
 
 export const music = {
   muted: false,
@@ -402,26 +529,31 @@ export const music = {
     } catch {
       /* ignore */
     }
-    if (trackName === currentTrack && activeNode) return;
-    this.stop();
+    if (trackName === currentTrack && activeEntry) return;
+
+    const isBattle = trackName === "combat" || trackName === "boss";
+    const wasBattle = currentTrack === "combat" || currentTrack === "boss";
+    const fadeSec = !currentTrack ? 0.25 : isBattle || wasBattle ? 0.35 : 1.4;
+
+    if (activeEntry) {
+      fadeOutEntry(activeEntry, fadeSec);
+      activeEntry = null;
+    }
     currentTrack = trackName;
     try {
       if (!cache[trackName]) cache[trackName] = buildSong(...TRACKS[trackName]);
-      activeNode = playLoop(cache[trackName], 0.24);
+      activeEntry = playLoop(cache[trackName], 0.24, fadeSec);
     } catch {
       currentTrack = null;
-      activeNode = null;
+      activeEntry = null;
     }
   },
   stop() {
-    if (activeNode) {
-      try {
-        activeNode.stop();
-      } catch {
-        /* ignore */
-      }
-      activeNode = null;
+    if (activeEntry) {
+      fadeOutEntry(activeEntry, 0);
+      activeEntry = null;
     }
+    for (const entry of [...fadingOut]) fadeOutEntry(entry, 0);
     currentTrack = null;
   },
   toggle() {

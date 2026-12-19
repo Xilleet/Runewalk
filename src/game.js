@@ -322,9 +322,24 @@ export class Game {
     const hero = act.ref;
 
     if (action === "attack") {
-      const target = c.enemies.find((e) => e.uid === payload && e.hp > 0);
+      const targetUid =
+        typeof payload === "object" ? payload?.targetUid : payload;
+      const focused = !!(
+        typeof payload === "object" &&
+        payload?.focused &&
+        hero.focus > 0
+      );
+      const target = c.enemies.find((e) => e.uid === targetUid && e.hp > 0);
       if (!target) return;
-      const result = performAttack(s, act, { kind: "enemy", ref: target });
+      if (focused) hero.focus--;
+      const result = performAttack(
+        s,
+        act,
+        { kind: "enemy", ref: target },
+        focused
+          ? { accBonus: 0.25, critBonus: 0.15, pierceBonus: 2, focused: true }
+          : {},
+      );
       c.busy = true;
       this.fx({
         type: "slots",
@@ -343,18 +358,20 @@ export class Game {
           side: "hero",
           ...result,
         });
-      }, 540);
+      }, 380);
       this.delay(() => {
         if (!s.combat) return;
         c.busy = false;
         this.postAction();
-      }, 1050);
+      }, 920);
     } else if (action === "skill") {
-      const { skillId, targetUid } = payload || {};
+      const { skillId, targetUid, focused: wantFocus } = payload || {};
       const sk = SKILLS[skillId];
       if (!sk || (hero.cds && hero.cds[skillId] > 0)) return;
+      const focused = !!(wantFocus && hero.focus > 0);
       if (!sk.needTarget) {
-        const res = performSkill(s, act, skillId, null);
+        if (focused) hero.focus--;
+        const res = performSkill(s, act, skillId, null, { focused });
         c.busy = true;
         this.refresh();
         this.fx({ type: "defend", t: hero.id, heal: res.healed });
@@ -368,7 +385,8 @@ export class Game {
       }
       const target = c.enemies.find((e) => e.uid === targetUid && e.hp > 0);
       if (!target) return;
-      const result = performSkill(s, act, skillId, target);
+      if (focused) hero.focus--;
+      const result = performSkill(s, act, skillId, target, { focused });
       c.busy = true;
       this.fx({
         type: "slots",
@@ -395,7 +413,7 @@ export class Game {
         this.postAction();
       }, 1050);
     } else if (action === "move") {
-      const { row, col } = payload || {};
+      const { row, col, focused: wantFocus } = payload || {};
       if (
         (row !== 0 && row !== 1) ||
         col < 0 ||
@@ -403,6 +421,14 @@ export class Game {
         s.party.some((h) => h.grid && h.grid.row === row && h.grid.col === col)
       ) {
         return;
+      }
+      const freeMove = !!(wantFocus && hero.focus > 0);
+      if (freeMove) {
+        hero.focus--;
+        c.log.push({
+          text: `⚡ ${hero.name} делает рывок без траты хода!`,
+          cls: "cl-heal",
+        });
       }
       performMove(s, act, row, col);
       c.busy = true;
@@ -412,7 +438,11 @@ export class Game {
       this.delay(() => {
         if (!s.combat) return;
         c.busy = false;
-        this.postAction();
+        if (!freeMove || hero.hp <= 0 || checkCombatEnd(s)) {
+          this.postAction();
+        } else {
+          this.refresh();
+        }
       }, 450);
     } else if (action === "defend") {
       hero.defending = true;
@@ -627,14 +657,25 @@ export class Game {
   }
 
   // ---------- кубиковые события ----------
-  resolveDice(heroId) {
+  resolveDice(heroId, focusSpent = 0) {
     const s = this.state;
     const pe = s.pendingEvent;
     if (s.phase !== "event" || !pe || pe.kind !== "dice" || pe.result) return;
     const hero = s.party.find((h) => h.id === heroId && h.hp > 0);
     if (!hero) return;
+    const spent = Math.min(
+      hero.focus || 0,
+      Math.max(0, focusSpent | 0),
+      pe.def.dice,
+    );
+    hero.focus -= spent;
     pe.heroId = heroId;
-    pe.result = rollSkillCheck(s.rng, hero.stats[pe.def.stat], pe.def.dice);
+    pe.result = rollSkillCheck(
+      s.rng,
+      hero.stats[pe.def.stat],
+      pe.def.dice,
+      spent,
+    );
     pe.passed = pe.result.successes >= pe.def.need;
     this.refresh();
   }
@@ -771,16 +812,19 @@ export class Game {
     const s = this.state;
     const cost = 15;
     if (s.phase !== "town" || s.gold < cost) return;
-    if (s.party.every((h) => h.hp >= h.maxHp)) {
-      this.toast("Отряд уже полон сил.");
+    if (s.party.every((h) => h.hp >= h.maxHp && h.focus >= h.maxFocus)) {
+      this.toast("Отряд уже полон сил и Фокуса.");
       return;
     }
     s.gold -= cost;
-    for (const h of s.party) h.hp = h.maxHp;
+    for (const h of s.party) {
+      h.hp = h.maxHp;
+      h.focus = h.maxFocus;
+    }
     sfx.heal();
     addLog(
       s,
-      `🛏️ Ночлег на постоялом дворе: отряд полностью восстановлен (−${cost} золота).`,
+      `🛏️ Ночлег на постоялом дворе: ОЗ и Фокус полностью восстановлены (−${cost} золота).`,
       "good",
     );
     this.refresh();
@@ -795,6 +839,18 @@ export class Game {
   }
 
   // ---------- сумка вне боя ----------
+  spendFocusForAp(heroId) {
+    const s = this.state;
+    if (s.phase !== "explore" || this.moving) return;
+    const hero = s.party.find((h) => h.id === heroId && h.hp > 0);
+    if (!hero || hero.focus <= 0) return;
+    hero.focus--;
+    s.ap += 1;
+    sfx.loot();
+    addLog(s, `⚡ ${hero.name} тратит 1 Фокус: +1 ОД на этот ход.`, "good");
+    this.refresh();
+  }
+
   usePotion(heroId, itemId) {
     const s = this.state;
     if (s.phase !== "explore") return;
@@ -803,6 +859,22 @@ export class Game {
     if (!hero || !item || !s.bag[itemId]) return;
     if (hero.hp <= 0) {
       this.toast("Герой без сознания — его поднимут после ближайшей победы.");
+      return;
+    }
+    if (item.kind === "focus") {
+      if (hero.focus >= hero.maxFocus) {
+        this.toast(`У ${hero.name} уже полный Фокус.`);
+        return;
+      }
+      s.bag[itemId]--;
+      hero.focus = Math.min(hero.maxFocus, hero.focus + item.focus);
+      sfx.defend();
+      addLog(
+        s,
+        `💠 ${hero.name} использует кристалл фокуса: +${item.focus} ⚡.`,
+        "good",
+      );
+      this.refresh();
       return;
     }
     if (hero.hp >= hero.maxHp) {
