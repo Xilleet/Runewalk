@@ -196,3 +196,84 @@ export function itemDesc(ref) {
     parts.push(`+${Math.round(item.goldBonus * 100)}% золота`);
   return parts.join(" · ") || "без эффектов";
 }
+
+const CMP_PCT_FIELDS = [
+  ["acc", "точность"],
+  ["eva", "уклонение"],
+  ["crit", "крит"],
+  ["lifesteal", "вампиризм"],
+  ["cleave", "рассечение"],
+  ["stun", "оглушение"],
+  ["goldBonus", "золото"],
+];
+
+const CMP_INT_FIELDS = [
+  ["dmgBonus", "бонус урона"],
+  ["def", "защита"],
+  ["hpBonus", "макс. ОЗ"],
+  ["pierce", "пробитие"],
+  ["thorns", "шипы"],
+  ["regen", "реген ОЗ"],
+];
+
+export function compareItems(newRef, oldRef) {
+  const n = getItem(newRef);
+  const o = oldRef ? getItem(oldRef) : null;
+  if (!n) return [];
+
+  const diffs = [];
+  const fmtSigned = (v, suffix = "") =>
+    (v > 0 ? "+" : "−") +
+    (Number.isInteger(v) ? Math.abs(v) : Math.abs(v).toFixed(1)) +
+    suffix;
+
+  if (n.dmg || o?.dmg) {
+    const nAvg = n.dmg ? (n.dmg[0] + n.dmg[1]) / 2 : 0;
+    const oAvg = o?.dmg ? (o.dmg[0] + o.dmg[1]) / 2 : 0;
+    const d = nAvg - oAvg;
+    const range = n.dmg ? `${n.dmg[0]}–${n.dmg[1]}` : "0";
+    diffs.push({
+      label: `урон ${range}`,
+      delta: d === 0 ? "=" : `${fmtSigned(d)} ср.`,
+      dir: d > 0 ? "up" : d < 0 ? "down" : "eq",
+    });
+  }
+
+  for (const [k, label] of CMP_INT_FIELDS) {
+    const nv = n[k] || 0;
+    const ov = o?.[k] || 0;
+    if (nv === 0 && ov === 0) continue;
+    const d = nv - ov;
+    diffs.push({
+      label: `${label} ${nv}`,
+      delta: d === 0 ? "=" : fmtSigned(d),
+      dir: d > 0 ? "up" : d < 0 ? "down" : "eq",
+    });
+  }
+
+  for (const [k, label] of CMP_PCT_FIELDS) {
+    const nv = Math.round((n[k] || 0) * 100);
+    const ov = Math.round((o?.[k] || 0) * 100);
+    if (nv === 0 && ov === 0) continue;
+    const d = nv - ov;
+    diffs.push({
+      label: `${label} ${nv}%`,
+      delta: d === 0 ? "=" : fmtSigned(d, "%"),
+      dir: d > 0 ? "up" : d < 0 ? "down" : "eq",
+    });
+  }
+
+  for (const k of Object.keys(STAT_META)) {
+    const nv = n.stats?.[k] || 0;
+    const ov = o?.stats?.[k] || 0;
+    if (nv === 0 && ov === 0) continue;
+    const d = nv - ov;
+    diffs.push({
+      label: `${STAT_META[k].icon} ${STAT_META[k].name} +${nv}`,
+      delta: d === 0 ? "=" : fmtSigned(d),
+      dir: d > 0 ? "up" : d < 0 ? "down" : "eq",
+    });
+  }
+
+  return diffs;
+}

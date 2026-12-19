@@ -53,6 +53,23 @@ const PIPS = {
 
 let ctx3d = null;
 let raf = 0;
+let activeTimer = 0;
+let activeMeshes = [];
+let activeResolve = null;
+
+function cleanup3d(result = false) {
+  cancelAnimationFrame(raf);
+  clearTimeout(activeTimer);
+  if (ctx3d && activeMeshes.length) {
+    for (const m of activeMeshes) ctx3d.scene.remove(m);
+  }
+  activeMeshes = [];
+  if (activeResolve) {
+    const res = activeResolve;
+    activeResolve = null;
+    res(result);
+  }
+}
 
 function makeFaceMaterial(val) {
   const cv = document.createElement("canvas");
@@ -226,6 +243,8 @@ export function roll3dDice(values) {
   const overlay = document.getElementById("dice3d-overlay");
   if (!overlay || !values?.length) return Promise.resolve(false);
 
+  cleanup3d(false);
+
   return new Promise((resolve) => {
     try {
       const c = init3d();
@@ -234,7 +253,7 @@ export function roll3dDice(values) {
         return;
       }
 
-      cancelAnimationFrame(raf);
+      activeResolve = resolve;
       overlay.classList.remove("dice3d-hidden");
 
       const frames = simulateThrow(values.length);
@@ -263,6 +282,7 @@ export function roll3dDice(values) {
         return mesh;
       });
 
+      activeMeshes = meshes;
       const start = performance.now();
       const step = (now) => {
         const f = Math.min(
@@ -280,12 +300,9 @@ export function roll3dDice(values) {
         if (f < frames.length - 1) {
           raf = requestAnimationFrame(step);
         } else {
-          setTimeout(() => {
+          activeTimer = setTimeout(() => {
             overlay.classList.add("dice3d-hidden");
-            setTimeout(() => {
-              for (const m of meshes) c.scene.remove(m);
-              resolve(true);
-            }, 220);
+            activeTimer = setTimeout(() => cleanup3d(true), 220);
           }, 600);
         }
       };
@@ -293,13 +310,13 @@ export function roll3dDice(values) {
     } catch (err) {
       console.error("dice3d error:", err);
       overlay.classList.add("dice3d-hidden");
-      resolve(false);
+      cleanup3d(false);
     }
   });
 }
 
 export function hide3dDice() {
-  cancelAnimationFrame(raf);
+  cleanup3d(false);
   const overlay = document.getElementById("dice3d-overlay");
   if (overlay) overlay.classList.add("dice3d-hidden");
 }

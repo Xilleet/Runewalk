@@ -8,6 +8,7 @@ import {
   AMBUSH_POOLS,
   NIGHT_UNDEAD_BONUS,
   CONSUMABLES,
+  SKILLS,
 } from "./data.js";
 import { addLog, gainXp, isNight } from "./state.js";
 import { getItem, rollLootItem } from "./loot.js";
@@ -123,6 +124,92 @@ export function getCoverInfo(state, side, unit) {
   return { covered: true, reduction: strong ? 0.5 : 0.35, guardian: front };
 }
 
+function moveUnitToCell(allUnits, unit, newRow, newCol) {
+  const occupant = allUnits.find(
+    (u) =>
+      u !== unit && u.grid && u.grid.row === newRow && u.grid.col === newCol,
+  );
+  const old = { ...unit.grid };
+  unit.grid = { row: newRow, col: newCol };
+  if (occupant) occupant.grid = old;
+}
+
+function rollEnemyIntent(state, enemy) {
+  if (enemy.hp <= 0) return { type: "done" };
+  if (enemy.stunned) return { type: "stunned" };
+  const rng = state.rng;
+  const alive = state.party.filter((h) => h.hp > 0);
+  if (!alive.length) return { type: "done" };
+
+  let type = "attack";
+  const r = rng.next();
+  if (enemy.id === "lich") {
+    type = r < 0.35 ? "aoe" : r < 0.62 ? "heavy" : "attack";
+  } else if (enemy.id === "wraith") {
+    type = r < 0.28 ? "aoe" : r < 0.45 ? "heavy" : "attack";
+  } else if (enemy.id === "troll") {
+    type = r < 0.32 ? "heavy" : r < 0.46 ? "guard" : "attack";
+  } else if (
+    enemy.id === "goblin" ||
+    enemy.id === "skeleton" ||
+    enemy.id === "bandit"
+  ) {
+    type = r < 0.16 ? "guard" : r < 0.32 ? "heavy" : "attack";
+  } else if (enemy.id === "spider") {
+    type = r < 0.22 ? "heavy" : "attack";
+  }
+
+  let target = null;
+  if (type === "attack" || type === "heavy") {
+    if (rng.chance(0.6))
+      target = alive.reduce((a, b) => (a.hp <= b.hp ? a : b));
+    else target = rng.pick(alive);
+  }
+  return { type, targetId: target ? target.id : null };
+}
+
+export function getIntentPreview(state, enemy) {
+  const intent = enemy.intent;
+  if (!intent || intent.type === "done") return null;
+  if (enemy.stunned || intent.type === "stunned") return { type: "stunned" };
+  if (intent.type === "guard") return { type: "guard" };
+
+  const weak = enemy.weakened ? 0.6 : 1.0;
+  if (intent.type === "aoe") {
+    const min = Math.max(
+      1,
+      Math.round((enemy.dmg[0] + enemy.bonus) * 0.65 * weak),
+    );
+    const max = Math.max(
+      1,
+      Math.round((enemy.dmg[1] + enemy.bonus) * 0.65 * weak),
+    );
+    return { type: "aoe", min, max };
+  }
+
+  const target =
+    state.party.find((h) => h.id === intent.targetId && h.hp > 0) ||
+    state.party.find((h) => h.hp > 0);
+  if (!target) return null;
+
+  const mult = intent.type === "heavy" ? 1.45 : 1.0;
+  const d = heroCombatStats(target);
+  const cover = getCoverInfo(state, "hero", target);
+  const calc = (raw) => {
+    let val = Math.max(1, Math.round(raw * mult * weak) - d.def);
+    if (target.defending) val = Math.ceil(val / 2);
+    if (cover.covered)
+      val = Math.max(1, Math.round(val * (1 - cover.reduction)));
+    return val;
+  };
+  return {
+    type: intent.type,
+    min: calc(enemy.dmg[0] + enemy.bonus),
+    max: calc(enemy.dmg[1] + enemy.bonus),
+    target,
+  };
+}
+
 export function startCombat(state, enemyIds, opts = {}) {
   const tier = enemyTier(state);
   const night = isNight(state);
@@ -135,6 +222,10 @@ export function startCombat(state, enemyIds, opts = {}) {
       night,
     ),
   );
+  for (const h of state.party) {
+    h.cds = {};
+    h.defending = false;
+  }
   state.combat = {
     enemies,
     round: 1,
@@ -143,16 +234,6 @@ export function startCombat(state, enemyIds, opts = {}) {
     over: false,
     busy: false,
     biome: opts.biome || "plains",
-    boss: !!opts.boss,
-    dungeonKey: opts.dungeonKey || null,
-    log: [],
-  };
-  state.combat = {
-    enemies,
-    round: 1,
-    order: [],
-    idx: 0,
-    over: false,
     boss: !!opts.boss,
     dungeonKey: opts.dungeonKey || null,
     log: [],
@@ -183,8 +264,21 @@ function unitAlive(u) {
   return u.ref.hp > 0;
 }
 
+function startUnitTurn(u) {
+  if (!u) return;
+  u.ref.defending = false;
+  if (u.kind === "hero" && u.ref.cds) {
+    for (const k of Object.keys(u.ref.cds)) {
+      if (u.ref.cds[k] > 0) u.ref.cds[k]--;
+    }
+  }
+}
+
 function buildOrder(state) {
   const c = state.combat;
+  for (const e of c.enemies) {
+    if (e.hp > 0) e.intent = rollEnemyIntent(state, e);
+  }
   const units = [
     ...state.party
       .filter((h) => h.hp > 0)
@@ -200,7 +294,7 @@ function buildOrder(state) {
   );
   c.order = units;
   c.idx = 0;
-  if (units[0]) units[0].ref.defending = false;
+  if (units[0]) startUnitTurn(units[0]);
 }
 
 export function activeUnit(state) {
@@ -221,8 +315,7 @@ export function advanceCombat(state) {
     }
     guard++;
   } while (!unitAlive(c.order[c.idx]) && guard < 50);
-  const u = c.order[c.idx];
-  if (u) u.ref.defending = false;
+  startUnitTurn(c.order[c.idx]);
 }
 
 export function checkCombatEnd(state) {
@@ -258,7 +351,7 @@ export function heroCombatStats(h) {
   };
 }
 
-export function performAttack(state, attacker, target) {
+export function performAttack(state, attacker, target, opts = {}) {
   const rng = state.rng;
   const c = state.combat;
   const a =
@@ -285,9 +378,11 @@ export function performAttack(state, attacker, target) {
           thorns: 0,
         };
 
-  const hitChance = calcHitChance(a.acc, d.eva);
+  const hitChance = calcHitChance(a.acc + (opts.accBonus || 0), d.eva);
   const hit = rng.next() < hitChance;
-  const cover = getCoverInfo(state, target.kind, target.ref);
+  const cover = opts.ignoreCover
+    ? { covered: false, reduction: 0, guardian: null }
+    : getCoverInfo(state, target.kind, target.ref);
   const result = {
     hit,
     crit: false,
@@ -301,10 +396,15 @@ export function performAttack(state, attacker, target) {
   };
 
   if (hit) {
-    let dmg = rng.int(a.dmg[0], a.dmg[1]) + a.bonus;
-    result.crit = rng.chance(a.crit);
+    let dmg = Math.round(
+      (rng.int(a.dmg[0], a.dmg[1]) + a.bonus) * (opts.dmgMult || 1),
+    );
+    if (attacker.kind === "enemy" && attacker.ref.weakened) {
+      dmg = Math.max(1, Math.round(dmg * 0.6));
+    }
+    result.crit = rng.chance(a.crit + (opts.critBonus || 0));
     if (result.crit) dmg = Math.round(dmg * 1.7);
-    const effDef = Math.max(0, d.def - (a.pierce || 0));
+    const effDef = opts.ignoreDef ? 0 : Math.max(0, d.def - (a.pierce || 0));
     dmg = Math.max(1, dmg - effDef);
     if (target.ref.defending) dmg = Math.ceil(dmg / 2);
     if (cover.covered)
@@ -333,6 +433,7 @@ export function performAttack(state, attacker, target) {
       rng.chance(a.stun)
     ) {
       target.ref.stunned = true;
+      target.ref.intent = { type: "stunned" };
       result.stunned = true;
     }
 
@@ -409,6 +510,234 @@ export function performAttack(state, attacker, target) {
   return result;
 }
 
+export function performSkill(state, attacker, skillId, targetEnemy) {
+  const hero = attacker.ref;
+  const c = state.combat;
+  const sk = SKILLS[skillId];
+  hero.cds = hero.cds || {};
+  hero.cds[skillId] = sk.cd;
+
+  if (skillId === "bulwark") {
+    hero.defending = true;
+    const heal = Math.min(
+      hero.maxHp - hero.hp,
+      3 + Math.floor(hero.stats.vit / 3),
+    );
+    hero.hp += heal;
+    const backAllies = state.party
+      .filter((h) => h.hp > 0 && h !== hero && h.grid?.row === 1)
+      .sort((a, b) => a.hp - b.hp);
+    let movedTo = null;
+    for (const ally of backAllies) {
+      const frontBusy = state.party.some(
+        (h) =>
+          h.hp > 0 &&
+          h !== hero &&
+          h.grid?.row === 0 &&
+          h.grid?.col === ally.grid.col,
+      );
+      if (!frontBusy) {
+        moveUnitToCell(state.party, hero, 0, ally.grid.col);
+        movedTo = ally;
+        break;
+      }
+    }
+    if (!movedTo && hero.grid?.row === 1) {
+      const freeCol = [0, 1, 2, 3].find(
+        (col) =>
+          !state.party.some(
+            (h) => h.hp > 0 && h.grid?.row === 0 && h.grid?.col === col,
+          ),
+      );
+      if (freeCol !== undefined) moveUnitToCell(state.party, hero, 0, freeCol);
+    }
+    c.log.push({
+      text: `🧱 ${hero.name} занимает Оплот${movedTo ? ` перед ${movedTo.name}` : ""}: защита ×2${heal > 0 ? `, +${heal} ОЗ` : ""}.`,
+      cls: "cl-heal",
+    });
+    return { hit: true, healed: heal };
+  }
+
+  const target = { kind: "enemy", ref: targetEnemy };
+  let opts = {};
+  if (skillId === "shield_bash") opts = { dmgMult: 0.85, accBonus: 0.1 };
+  else if (skillId === "harpoon")
+    opts = { dmgMult: 0.85, accBonus: 0.1, ignoreCover: true };
+  else if (skillId === "snipe")
+    opts = {
+      dmgMult: 1.05,
+      accBonus: 0.15,
+      critBonus: 0.2,
+      ignoreCover: true,
+      ignoreDef: true,
+    };
+  else if (skillId === "chain_bolt")
+    opts = { dmgMult: 0.85, ignoreCover: true };
+  else if (skillId === "frost_bolt") opts = { dmgMult: 0.8, accBonus: 0.1 };
+
+  const res = performAttack(state, attacker, target, opts);
+  if (!res.hit) return res;
+
+  if (skillId === "shield_bash" && targetEnemy.hp > 0) {
+    if (targetEnemy.grid.row === 0) {
+      const col = targetEnemy.grid.col;
+      const back = c.enemies.find(
+        (e) => e.hp > 0 && e.grid?.row === 1 && e.grid?.col === col,
+      );
+      if (!back) {
+        moveUnitToCell(c.enemies, targetEnemy, 1, col);
+        c.log.push({
+          text: `🔨 Таран отбрасывает ${targetEnemy.name} в тыл!`,
+          cls: "cl-hit",
+        });
+      } else {
+        const colDmg = 4 + enemyTier(state);
+        targetEnemy.hp = Math.max(0, targetEnemy.hp - colDmg);
+        back.hp = Math.max(0, back.hp - colDmg);
+        res.splash.push({
+          uid: back.uid,
+          dmg: colDmg,
+          killed: back.hp <= 0,
+          name: back.name,
+        });
+        if (targetEnemy.hp > 0) {
+          targetEnemy.stunned = true;
+          targetEnemy.intent = { type: "stunned" };
+          res.stunned = true;
+        } else {
+          res.killed = true;
+        }
+        c.log.push({
+          text: `💥 Столкновение! ${targetEnemy.name} врезается в ${back.name} (−${colDmg} ОЗ обоим)!`,
+          cls: "cl-hit",
+        });
+        if (back.hp <= 0) {
+          c.log.push({ text: `☠️ ${back.name} повержен!`, cls: "cl-death" });
+          addLog(state, `☠️ ${back.name} повержен!`, "good");
+        }
+      }
+    } else if (state.rng.chance(0.45)) {
+      targetEnemy.stunned = true;
+      targetEnemy.intent = { type: "stunned" };
+      res.stunned = true;
+      c.log.push({
+        text: `💫 Таран оглушает ${targetEnemy.name}!`,
+        cls: "cl-hit",
+      });
+    }
+  } else if (
+    skillId === "harpoon" &&
+    targetEnemy.hp > 0 &&
+    targetEnemy.grid.row === 1
+  ) {
+    const col = targetEnemy.grid.col;
+    const front = c.enemies.find(
+      (e) => e.hp > 0 && e.grid?.row === 0 && e.grid?.col === col,
+    );
+    moveUnitToCell(c.enemies, targetEnemy, 0, col);
+    c.log.push({
+      text: front
+        ? `🪝 Гарпун вытаскивает ${targetEnemy.name} в авангард (вместо ${front.name})!`
+        : `🪝 Гарпун вытаскивает ${targetEnemy.name} в авангард!`,
+      cls: "cl-hit",
+    });
+  } else if (skillId === "chain_bolt") {
+    const col = targetEnemy.grid.col;
+    const secondary =
+      c.enemies.find(
+        (e) => e.hp > 0 && e !== targetEnemy && e.grid?.col === col,
+      ) ||
+      c.enemies.find(
+        (e) =>
+          e.hp > 0 && e !== targetEnemy && e.grid?.row === targetEnemy.grid.row,
+      );
+    if (secondary) {
+      const a = heroCombatStats(hero);
+      const mult = c.biome === "swamp" ? 0.85 : 0.65;
+      const arcDmg = Math.max(
+        1,
+        Math.round((state.rng.int(a.dmg[0], a.dmg[1]) + a.bonus) * mult) -
+          secondary.def,
+      );
+      secondary.hp = Math.max(0, secondary.hp - arcDmg);
+      res.splash.push({
+        uid: secondary.uid,
+        dmg: arcDmg,
+        killed: secondary.hp <= 0,
+        name: secondary.name,
+      });
+      c.log.push({
+        text: `⚡ Молния бьёт и по ${secondary.name}: −${arcDmg} ОЗ!`,
+        cls: "cl-hit",
+      });
+      if (secondary.hp <= 0) {
+        c.log.push({ text: `☠️ ${secondary.name} повержен!`, cls: "cl-death" });
+        addLog(state, `☠️ ${secondary.name} повержен!`, "good");
+      }
+    }
+  } else if (skillId === "frost_bolt" && targetEnemy.hp > 0) {
+    targetEnemy.weakened = true;
+    c.log.push({
+      text: `❄️ ${targetEnemy.name} охвачен стужей (−40% к след. атаке)!`,
+      cls: "cl-hit",
+    });
+  }
+
+  return res;
+}
+
+export function executeEnemyTurn(state, enemy) {
+  const c = state.combat;
+  const intent = enemy.intent || { type: "attack" };
+
+  if (intent.type === "guard") {
+    enemy.defending = true;
+    const heal = Math.min(enemy.maxHp - enemy.hp, 2 + enemyTier(state));
+    enemy.hp += heal;
+    enemy.weakened = false;
+    enemy.intent = { type: "done" };
+    c.log.push({
+      text: `🛡️ ${enemy.name} уходит в оборону${heal > 0 ? ` (+${heal} ОЗ)` : ""}.`,
+      cls: "cl-heal",
+    });
+    return { action: "guard", heal };
+  }
+
+  if (intent.type === "aoe") {
+    const hits = [];
+    for (const h of state.party) {
+      if (h.hp <= 0) continue;
+      const res = performAttack(
+        state,
+        { kind: "enemy", ref: enemy },
+        { kind: "hero", ref: h },
+        { dmgMult: 0.65, accBonus: 0.05 },
+      );
+      hits.push({ targetId: h.id, ...res });
+    }
+    enemy.weakened = false;
+    enemy.intent = { type: "done" };
+    return { action: "aoe", hits };
+  }
+
+  const alive = state.party.filter((h) => h.hp > 0);
+  const target =
+    alive.find((h) => h.id === intent.targetId) ||
+    (state.rng.chance(0.6)
+      ? alive.reduce((a, b) => (a.hp <= b.hp ? a : b))
+      : state.rng.pick(alive));
+  const dmgMult = intent.type === "heavy" ? 1.45 : 1.0;
+  const res = performAttack(
+    state,
+    { kind: "enemy", ref: enemy },
+    { kind: "hero", ref: target },
+    { dmgMult },
+  );
+  enemy.weakened = false;
+  enemy.intent = { type: "done" };
+  return { action: "attack", targetId: target.id, ...res };
+}
+
 export function combatRewards(state) {
   const c = state.combat;
   const goldMult =
@@ -471,5 +800,6 @@ export function reviveDowned(state) {
       }
     }
     h.defending = false;
+    delete h.cds;
   }
 }

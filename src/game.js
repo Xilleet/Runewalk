@@ -24,6 +24,7 @@ import {
   ARMORS,
   NIGHT_FLAVOR,
   BOSS_WARN_TURN,
+  SKILLS,
 } from "./data.js";
 import { hexKey, hexNeighbors, hexDist } from "./hex.js";
 import { getItem, rollLootItem, itemValue, swapEquip } from "./loot.js";
@@ -33,6 +34,8 @@ import {
   advanceCombat,
   checkCombatEnd,
   performAttack,
+  performSkill,
+  executeEnemyTurn,
   combatRewards,
   attemptFlee,
   pickAmbush,
@@ -329,6 +332,49 @@ export class Game {
         c.busy = false;
         this.postAction();
       }, 920);
+    } else if (action === "skill") {
+      const { skillId, targetUid } = payload || {};
+      const sk = SKILLS[skillId];
+      if (!sk || (hero.cds && hero.cds[skillId] > 0)) return;
+      if (!sk.needTarget) {
+        const res = performSkill(s, act, skillId, null);
+        c.busy = true;
+        this.refresh();
+        this.fx({ type: "defend", t: hero.id, heal: res.healed });
+        this.delay(() => {
+          if (!s.combat) return;
+          c.busy = false;
+          this.postAction();
+        }, 480);
+        return;
+      }
+      const target = c.enemies.find((e) => e.uid === targetUid && e.hp > 0);
+      if (!target) return;
+      const result = performSkill(s, act, skillId, target);
+      c.busy = true;
+      this.fx({
+        type: "slots",
+        a: hero.id,
+        t: target.uid,
+        hit: result.hit,
+        crit: result.crit,
+      });
+      this.delay(() => {
+        if (!s.combat) return;
+        this.refresh();
+        this.fx({
+          type: "attack",
+          a: hero.id,
+          t: target.uid,
+          side: "hero",
+          ...result,
+        });
+      }, 380);
+      this.delay(() => {
+        if (!s.combat) return;
+        c.busy = false;
+        this.postAction();
+      }, 920);
     } else if (action === "defend") {
       hero.defending = true;
       c.log.push({
@@ -430,6 +476,8 @@ export class Game {
     }
     if (act.ref.stunned) {
       act.ref.stunned = false;
+      act.ref.weakened = false;
+      act.ref.intent = { type: "done" };
       s.combat.log.push({
         text: `💫 ${act.ref.name} оглушён и пропускает ход!`,
         cls: "cl-miss",
@@ -447,20 +495,22 @@ export class Game {
       this.finishCombat("defeat");
       return;
     }
-    let target;
-    if (s.rng.chance(0.6))
-      target = alive.reduce((a, b) => (a.hp <= b.hp ? a : b));
-    else target = s.rng.pick(alive);
-    const result = performAttack(s, act, { kind: "hero", ref: target });
+    const res = executeEnemyTurn(s, act.ref);
     s.combat.busy = true;
     this.refresh();
-    this.fx({
-      type: "attack",
-      a: act.ref.uid,
-      t: target.id,
-      side: "enemy",
-      ...result,
-    });
+    if (res.action === "guard") {
+      this.fx({ type: "defend", t: act.ref.uid, heal: res.heal });
+    } else if (res.action === "aoe") {
+      this.fx({ type: "enemy_aoe", a: act.ref.uid, hits: res.hits });
+    } else {
+      this.fx({
+        type: "attack",
+        a: act.ref.uid,
+        t: res.targetId,
+        side: "enemy",
+        ...res,
+      });
+    }
     this.delay(() => {
       if (s.combat) s.combat.busy = false;
       this.postAction();
@@ -532,8 +582,10 @@ export class Game {
     const alive = applyEventOutcome(s, pe.def, pe.passed);
     s.pendingEvent = null;
     s.phase = alive ? "explore" : "over";
-    if (!alive) sfx.lose();
-    addLog(s, "💀 Отряд пал. Тьма накрывает королевство…", "bad");
+    if (!alive) {
+      sfx.lose();
+      addLog(s, "💀 Отряд пал. Тьма накрывает королевство…", "bad");
+    }
     this.refresh();
   }
 

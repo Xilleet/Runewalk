@@ -396,7 +396,12 @@ let started = false;
 export const music = {
   muted: false,
   play(trackName) {
-    if (this.muted || !TRACKS[trackName]) return;
+    if (!started || this.muted || !TRACKS[trackName]) return;
+    try {
+      if (ZZFX.audioContext.state === "suspended") ZZFX.audioContext.resume();
+    } catch {
+      /* ignore */
+    }
     if (trackName === currentTrack && activeNode) return;
     this.stop();
     currentTrack = trackName;
@@ -427,6 +432,8 @@ export const music = {
   unlock(getTrack) {
     if (started) return;
     const boot = () => {
+      window.removeEventListener("pointerdown", boot);
+      window.removeEventListener("keydown", boot);
       started = true;
       this.play(getTrack());
     };
