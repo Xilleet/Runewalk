@@ -1,0 +1,752 @@
+// ============================================================
+// game.js — контроллер игры. Владеет состоянием, правилами хода,
+// перемещением, боем и событиями. UI общается с ним через методы,
+// обратно — через this.view (инъекция из main.js, без циклов).
+// ============================================================
+
+import {
+  newGameState,
+  serializeState,
+  deserializeState,
+  addLog,
+  welcomeLog,
+  revealAround,
+  cellAt,
+  partyAlive,
+  AP_PER_TURN,
+  SAVE_KEY,
+  gainXp,
+} from "./state.js";
+import {
+  TERRAINS,
+  CONSUMABLES,
+  WEAPONS,
+  ARMORS,
+  NIGHT_FLAVOR,
+  BOSS_WARN_TURN,
+} from "./data.js";
+import { hexKey, hexNeighbors, hexDist } from "./hex.js";
+import { getItem, rollLootItem, itemValue, swapEquip } from "./loot.js";
+import {
+  startCombat,
+  activeUnit,
+  advanceCombat,
+  checkCombatEnd,
+  performAttack,
+  combatRewards,
+  attemptFlee,
+  pickAmbush,
+  dungeonGuardians,
+  reviveDowned,
+} from "./combat.js";
+import {
+  pickArrivalEvent,
+  applyEventOutcome,
+  shrineBless,
+  chestLoot,
+  loreStone,
+} from "./events.js";
+import { rollSkillCheck } from "./dice.js";
+import { sfx } from "./sfx.js";
+
+export class Game {
+  constructor(seed) {
+    this.state = newGameState(seed);
+    this.view = null; // инъекция: объект из ui.js
+    this.timers = new Set();
+    this.moving = false;
+    this._reachable = null;
+    welcomeLog(this.state);
+  }
+
+  // ---------- служебное ----------
+  delay(fn, ms) {
+    const id = setTimeout(() => {
+      this.timers.delete(id);
+      fn();
+    }, ms);
+    this.timers.add(id);
+    return id;
+  }
+  clearTimers() {
+    for (const id of this.timers) clearTimeout(id);
+    this.timers.clear();
+    this.moving = false;
+  }
+  refresh() {
+    this._reachable = null;
+    if (this.view) this.view.refresh();
+  }
+  toast(msg) {
+    if (this.view) this.view.toast(msg);
+  }
+
+  // ---------- перемещение ----------
+  // Достижимые клетки в пределах очков движения (Дейкстра по стоимости)
+  getReachable() {
+    if (this._reachable) return this._reachable;
+    const s = this.state;
+    const result = new Map();
+    if (s.phase !== "explore") {
+      this._reachable = result;
+      return result;
+    }
+    const startKey = hexKey(s.pos.q, s.pos.r);
+    const dist = new Map([[startKey, 0]]);
+    const prev = new Map();
+    const frontier = [[0, startKey]];
+    while (frontier.length) {
+      frontier.sort((a, b) => a[0] - b[0]);
+      const [d, k] = frontier.shift();
+      if (d > (dist.get(k) ?? Infinity)) continue;
+      const [q, r] = k.split(",").map(Number);
+      for (const [nq, nr] of hexNeighbors(q, r)) {
+        const cell = cellAt(s, nq, nr);
+        if (!cell || cell.terrain === "water") continue;
+        const nd = d + TERRAINS[cell.terrain].cost;
+        if (nd > s.ap) continue;
+        const nk = hexKey(nq, nr);
+        if (nd < (dist.get(nk) ?? Infinity)) {
+          dist.set(nk, nd);
+          prev.set(nk, k);
+          frontier.push([nd, nk]);
+          result.set(nk, { cost: nd, prev: k });
+        }
+      }
+    }
+    this._reachable = result;
+    return result;
+  }
+
+  pathTo(q, r) {
+    const reach = this.getReachable();
+    let k = hexKey(q, r);
+    if (!reach.has(k)) return null;
+    const path = [];
+    while (reach.has(k)) {
+      const info = reach.get(k);
+      path.unshift(k);
+      k = info.prev;
+    }
+    return path; // массив ключей от первого шага до цели
+  }
+
+  tryMoveTo(q, r) {
+    const s = this.state;
+    if (s.phase !== "explore" || this.moving) return;
+    if (q === s.pos.q && r === s.pos.r) {
+      const here = cellAt(s, q, r);
+      if (
+        here &&
+        (here.poi === "town" ||
+          ((here.poi === "shrine" ||
+            here.poi === "lore" ||
+            here.poi === "dungeon") &&
+            !here.used))
+      ) {
+        this.handleArrival(here);
+        this.refresh();
+      }
+      return;
+    }
+    const path = this.pathTo(q, r);
+    if (!path) {
+      const cell = cellAt(s, q, r);
+      if (cell && cell.terrain === "water") this.toast("Вода непроходима.");
+      else if (cell) this.toast("Не хватает очков движения — завершите ход.");
+      return;
+    }
+    this.moving = true;
+    const step = (i) => {
+      const [cq, cr] = path[i].split(",").map(Number);
+      const cell = cellAt(s, cq, cr);
+      s.ap -= TERRAINS[cell.terrain].cost;
+      s.pos = { q: cq, r: cr };
+      s.stats.steps++;
+      sfx.step();
+      revealAround(s);
+      this._reachable = null;
+      if (this.view) this.view.refresh();
+      if (i + 1 < path.length) {
+        this.delay(() => step(i + 1), 150);
+      } else {
+        this.moving = false;
+        this.handleArrival(cell);
+        this.refresh();
+      }
+    };
+    this.delay(() => step(0), 30);
+  }
+
+  // ---------- прибытие на клетку ----------
+  handleArrival(cell) {
+    const s = this.state;
+    const key = hexKey(cell.q, cell.r);
+    switch (cell.poi) {
+      case "town":
+        if (!cell.shop) {
+          const tier = Math.min(3, 1 + Math.floor((s.turn - 1) / 8));
+          cell.shop = [
+            rollLootItem(s.rng, tier, "uncommon"),
+            rollLootItem(s.rng, tier, "rare"),
+            rollLootItem(s.rng, tier, "uncommon"),
+            rollLootItem(s.rng, tier + 1, "uncommon"),
+          ];
+        }
+        s.phase = "town";
+        s.townKey = key;
+        addLog(s, `🏰 Отряд входит в ${cell.name || "город"}.`, "system");
+        return;
+      case "dungeon":
+        if (cell.used) {
+          this.toast("Подземелье уже зачищено. Здесь тихо.");
+          return;
+        }
+        this.beginCombat(dungeonGuardians(s), { dungeonKey: key });
+        return;
+      case "boss":
+        addLog(
+          s,
+          "👑 Врата Цитадели распахиваются. Лич-Король поднимается с трона…",
+          "epic",
+        );
+        this.beginCombat(["skeleton", "skeleton", "lich"], { boss: true });
+        return;
+      case "shrine":
+        if (cell.used) {
+          this.toast("Святилище угасло — его сила уже дарована.");
+          return;
+        }
+        s.pendingEvent = { kind: "shrine", cellKey: key };
+        s.phase = "event";
+        return;
+      case "lore":
+        if (cell.used) {
+          this.toast("Письмена на камне уже прочитаны.");
+          return;
+        }
+        cell.used = true;
+        loreStone(s);
+        this.toast("📜 Камень знаний: +8 опыта каждому.");
+        return;
+      default: {
+        const ev = pickArrivalEvent(s);
+        if (!ev) return;
+        if (ev.kind === "combat") {
+          this.beginCombat(pickAmbush(s));
+        } else {
+          s.pendingEvent = {
+            kind: "dice",
+            def: ev.def,
+            heroId: null,
+            result: null,
+            passed: false,
+          };
+          s.phase = "event";
+        }
+      }
+    }
+  }
+
+  // ---------- ход ----------
+  endTurn() {
+    const s = this.state;
+    if (s.phase !== "explore" || this.moving) return;
+    s.turn++;
+    s.ap = AP_PER_TURN;
+    s.threat++;
+    revealAround(s);
+    if (s.turn === 20 || s.turn === 25)
+      addLog(s, "🌑 Тьма сгущается. Враги становятся сильнее…", "bad");
+    if (s.turn === BOSS_WARN_TURN - 1)
+      addLog(s, "⚠️ Ещё один ход — и Лич-Король обретёт полную силу!", "bad");
+    if (s.turn >= BOSS_WARN_TURN && !s.bossEmpowered) {
+      s.bossEmpowered = true;
+      addLog(
+        s,
+        "💀 Ритуал завершён: Лич-Король пробудился и стал куда опаснее.",
+        "epic",
+      );
+    }
+    if (s.rng.chance(0.3))
+      addLog(s, "🌙 " + s.rng.pick(NIGHT_FLAVOR), "system");
+    this.refresh();
+  }
+
+  // ---------- бой ----------
+  beginCombat(enemyIds, opts = {}) {
+    const cell = cellAt(this.state, this.state.pos.q, this.state.pos.r);
+    const biome = opts.boss
+      ? "boss"
+      : opts.dungeonKey
+        ? "dungeon"
+        : cell
+          ? cell.terrain
+          : "plains";
+    startCombat(this.state, enemyIds, { ...opts, biome });
+    this.refresh();
+    this.scheduleEnemy();
+  }
+
+  scheduleEnemy() {
+    const act = activeUnit(this.state);
+    if (act && act.kind === "enemy") this.delay(() => this.enemyStep(), 850);
+  }
+
+  combatAction(action, payload) {
+    const s = this.state;
+    const c = s.combat;
+    if (s.phase !== "combat" || !c || c.over || c.busy) return;
+    const act = activeUnit(s);
+    if (!act || act.kind !== "hero") return;
+    const hero = act.ref;
+
+    if (action === "attack") {
+      const target = c.enemies.find((e) => e.uid === payload && e.hp > 0);
+      if (!target) return;
+      const result = performAttack(s, act, { kind: "enemy", ref: target });
+      c.busy = true;
+      this.fx({
+        type: "slots",
+        a: hero.id,
+        t: target.uid,
+        hit: result.hit,
+        crit: result.crit,
+      });
+      this.delay(() => {
+        if (!s.combat) return;
+        this.refresh();
+        this.fx({
+          type: "attack",
+          a: hero.id,
+          t: target.uid,
+          side: "hero",
+          ...result,
+        });
+      }, 380);
+      this.delay(() => {
+        if (!s.combat) return;
+        c.busy = false;
+        this.postAction();
+      }, 920);
+    } else if (action === "defend") {
+      hero.defending = true;
+      c.log.push({
+        text: `🛡️ ${hero.name} занимает глухую оборону: входящий урон вдвое меньше до его следующего хода.`,
+        cls: "cl-heal",
+      });
+      c.busy = true;
+      this.refresh();
+      this.fx({ type: "defend", t: hero.id });
+      this.delay(() => {
+        c.busy = false;
+        this.postAction();
+      }, 400);
+    } else if (action === "potion") {
+      const itemId = payload;
+      if (!s.bag[itemId] || hero.hp >= hero.maxHp) return;
+      s.bag[itemId]--;
+      const heal = CONSUMABLES[itemId].heal;
+      hero.hp = Math.min(hero.maxHp, hero.hp + heal);
+      c.log.push({
+        text: `🧪 ${hero.name} выпивает зелье: +${heal} ОЗ.`,
+        cls: "cl-heal",
+      });
+      c.busy = true;
+      this.refresh();
+      this.fx({ type: "heal", t: hero.id, amount: heal });
+      this.delay(() => {
+        c.busy = false;
+        this.postAction();
+      }, 450);
+    } else if (action === "bomb") {
+      if (!s.bag.bomb) return;
+      s.bag.bomb--;
+      const [minD, maxD] = CONSUMABLES.bomb.dmg;
+      const splash = [];
+      for (const e of c.enemies) {
+        if (e.hp <= 0) continue;
+        const dmg = s.rng.int(minD, maxD);
+        e.hp = Math.max(0, e.hp - dmg);
+        splash.push({ uid: e.uid, dmg, killed: e.hp <= 0, name: e.name });
+      }
+      c.log.push({
+        text: `💣 ${hero.name} швыряет алхимическую бомбу во врагов!`,
+        cls: "cl-hit",
+      });
+      for (const sp of splash) {
+        if (sp.killed) {
+          c.log.push({ text: `☠️ ${sp.name} повержен!`, cls: "cl-death" });
+          addLog(s, `☠️ ${sp.name} повержен!`, "good");
+        }
+      }
+      c.busy = true;
+      this.refresh();
+      this.fx({ type: "bomb", splash });
+      this.delay(() => {
+        c.busy = false;
+        this.postAction();
+      }, 550);
+    } else if (action === "flee") {
+      if (attemptFlee(s)) {
+        addLog(s, "🏃 Отряд отрывается от погони и уходит.", "system");
+        this.finishCombat("fled");
+      } else {
+        c.log.push({
+          text: `🏃 ${hero.name} пытается увести отряд, но путь отрезан!`,
+          cls: "cl-miss",
+        });
+        c.busy = true;
+        this.refresh();
+        this.delay(() => {
+          c.busy = false;
+          this.postAction();
+        }, 450);
+      }
+    }
+  }
+
+  postAction() {
+    const s = this.state;
+    const end = checkCombatEnd(s);
+    if (end) {
+      this.finishCombat(end);
+      return;
+    }
+    advanceCombat(s);
+    this.refresh();
+    this.scheduleEnemy();
+  }
+
+  enemyStep() {
+    const s = this.state;
+    if (s.phase !== "combat" || !s.combat || s.combat.over || s.combat.busy)
+      return;
+    const act = activeUnit(s);
+    if (!act || act.kind !== "enemy") return;
+    if (act.ref.hp <= 0) {
+      this.postAction();
+      return;
+    }
+    if (act.ref.stunned) {
+      act.ref.stunned = false;
+      s.combat.log.push({
+        text: `💫 ${act.ref.name} оглушён и пропускает ход!`,
+        cls: "cl-miss",
+      });
+      s.combat.busy = true;
+      this.refresh();
+      this.delay(() => {
+        if (s.combat) s.combat.busy = false;
+        this.postAction();
+      }, 450);
+      return;
+    }
+    const alive = s.party.filter((h) => h.hp > 0);
+    if (!alive.length) {
+      this.finishCombat("defeat");
+      return;
+    }
+    let target;
+    if (s.rng.chance(0.6))
+      target = alive.reduce((a, b) => (a.hp <= b.hp ? a : b));
+    else target = s.rng.pick(alive);
+    const result = performAttack(s, act, { kind: "hero", ref: target });
+    s.combat.busy = true;
+    this.refresh();
+    this.fx({
+      type: "attack",
+      a: act.ref.uid,
+      t: target.id,
+      side: "enemy",
+      ...result,
+    });
+    this.delay(() => {
+      if (s.combat) s.combat.busy = false;
+      this.postAction();
+    }, 550);
+  }
+
+  // хук визуальных эффектов боя (UI может его игнорировать)
+  fx(event) {
+    if (this.view && this.view.battleFx) this.view.battleFx(event);
+  }
+
+  finishCombat(result) {
+    const s = this.state;
+    const c = s.combat;
+    if (!c) return;
+    c.over = true;
+    let loot = null;
+    if (result === "victory") {
+      s.stats.kills += c.enemies.length;
+      const rewards = combatRewards(s);
+      reviveDowned(s);
+      let chest = null;
+      if (c.dungeonKey) {
+        const cell = s.map.cells.get(c.dungeonKey);
+        if (cell) cell.used = true;
+        chest = chestLoot(s);
+      }
+      if (c.boss) {
+        s.phase = "won";
+        sfx.win();
+        addLog(
+          s,
+          "👑 Лич-Король рассыпается прахом. Королевство спасено!",
+          "epic",
+        );
+      } else {
+        s.phase = "explore";
+        loot = { rewards, chest, boss: false };
+      }
+    } else if (result === "defeat") {
+      s.phase = "over";
+      sfx.lose();
+      addLog(s, "💀 Отряд пал. Тьма накрывает королевство…", "bad");
+    } else {
+      s.phase = "explore"; // fled
+    }
+    s.combat = null;
+    this.refresh();
+    if (loot && this.view) this.view.openLoot(loot);
+  }
+
+  // ---------- кубиковые события ----------
+  resolveDice(heroId) {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (s.phase !== "event" || !pe || pe.kind !== "dice" || pe.result) return;
+    const hero = s.party.find((h) => h.id === heroId && h.hp > 0);
+    if (!hero) return;
+    pe.heroId = heroId;
+    pe.result = rollSkillCheck(s.rng, hero.stats[pe.def.stat], pe.def.dice);
+    pe.passed = pe.result.successes >= pe.def.need;
+    this.refresh();
+  }
+
+  finishEvent() {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (!pe || pe.kind !== "dice" || !pe.result) return;
+    const alive = applyEventOutcome(s, pe.def, pe.passed);
+    s.pendingEvent = null;
+    s.phase = alive ? "explore" : "over";
+    if (!alive) sfx.lose();
+    addLog(s, "💀 Отряд пал. Тьма накрывает королевство…", "bad");
+    this.refresh();
+  }
+
+  resolveShrine(heroId, stat) {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (s.phase !== "event" || !pe || pe.kind !== "shrine") return;
+    const hero = s.party.find((h) => h.id === heroId && h.hp > 0);
+    if (!hero) return;
+    shrineBless(s, hero, stat);
+    const cell = s.map.cells.get(pe.cellKey);
+    if (cell) cell.used = true;
+    s.pendingEvent = null;
+    s.phase = "explore";
+    this.refresh();
+  }
+
+  // ---------- город ----------
+  buyConsumable(itemId) {
+    const s = this.state;
+    const item = CONSUMABLES[itemId];
+    if (s.phase !== "town" || !item || s.gold < item.price) return;
+    s.gold -= item.price;
+    sfx.gold();
+    s.bag[itemId] = (s.bag[itemId] || 0) + 1;
+    addLog(s, `🛒 Куплено: ${item.name} (−${item.price} золота).`, "gold");
+    this.refresh();
+  }
+
+  buyEquip(shopIdx, heroId) {
+    const s = this.state;
+    const cell = s.map.cells.get(s.townKey);
+    const ref = cell && cell.shop ? cell.shop[shopIdx] : null;
+    const item = getItem(ref);
+    const hero = s.party.find((h) => h.id === heroId);
+    if (s.phase !== "town" || !item || !hero || s.gold < item.price) return;
+    s.gold -= item.price;
+    cell.shop.splice(shopIdx, 1);
+    const oldRef = swapEquip(hero, ref);
+    if (oldRef) s.stash.push(oldRef);
+    sfx.gold();
+    addLog(
+      s,
+      `🛒 ${hero.name} приобретает ${item.emoji} ${item.name} (−${item.price} золота).`,
+      "gold",
+    );
+    this.refresh();
+  }
+
+  equipFromStash(stashIdx, heroId) {
+    const s = this.state;
+    if (s.phase !== "explore" && s.phase !== "town") return;
+    const ref = s.stash[stashIdx];
+    const item = getItem(ref);
+    const hero = s.party.find((h) => h.id === heroId);
+    if (!item || !hero) return;
+    s.stash.splice(stashIdx, 1);
+    const oldRef = swapEquip(hero, ref);
+    if (oldRef) s.stash.splice(stashIdx, 0, oldRef);
+    addLog(s, `🎒 ${hero.name} надевает ${item.emoji} ${item.name}.`, "info");
+    this.refresh();
+  }
+
+  sellStashItem(stashIdx) {
+    const s = this.state;
+    if (s.phase !== "town") return;
+    const ref = s.stash[stashIdx];
+    const item = getItem(ref);
+    if (!item) return;
+    const price = itemValue(item);
+    s.stash.splice(stashIdx, 1);
+    s.gold += price;
+    sfx.gold();
+    addLog(
+      s,
+      `🪙 Продано: ${item.emoji} ${item.name} (+${price} золота).`,
+      "gold",
+    );
+    this.refresh();
+  }
+
+  dropStashItem(stashIdx) {
+    const s = this.state;
+    const ref = s.stash[stashIdx];
+    const item = getItem(ref);
+    if (!item) return;
+    s.stash.splice(stashIdx, 1);
+    this.toast(`Предмет «${item.name}» выброшен.`);
+    this.refresh();
+  }
+
+  useExploreItem(itemId) {
+    const s = this.state;
+    if (s.phase !== "explore" || !s.bag[itemId]) return;
+    const item = CONSUMABLES[itemId];
+    if (!item) return;
+    if (item.kind === "ap") {
+      s.bag[itemId]--;
+      s.ap += item.ap;
+      sfx.loot();
+      addLog(s, `⚡ Тоник бодрости: +${item.ap} ОД на этот ход.`, "good");
+      this.refresh();
+    } else if (item.kind === "vision") {
+      s.bag[itemId]--;
+      sfx.loot();
+      for (const c of s.map.cells.values()) {
+        if (hexDist(c.q, c.r, s.pos.q, s.pos.r) <= item.radius) c.seen = true;
+      }
+      addLog(
+        s,
+        `🦅 Свиток орла раскрывает окрестности на ${item.radius} гекса!`,
+        "good",
+      );
+      this.refresh();
+    }
+  }
+
+  rest() {
+    const s = this.state;
+    const cost = 15;
+    if (s.phase !== "town" || s.gold < cost) return;
+    if (s.party.every((h) => h.hp >= h.maxHp)) {
+      this.toast("Отряд уже полон сил.");
+      return;
+    }
+    s.gold -= cost;
+    for (const h of s.party) h.hp = h.maxHp;
+    sfx.heal();
+    addLog(
+      s,
+      `🛏️ Ночлег на постоялом дворе: отряд полностью восстановлен (−${cost} золота).`,
+      "good",
+    );
+    this.refresh();
+  }
+
+  leaveTown() {
+    const s = this.state;
+    if (s.phase !== "town") return;
+    s.phase = "explore";
+    s.townKey = null;
+    this.refresh();
+  }
+
+  // ---------- сумка вне боя ----------
+  usePotion(heroId, itemId) {
+    const s = this.state;
+    if (s.phase !== "explore") return;
+    const hero = s.party.find((h) => h.id === heroId);
+    const item = CONSUMABLES[itemId];
+    if (!hero || !item || !s.bag[itemId]) return;
+    if (hero.hp <= 0) {
+      this.toast("Герой без сознания — его поднимут после ближайшей победы.");
+      return;
+    }
+    if (hero.hp >= hero.maxHp) {
+      this.toast(`${hero.name} уже полон сил.`);
+      return;
+    }
+    s.bag[itemId]--;
+    hero.hp = Math.min(hero.maxHp, hero.hp + item.heal);
+    sfx.heal();
+    addLog(
+      s,
+      `🧪 ${hero.name} выпивает ${item.name.toLowerCase()}: +${item.heal} ОЗ.`,
+      "good",
+    );
+    this.refresh();
+  }
+
+  // ---------- сохранение / новая игра ----------
+  save() {
+    const s = this.state;
+    if (s.phase !== "explore") {
+      this.toast("Сохраняться можно только во время путешествия.");
+      return;
+    }
+    try {
+      localStorage.setItem(SAVE_KEY, serializeState(s));
+      this.toast("💾 Поход сохранён.");
+    } catch (e) {
+      this.toast("Сохранение недоступно (ограничения браузера/предпросмотра).");
+    }
+  }
+
+  load() {
+    let json = null;
+    try {
+      json = localStorage.getItem(SAVE_KEY);
+    } catch (e) {
+      /* ignore */
+    }
+    if (!json) {
+      this.toast("Сохранений пока нет.");
+      return;
+    }
+    try {
+      const state = deserializeState(json);
+      this.clearTimers();
+      this.state = state;
+      addLog(state, "📂 Поход продолжается из сохранения.", "system");
+      if (this.view) this.view.afterStateSwap();
+      this.refresh();
+    } catch (e) {
+      this.toast("Сохранение повреждено.");
+    }
+  }
+
+  restart(seed) {
+    this.clearTimers();
+    this.state = newGameState(seed);
+    welcomeLog(this.state);
+    if (this.view) this.view.afterStateSwap();
+    this.refresh();
+  }
+}

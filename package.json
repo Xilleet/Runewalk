@@ -1,0 +1,12 @@
+{
+  "name": "royal-quest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Каркас RPG-роглайка в духе For the King 2: чистые ES-модули + CSS, без зависимостей",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node smoke.mjs",
+    "start": "python3 -m http.server 8000"
+  }
+}

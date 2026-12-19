@@ -1,0 +1,195 @@
+// ============================================================
+// state.js — создание/сериализация состояния игры, герои, опыт.
+// Состояние — простые данные (Map клеток сериализуется в массив).
+// ============================================================
+
+import { makeRng } from "./rng.js";
+import { generateMap } from "./mapgen.js";
+import { hexesInRadius, hexKey, hexDist } from "./hex.js";
+import {
+  CLASSES,
+  HERO_NAMES,
+  WEAPONS,
+  ARMORS,
+  HOURS_PER_TURN,
+  START_HOUR,
+} from "./data.js";
+import { sfx } from "./sfx.js";
+
+export const SAVE_KEY = "royal-quest-save-v1";
+export const AP_PER_TURN = 4;
+export const VISION_RADIUS = 2;
+
+export function currentHour(state) {
+  return (START_HOUR + (state.turn - 1) * HOURS_PER_TURN) % 24;
+}
+
+export function dayPhase(state) {
+  const h = currentHour(state);
+  if (h >= 5 && h < 8) return "dawn";
+  if (h >= 8 && h < 17) return "day";
+  if (h >= 17 && h < 20) return "dusk";
+  return "night";
+}
+
+export function isNight(state) {
+  return dayPhase(state) === "night";
+}
+
+export function visionRadius(state) {
+  return isNight(state) ? 1 : VISION_RADIUS;
+}
+
+export function makeHero(classId, rng, idx) {
+  const cls = CLASSES[classId];
+  return {
+    id: "h" + idx,
+    classId,
+    name: rng.pick(HERO_NAMES[classId]),
+    emoji: cls.emoji,
+    level: 1,
+    xp: 0,
+    hp: cls.hp,
+    maxHp: cls.hp,
+    stats: { ...cls.stats },
+    weapon: cls.weapon,
+    armor: cls.armor,
+    trinket: null,
+    defending: false,
+  };
+}
+
+export function newGameState(seedStr) {
+  const rng = makeRng(seedStr);
+  const map = generateMap(rng, 6);
+  const party = ["warrior", "ranger", "mage"].map((c, i) =>
+    makeHero(c, rng, i),
+  );
+  const state = {
+    version: 1,
+    seed: String(seedStr),
+    rng,
+    map,
+    party,
+    pos: { ...map.start },
+    ap: AP_PER_TURN,
+    turn: 1,
+    gold: 60,
+    bag: { potion: 3, elixir: 0, bomb: 1, tonic: 0, scroll_map: 0 },
+    stash: [],
+    phase: "explore", // explore | combat | event | town | over | won
+    combat: null,
+    pendingEvent: null,
+    townKey: null,
+    threat: 0,
+    bossEmpowered: false,
+    log: [],
+    stats: { kills: 0, steps: 0, events: 0 },
+  };
+  revealAround(state);
+  return state;
+}
+
+export function revealAround(state) {
+  const { cells } = state.map;
+  const radius = visionRadius(state);
+  for (const c of cells.values()) {
+    if (hexDist(c.q, c.r, state.pos.q, state.pos.r) <= radius) c.seen = true;
+  }
+}
+
+export function cellAt(state, q, r) {
+  return state.map.cells.get(hexKey(q, r)) || null;
+}
+
+export function partyAlive(state) {
+  return state.party.some((h) => h.hp > 0);
+}
+
+export function xpNext(level) {
+  return Math.round(30 * Math.pow(level, 1.35));
+}
+
+export function gainXp(state, hero, amount) {
+  hero.xp += amount;
+  let ups = 0;
+  while (hero.xp >= xpNext(hero.level)) {
+    hero.xp -= xpNext(hero.level);
+    hero.level++;
+    ups++;
+    const primary = CLASSES[hero.classId].primary;
+    hero.stats[primary]++;
+    const others = Object.keys(hero.stats).filter((s) => s !== primary);
+    hero.stats[state.rng.pick(others)]++;
+    const hpGain = 4 + Math.floor(hero.stats.vit / 3);
+    hero.maxHp += hpGain;
+    hero.hp = Math.min(hero.maxHp, hero.hp + Math.floor(hero.maxHp * 0.4));
+    addLog(
+      state,
+      `⭐ ${hero.name} достигает уровня ${hero.level}! (+${hpGain} макс. ОЗ, характеристики выросли)`,
+      "epic",
+    );
+  }
+  if (ups > 0) sfx.lvlup();
+  return ups;
+}
+
+export function addLog(state, text, type = "info") {
+  state.log.push({ t: state.turn, text, type });
+  if (state.log.length > 80) state.log.shift();
+}
+
+export function welcomeLog(state) {
+  addLog(
+    state,
+    `Мир «${state.seed}» сотворён. Тьма ползёт с окраин королевства.`,
+    "system",
+  );
+  addLog(
+    state,
+    "Цель: добраться до Цитадели 👑 и сразить Лича-Короля прежде, чем он обретёт полную силу (ход 30).",
+    "epic",
+  );
+  addLog(
+    state,
+    "Кликайте по подсвеченным гексам, чтобы вести отряд. Пробел — конец хода.",
+    "system",
+  );
+}
+
+// ---------- Сериализация ----------
+
+export function serializeState(state) {
+  return JSON.stringify({
+    ...state,
+    rng: { seed: state.rng.seed, s: state.rng.s },
+    map: { ...state.map, cells: [...state.map.cells.entries()] },
+    combat: null,
+    pendingEvent: null,
+    townKey: null,
+    phase: "explore",
+  });
+}
+
+export function deserializeState(json) {
+  const raw = JSON.parse(json);
+  if (!raw || raw.version !== 1 || !Array.isArray(raw.map?.cells))
+    throw new Error("bad save");
+  const rng = makeRng(raw.rng.seed);
+  rng.s = raw.rng.s | 0;
+  const state = {
+    ...raw,
+    rng,
+    map: { ...raw.map, cells: new Map(raw.map.cells) },
+    combat: null,
+    pendingEvent: null,
+    townKey: null,
+    phase: "explore",
+  };
+  state.stash = state.stash || [];
+  for (const h of state.party) {
+    h.defending = false;
+    if (h.trinket === undefined) h.trinket = null;
+  }
+  return state;
+}

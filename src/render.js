@@ -1,0 +1,628 @@
+// ============================================================
+// render.js — 2.5D карта на Canvas2D без библиотек.
+// Приёмы: экструзия гексов в призмы (top face + боковые грани),
+// painter's algorithm (сортировка по глубине), billboard-спрайты,
+// подъём тайла под курсором, прыжки фишки, блики на воде.
+// Наклон камеры — константа TILT, высоты тайлов — TILE_HEIGHTS.
+// ============================================================
+
+import { hexKey, hexToPixel, hexDist } from "./hex.js";
+import { TERRAINS, POI_META } from "./data.js";
+import { dayPhase, visionRadius } from "./state.js";
+
+const TINT_TARGETS = {
+  day: { r: 0, g: 0, b: 0, a: 0 },
+  dawn: { r: 255, g: 150, b: 90, a: 0.08 },
+  dusk: { r: 220, g: 100, b: 70, a: 0.14 },
+  night: { r: 10, g: 18, b: 45, a: 0.38 },
+};
+
+const TILT = 0.62; // сжатие Y = наклон камеры (1 = вид сверху, 0.5 = сильнее наклон)
+const TILE_HEIGHTS = {
+  water: 2,
+  plains: 9,
+  forest: 11,
+  swamp: 6,
+  mountain: 24,
+};
+const POI_HEIGHT_BONUS = { town: 2, dungeon: 4, boss: 10, shrine: 2, lore: 2 };
+const HOVER_LIFT = 7; // подъём тайла под курсором, px
+
+function hash2(q, r) {
+  let h = (q * 374761393 + r * 668265263) | 0;
+  h = ((h ^ (h >> 13)) * 1274126177) | 0;
+  return ((h ^ (h >> 16)) >>> 0) / 4294967295;
+}
+
+function shadeColor(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.round(Math.min(255, ((n >> 16) & 255) * f));
+  const g = Math.round(Math.min(255, ((n >> 8) & 255) * f));
+  const b = Math.round(Math.min(255, (n & 255) * f));
+  return `rgb(${r},${g},${b})`;
+}
+
+function pointInPoly(px, py, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i].x,
+      yi = pts[i].y,
+      xj = pts[j].x,
+      yj = pts[j].y;
+    if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi)
+      inside = !inside;
+  }
+  return inside;
+}
+
+export class MapRenderer {
+  constructor(canvas, game) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.game = game;
+    this.size = 36;
+    this.zoom = 1;
+    this.camera = { x: 0, y: 0 };
+    this.hoverKey = null;
+    this.drag = null;
+    this.dpr = Math.max(1, window.devicePixelRatio || 1);
+    this.lifts = new Map(); // анимация подъёма тайлов
+    this._orderFor = null; // кэш порядка отрисовки
+    this._order = [];
+    this._tint = { r: 0, g: 0, b: 0, a: 0 };
+    this.partyAnim = null; // плавная позиция фишки
+    this.centerOnParty();
+    this.bindInput();
+    this.resize();
+    if (typeof ResizeObserver !== "undefined") {
+      this.ro = new ResizeObserver(() => this.resize());
+      this.ro.observe(canvas.parentElement);
+    } else {
+      window.addEventListener("resize", () => this.resize());
+    }
+    const loop = (t) => {
+      this.draw(t);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  resize() {
+    const rect = this.canvas.parentElement.getBoundingClientRect();
+    this.w = Math.max(50, rect.width);
+    this.h = Math.max(50, rect.height);
+    this.canvas.width = Math.round(this.w * this.dpr);
+    this.canvas.height = Math.round(this.h * this.dpr);
+  }
+
+  centerOnParty() {
+    const p = this.game.state.pos;
+    const px = hexToPixel(p.q, p.r, this.size);
+    this.camera.x = px.x;
+    this.camera.y = px.y;
+    this.partyAnim = { x: px.x, y: px.y };
+  }
+
+  // ---------- проекция ----------
+  proj(wx, wy, elev = 0) {
+    return {
+      x: (wx - this.camera.x) * this.zoom + this.w / 2,
+      y:
+        (wy - this.camera.y) * this.zoom * TILT + this.h / 2 - elev * this.zoom,
+    };
+  }
+  screenToWorld(sx, sy) {
+    return {
+      x: (sx - this.w / 2) / this.zoom + this.camera.x,
+      y: (sy - this.h / 2) / (this.zoom * TILT) + this.camera.y,
+    };
+  }
+  corners(wp, elev) {
+    const out = [];
+    for (let i = 0; i < 6; i++) {
+      const ang = (Math.PI / 180) * (60 * i - 30);
+      out.push(
+        this.proj(
+          wp.x + this.size * Math.cos(ang),
+          wp.y + this.size * Math.sin(ang),
+          elev,
+        ),
+      );
+    }
+    return out;
+  }
+  tileElev(cell) {
+    if (!cell.seen) return 4;
+    return (
+      (TILE_HEIGHTS[cell.terrain] || 8) +
+      (cell.poi ? POI_HEIGHT_BONUS[cell.poi] || 0 : 0)
+    );
+  }
+  orderedCells(s) {
+    if (this._orderFor !== s.map) {
+      this._orderFor = s.map;
+      this._order = [...s.map.cells.values()].sort(
+        (a, b) => a.r - b.r || a.q - b.q,
+      );
+    }
+    return this._order;
+  }
+
+  zoomAt(factor, sx, sy) {
+    const before = this.screenToWorld(sx, sy);
+    this.zoom = Math.min(2.4, Math.max(0.45, this.zoom * factor));
+    this.camera.x = before.x - (sx - this.w / 2) / this.zoom;
+    this.camera.y = before.y - (sy - this.h / 2) / (this.zoom * TILT);
+  }
+
+  // ---------- ввод ----------
+  bindInput() {
+    const cv = this.canvas;
+    cv.addEventListener("pointerdown", (e) => {
+      cv.setPointerCapture(e.pointerId);
+      this.drag = { x: e.clientX, y: e.clientY, moved: false };
+    });
+    cv.addEventListener("pointermove", (e) => {
+      const rect = cv.getBoundingClientRect();
+      const mx = e.clientX - rect.left,
+        my = e.clientY - rect.top;
+      if (this.drag) {
+        const dx = e.clientX - this.drag.x,
+          dy = e.clientY - this.drag.y;
+        if (Math.abs(dx) + Math.abs(dy) > 5) this.drag.moved = true;
+        if (this.drag.moved) {
+          cv.classList.add("dragging");
+          this.camera.x -= dx / this.zoom;
+          this.camera.y -= dy / (this.zoom * TILT);
+          this.drag.x = e.clientX;
+          this.drag.y = e.clientY;
+        }
+      }
+      this.hoverKey = this.pickAt(mx, my);
+      if (this.game.view) this.game.view.tileTip(this.hoverKey, mx, my);
+    });
+    cv.addEventListener("pointerup", (e) => {
+      cv.classList.remove("dragging");
+      const wasDrag = this.drag && this.drag.moved;
+      this.drag = null;
+      if (!wasDrag) {
+        const rect = cv.getBoundingClientRect();
+        const k = this.pickAt(e.clientX - rect.left, e.clientY - rect.top);
+        if (k) {
+          const [q, r] = k.split(",").map(Number);
+          this.game.tryMoveTo(q, r);
+        }
+      }
+    });
+    cv.addEventListener("pointerleave", () => {
+      this.hoverKey = null;
+      if (this.game.view) this.game.view.tileTip(null, 0, 0);
+    });
+    cv.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        const rect = cv.getBoundingClientRect();
+        this.zoomAt(
+          Math.pow(1.0015, -e.deltaY),
+          e.clientX - rect.left,
+          e.clientY - rect.top,
+        );
+      },
+      { passive: false },
+    );
+  }
+
+  // точный пикинг по силуэту призмы (спереди назад)
+  pickAt(mx, my) {
+    const s = this.game.state;
+    const order = this.orderedCells(s);
+    const rs = this.size * this.zoom;
+    for (let i = order.length - 1; i >= 0; i--) {
+      const cell = order[i];
+      const k = hexKey(cell.q, cell.r);
+      const wp = hexToPixel(cell.q, cell.r, this.size);
+      const elev = this.tileElev(cell) + (this.lifts.get(k) || 0);
+      const sp = this.proj(wp.x, wp.y, elev);
+      if (Math.abs(mx - sp.x) > rs * 1.2 || my < sp.y - rs * 1.3) continue;
+      const T = this.corners(wp, elev);
+      const B = this.corners(wp, 0);
+      if (my > B[2].y + 2) continue;
+      const silhouette = [T[4], T[5], T[0], B[1], B[2], B[3]];
+      if (pointInPoly(mx, my, silhouette)) return k;
+    }
+    return null;
+  }
+
+  // ---------- отрисовка ----------
+  quad(a, b, c, d, fill) {
+    const ctx = this.ctx;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.lineTo(c.x, c.y);
+    ctx.lineTo(d.x, d.y);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  poly(pts, fill, stroke, lw) {
+    const ctx = this.ctx;
+    ctx.beginPath();
+    pts.forEach((p, i) =>
+      i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y),
+    );
+    ctx.closePath();
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lw || 1;
+      ctx.stroke();
+    }
+  }
+
+  draw(time) {
+    const ctx = this.ctx;
+    const s = this.game.state;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.w, this.h);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    const order = this.orderedCells(s);
+    const reach = this.game.getReachable();
+    const hoverPath =
+      this.hoverKey && reach.has(this.hoverKey) && !this.game.moving
+        ? this.game.pathTo(...this.hoverKey.split(",").map(Number))
+        : null;
+    const pathSet = new Set(hoverPath || []);
+
+    // анимация подъёма тайлов
+    for (const cell of order) {
+      const k = hexKey(cell.q, cell.r);
+      const target =
+        k === this.hoverKey && cell.seen && s.phase === "explore"
+          ? HOVER_LIFT
+          : 0;
+      const cur = this.lifts.get(k) || 0;
+      this.lifts.set(k, cur + (target - cur) * 0.18);
+    }
+
+    // плавное движение фишки
+    const target = hexToPixel(s.pos.q, s.pos.r, this.size);
+    if (!this.partyAnim) this.partyAnim = { x: target.x, y: target.y };
+    this.partyAnim.x += (target.x - this.partyAnim.x) * 0.25;
+    this.partyAnim.y += (target.y - this.partyAnim.y) * 0.25;
+
+    // painter's algorithm: фишка рисуется между «своим» тайлом и передними
+    let pawnDrawn = false;
+    for (const cell of order) {
+      const wp = hexToPixel(cell.q, cell.r, this.size);
+      if (!pawnDrawn && wp.y > this.partyAnim.y + 0.1) {
+        this.drawPawn(time);
+        pawnDrawn = true;
+      }
+      this.drawCell(cell, time, reach, pathSet);
+    }
+    if (!pawnDrawn) this.drawPawn(time);
+
+    this.drawTimeOfDay(time, order);
+  }
+
+  // ---------- время суток: тонировка, факелы, светлячки ----------
+  drawTimeOfDay(time, order) {
+    const ctx = this.ctx;
+    const s = this.game.state;
+    const target = TINT_TARGETS[dayPhase(s)];
+    const t = this._tint;
+    t.r += (target.r - t.r) * 0.03;
+    t.g += (target.g - t.g) * 0.03;
+    t.b += (target.b - t.b) * 0.03;
+    t.a += (target.a - t.a) * 0.03;
+    if (t.a > 0.004) {
+      ctx.fillStyle = `rgba(${Math.round(t.r)},${Math.round(t.g)},${Math.round(t.b)},${t.a.toFixed(3)})`;
+      ctx.fillRect(0, 0, this.w, this.h);
+    }
+    const nightness = Math.min(1, Math.max(0, t.a / TINT_TARGETS.night.a));
+    if (nightness < 0.55) return;
+
+    const rs = this.size * this.zoom;
+    // тёплый свет факелов у городов и святилищ
+    for (const cell of order) {
+      if (!cell.seen || (cell.poi !== "town" && cell.poi !== "shrine"))
+        continue;
+      const wp = hexToPixel(cell.q, cell.r, this.size);
+      const sp = this.proj(wp.x, wp.y, this.tileElev(cell));
+      if (
+        sp.x < -rs * 3 ||
+        sp.x > this.w + rs * 3 ||
+        sp.y < -rs * 3 ||
+        sp.y > this.h + rs * 3
+      )
+        continue;
+      const flicker =
+        0.14 + 0.03 * Math.sin(time / 160 + cell.q * 3 + cell.r * 7);
+      const g = ctx.createRadialGradient(
+        sp.x,
+        sp.y - rs * 0.4,
+        rs * 0.1,
+        sp.x,
+        sp.y - rs * 0.4,
+        rs * 2.3,
+      );
+      g.addColorStop(0, `rgba(255,180,80,${(flicker * nightness).toFixed(3)})`);
+      g.addColorStop(1, "rgba(255,180,80,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y - rs * 0.4, rs * 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // светлячки над лесами и топями
+    let count = 0;
+    for (const cell of order) {
+      if (count >= 14) break;
+      if (!cell.seen || (cell.terrain !== "forest" && cell.terrain !== "swamp"))
+        continue;
+      const h = hash2(cell.q, cell.r);
+      const wp = hexToPixel(cell.q, cell.r, this.size);
+      const fx = wp.x + Math.sin(time / 1300 + h * 40) * this.size * 0.55;
+      const fy = wp.y + Math.cos(time / 1700 + h * 60) * this.size * 0.4;
+      const sp = this.proj(fx, fy, this.tileElev(cell) + 8);
+      if (sp.x < 0 || sp.x > this.w || sp.y < 0 || sp.y > this.h) continue;
+      const a =
+        (0.25 + 0.45 * Math.max(0, Math.sin(time / 300 + h * 80))) * nightness;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 1.7 * this.zoom, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(190,230,120,${a.toFixed(3)})`;
+      ctx.fill();
+      count++;
+    }
+  }
+
+  drawCell(cell, time, reach, pathSet) {
+    const ctx = this.ctx;
+    const k = hexKey(cell.q, cell.r);
+    const wp = hexToPixel(cell.q, cell.r, this.size);
+    const lift = this.lifts.get(k) || 0;
+    const elev = this.tileElev(cell) + lift;
+    const T = this.corners(wp, elev);
+    const B = this.corners(wp, 0);
+    const sp = this.proj(wp.x, wp.y, elev);
+    const rs = this.size * this.zoom;
+    if (
+      sp.x < -rs * 2 ||
+      sp.x > this.w + rs * 2 ||
+      B[2].y < -rs * 2 ||
+      sp.y > this.h + rs * 2
+    )
+      return;
+
+    // неизведанное — тёмная низкая плитка
+    if (!cell.seen) {
+      this.quad(T[1], T[2], B[2], B[1], "#0b0e15");
+      this.quad(T[2], T[3], B[3], B[2], "#080a10");
+      this.poly(T, "#10141d", "#1a2030", 1);
+      return;
+    }
+
+    const color = TERRAINS[cell.terrain].color;
+    // боковые грани (свет сверху-справа)
+    this.quad(T[1], T[2], B[2], B[1], shadeColor(color, 0.62));
+    this.quad(T[2], T[3], B[3], B[2], shadeColor(color, 0.45));
+    // верхняя грань
+    this.poly(T, color, "rgba(8,10,16,0.5)", Math.max(1, 1.2 * this.zoom));
+
+    const jitter = hash2(cell.q, cell.r);
+
+    // вода: блики и рябь
+    if (cell.terrain === "water") {
+      const a = 0.04 + 0.035 * Math.sin(time / 650 + jitter * 6.28);
+      this.poly(T, `rgba(140,190,230,${a.toFixed(3)})`);
+      ctx.strokeStyle = "rgba(180,215,240,0.14)";
+      ctx.lineWidth = Math.max(1, this.zoom);
+      const wy = sp.y + Math.sin(time / 900 + jitter * 9) * rs * 0.08;
+      ctx.beginPath();
+      ctx.moveTo(sp.x - rs * 0.34, wy);
+      ctx.lineTo(sp.x - rs * 0.05, wy);
+      ctx.moveTo(sp.x + rs * 0.08, wy + rs * 0.16);
+      ctx.lineTo(sp.x + rs * 0.36, wy + rs * 0.16);
+      ctx.stroke();
+    }
+
+    // декор: сосны и горные пики (billboard, не сжимаются наклоном)
+    if (cell.terrain === "forest") {
+      this.drawPine(
+        sp.x - rs * 0.32 + jitter * rs * 0.12,
+        sp.y + rs * 0.02,
+        rs * 0.95,
+      );
+      this.drawPine(sp.x + rs * 0.3, sp.y + rs * 0.24, rs * 0.68);
+    } else if (cell.terrain === "mountain") {
+      this.drawPeak(sp, rs, jitter);
+    } else if (cell.terrain === "swamp") {
+      ctx.globalAlpha = 0.9;
+      ctx.font = `${Math.round(rs * 0.5)}px serif`;
+      ctx.fillText("🍄", sp.x + rs * 0.2, sp.y - rs * 0.12);
+      ctx.globalAlpha = 1;
+    }
+
+    // точка интереса: тень + emoji-спрайт «стоя» на тайле
+    if (cell.poi) {
+      const meta = POI_META[cell.poi];
+      ctx.beginPath();
+      ctx.ellipse(
+        sp.x,
+        sp.y + rs * 0.08,
+        rs * 0.4,
+        rs * 0.16,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fillStyle = "rgba(0,0,0,0.3)";
+      ctx.fill();
+      ctx.globalAlpha = cell.used ? 0.45 : 1;
+      ctx.font = `${Math.round(rs * 0.95)}px serif`;
+      if (cell.poi === "boss") {
+        ctx.save();
+        const pulse = 0.5 + 0.5 * Math.sin(time / 400);
+        ctx.shadowColor = `rgba(198,60,50,${0.5 + pulse * 0.5})`;
+        ctx.shadowBlur = 18 * this.zoom;
+        ctx.fillText(meta.emoji, sp.x, sp.y - rs * 0.42);
+        ctx.restore();
+      } else {
+        ctx.fillText(meta.emoji, sp.x, sp.y - rs * 0.42);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // достижимость
+    if (reach.has(k)) {
+      this.poly(T, "rgba(212,169,78,0.10)");
+      ctx.setLineDash([5 * this.zoom, 4 * this.zoom]);
+      this.poly(T, null, "rgba(232,190,100,0.6)", 1.6 * this.zoom);
+      ctx.setLineDash([]);
+    }
+
+    // затемнение вне зоны видимости
+    const visible =
+      hexDist(cell.q, cell.r, this.game.state.pos.q, this.game.state.pos.r) <=
+      visionRadius(this.game.state);
+    if (!visible) {
+      this.poly([T[4], T[5], T[0], B[1], B[2], B[3]], "rgba(8,10,16,0.5)");
+    }
+
+    // курсор
+    if (k === this.hoverKey) {
+      this.poly(T, null, "rgba(240,235,220,0.9)", 2 * this.zoom);
+    }
+
+    // точка маршрута
+    if (pathSet.has(k)) {
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y - 3 * this.zoom, 3.5 * this.zoom, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(242,201,107,0.95)";
+      ctx.fill();
+    }
+  }
+
+  drawPine(x, y, h) {
+    const ctx = this.ctx;
+    ctx.fillStyle = "#3a2b1a";
+    ctx.fillRect(x - h * 0.06, y - h * 0.16, h * 0.12, h * 0.18);
+    ctx.beginPath();
+    ctx.moveTo(x, y - h);
+    ctx.lineTo(x + h * 0.34, y - h * 0.32);
+    ctx.lineTo(x - h * 0.34, y - h * 0.32);
+    ctx.closePath();
+    ctx.fillStyle = "#275030";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x, y - h * 0.72);
+    ctx.lineTo(x + h * 0.4, y - h * 0.1);
+    ctx.lineTo(x - h * 0.4, y - h * 0.1);
+    ctx.closePath();
+    ctx.fillStyle = "#1d3f25";
+    ctx.fill();
+  }
+
+  drawPeak(sp, rs, jitter) {
+    const ctx = this.ctx;
+    const px = sp.x + (jitter - 0.5) * rs * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(px, sp.y - rs * 0.95);
+    ctx.lineTo(px + rs * 0.5, sp.y + rs * 0.15);
+    ctx.lineTo(px - rs * 0.5, sp.y + rs * 0.15);
+    ctx.closePath();
+    ctx.fillStyle = "#7d7970";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.25)";
+    ctx.lineWidth = Math.max(1, this.zoom);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(px, sp.y - rs * 0.95);
+    ctx.lineTo(px + rs * 0.17, sp.y - rs * 0.6);
+    ctx.lineTo(px - rs * 0.17, sp.y - rs * 0.6);
+    ctx.closePath();
+    ctx.fillStyle = "#eceef0";
+    ctx.fill();
+  }
+
+  drawPawn(time) {
+    const ctx = this.ctx;
+    const s = this.game.state;
+    const ground = s.map.cells.get(hexKey(s.pos.q, s.pos.r));
+    const elev = ground ? this.tileElev(ground) : 9;
+    const gp = this.proj(this.partyAnim.x, this.partyAnim.y, elev);
+    const pr = this.size * this.zoom * 0.3;
+    const hop = this.game.moving
+      ? Math.abs(Math.sin(time / 110)) * 8 * this.zoom
+      : 0;
+    const pulse = 0.5 + 0.5 * Math.sin(time / 400);
+
+    // тень и пульсирующее кольцо на земле
+    ctx.beginPath();
+    ctx.ellipse(gp.x, gp.y, pr * 1.15, pr * 0.45, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(
+      gp.x,
+      gp.y,
+      pr * (1.5 + pulse * 0.25),
+      pr * (0.6 + pulse * 0.1),
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.strokeStyle = `rgba(242,201,107,${0.3 + pulse * 0.3})`;
+    ctx.lineWidth = 2 * this.zoom;
+    ctx.stroke();
+
+    const x = gp.x,
+      y0 = gp.y - hop;
+    // основание
+    ctx.beginPath();
+    ctx.ellipse(x, y0, pr * 0.85, pr * 0.34, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#8a6a25";
+    ctx.fill();
+    // тело
+    const grad = ctx.createLinearGradient(x - pr, y0, x + pr, y0);
+    grad.addColorStop(0, "#f5d78a");
+    grad.addColorStop(1, "#b98a35");
+    ctx.beginPath();
+    ctx.moveTo(x - pr * 0.72, y0);
+    ctx.quadraticCurveTo(x - pr * 0.34, y0 - pr * 1.5, x, y0 - pr * 1.62);
+    ctx.quadraticCurveTo(x + pr * 0.34, y0 - pr * 1.5, x + pr * 0.72, y0);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.strokeStyle = "#241a06";
+    ctx.lineWidth = Math.max(1, 1.4 * this.zoom);
+    ctx.stroke();
+    // голова
+    const hg = ctx.createRadialGradient(
+      x - pr * 0.2,
+      y0 - pr * 2.1,
+      pr * 0.1,
+      x,
+      y0 - pr * 1.95,
+      pr * 0.6,
+    );
+    hg.addColorStop(0, "#ffe9b0");
+    hg.addColorStop(1, "#c99b3f");
+    ctx.beginPath();
+    ctx.arc(x, y0 - pr * 1.95, pr * 0.55, 0, Math.PI * 2);
+    ctx.fillStyle = hg;
+    ctx.fill();
+    ctx.stroke();
+    // герб
+    ctx.font = `${Math.round(pr * 0.95)}px serif`;
+    ctx.fillStyle = "#241a06";
+    ctx.fillText("⚜", x, y0 - pr * 0.72);
+  }
+}

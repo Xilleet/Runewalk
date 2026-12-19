@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Королевский поход — RPG-роглайт</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header id="topbar">
+  <div class="brand">👑 <span>Королевский поход</span></div>
+  <div class="top-stats">
+    <div class="stat" title="Текущий ход"><span class="stat-label">Ход</span> <b id="turn-num">1</b></div>
+    <div class="stat" title="Очки движения на этот ход"><span class="stat-label">Движение</span> <span id="ap-pips"></span></div>
+    <div class="stat" title="Золото отряда"><span class="stat-label">Золото</span> <b id="gold-num" class="gold">0</b></div>
+    <div class="stat" id="time-stat" title="Время суток: ночью видимость меньше, засады чаще, нежить сильнее"></div>
+    <div class="stat" title="Угроза растёт каждый ход: враги становятся сильнее"><span class="stat-label">Угроза</span> <b id="threat-num" class="threat">0</b>&nbsp;💀</div>
+    <div class="stat seed" title="Сид генерации мира"><span class="stat-label">Сид</span> <span id="seed-label"></span></div>
+  </div>
+  <div class="top-actions">
+    <button class="btn primary" data-action="end-turn" id="btn-end-turn">Конец хода <kbd>␣</kbd></button>
+    <button class="btn" data-action="save" title="Сохранить">💾</button>
+    <button class="btn" data-action="load" title="Загрузить">📂</button>
+    <button class="btn" data-action="help" title="Правила (H)">❓</button>
+    <button class="btn" data-action="toggle-music" id="btn-music" title="Музыка вкл/выкл">🎵</button>
+    <button class="btn" data-action="new-game">Новая игра</button>
+  </div>
+</header>
+
+<main id="layout">
+  <aside id="party-panel" class="panel">
+    <h2 class="panel-title">Отряд</h2>
+    <div id="party-cards"></div>
+  </aside>
+
+  <section id="map-wrap">
+    <canvas id="map-canvas"></canvas>
+    <canvas id="map-shader"></canvas>
+    <div id="bag-panel">
+      <div class="bag-head">
+        <span class="panel-title" style="border:0;margin:0;padding:0">🎒 Сумка</span>
+        <button class="btn small icon" data-action="toggle-bag" id="btn-bag-toggle" title="Свернуть/развернуть сумку">▾</button>
+      </div>
+      <div id="bag-row"></div>
+    </div>
+    <div id="tile-tip" class="hidden"></div>
+    <div id="map-legend"></div>
+    <div id="map-controls">
+      <button class="btn icon" data-action="zoom-in" title="Приблизить">＋</button>
+      <button class="btn icon" data-action="zoom-out" title="Отдалить">－</button>
+      <button class="btn icon" data-action="center-map" title="К отряду">⌖</button>
+    </div>
+  </section>
+
+  <aside id="log-panel" class="panel">
+    <h2 class="panel-title">Хроника</h2>
+    <div id="log-list"></div>
+  </aside>
+</main>
+
+<div id="particles-layer"></div>
+<div id="battle-root" class="hidden"></div>
+<div id="modal-root" class="hidden"><div id="modal-box"></div></div>
+<div id="dice3d-overlay" class="dice3d-hidden"><div id="dice3d-box"></div></div>
+<div id="toast" class="hidden"></div>
+
+<noscript><p style="color:#fff;padding:2rem">Для игры нужен включённый JavaScript.</p></noscript>
+<script src="vendor/ogl.umd.js"></script>
+<script src="vendor/tsparticles.basic.bundle.min.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

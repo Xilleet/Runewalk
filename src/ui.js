@@ -1,0 +1,1272 @@
+// ============================================================
+// ui.js — весь DOM: панели, модалки (бой/события/город/финал),
+// хроника, тосты, подсказки. Общение с игрой — через game.*,
+// делегирование кликов по data-action.
+// ============================================================
+
+import { statThreshold } from "./dice.js";
+import { DICE_FACES } from "./dice.js";
+import {
+  activeUnit,
+  heroCombatStats,
+  calcHitChance,
+  getCoverInfo,
+} from "./combat.js";
+import {
+  TERRAINS,
+  POI_META,
+  STAT_META,
+  CLASSES,
+  CONSUMABLES,
+  BOSS_WARN_TURN,
+  TIME_META,
+  RARITIES,
+} from "./data.js";
+import { getItem, itemDesc, itemValue, slotLabel } from "./loot.js";
+import { AP_PER_TURN, xpNext, dayPhase, currentHour } from "./state.js";
+import { sfx } from "./sfx.js";
+import { mountFogShader } from "./shaderOverlay.js";
+import { setParticleMode } from "./particles.js";
+import { music } from "./music.js";
+import {
+  tweenNumber,
+  animateStagger,
+  animateSlots,
+  shakeBattleStage,
+} from "./anim.js";
+import { roll3dDice, hide3dDice } from "./dice3d.js";
+
+export function randomSeed() {
+  const a = [
+    "багровый",
+    "туманный",
+    "древний",
+    "ледяной",
+    "громовой",
+    "сумрачный",
+    "золотой",
+  ];
+  const b = ["ворон", "дуб", "клинок", "прилив", "сокол", "терн", "молот"];
+  return `${a[Math.floor(Math.random() * a.length)]}-${b[Math.floor(Math.random() * b.length)]}-${Math.floor(Math.random() * 900 + 100)}`;
+}
+
+function esc(str) {
+  return String(str).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+}
+
+export function createView(game) {
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    turn: $("turn-num"),
+    ap: $("ap-pips"),
+    gold: $("gold-num"),
+    threat: $("threat-num"),
+    seed: $("seed-label"),
+    party: $("party-cards"),
+    bag: $("bag-row"),
+    log: $("log-list"),
+    modalRoot: $("modal-root"),
+    modalBox: $("modal-box"),
+    toast: $("toast"),
+    tip: $("tile-tip"),
+    mapWrap: $("map-wrap"),
+    legend: $("map-legend"),
+    endTurn: $("btn-end-turn"),
+    time: $("time-stat"),
+    battleRoot: $("battle-root"),
+    musicBtn: $("btn-music"),
+    bagPanel: $("bag-panel"),
+    bagToggle: $("btn-bag-toggle"),
+  };
+
+  // локальное состояние интерфейса
+  let selectedTarget = null;
+  let eventHeroId = null;
+  let shrineHeroId = null;
+  let equipFor = null;
+  let localModal = null; // 'help' | 'loot' | 'newgame' | 'potion'
+  let potionItem = null;
+  let diceAnimating = false;
+  let toastTimer = null;
+  let lastEventRef = null;
+  let lastCombatRef = null;
+  let stopBattleShader = null;
+  let shownGold = null;
+
+  const view = {
+    renderer: null,
+    refresh,
+    afterStateSwap,
+    tileTip,
+    toast,
+    battleFx,
+    openLoot,
+    openHelp: () => openLocal("help", helpHtml()),
+  };
+  const desiredTrack = () => {
+    const s = game.state;
+    if (s.phase === "combat") return s.combat?.boss ? "boss" : "combat";
+    if (s.phase === "town") return "town";
+    return "explore";
+  };
+  music.unlock(desiredTrack);
+
+  // ---------- легенда карты ----------
+  els.legend.innerHTML =
+    `<span>🏰 город</span><span>💀 подземелье</span><span>👑 босс</span>` +
+    `<span>🗿 святилище</span><span>📜 знания</span><span>⛰️🍄 = 2 ОД</span>`;
+
+  // ---------- обновление ----------
+  function refresh() {
+    const s = game.state;
+    els.turn.textContent = s.turn;
+    if (shownGold === null) {
+      els.gold.textContent = s.gold;
+      shownGold = s.gold;
+    } else if (shownGold !== s.gold) {
+      tweenNumber(els.gold, shownGold, s.gold);
+      shownGold = s.gold;
+    }
+    els.threat.textContent = s.threat;
+    els.seed.textContent = s.seed;
+    els.ap.innerHTML =
+      "◆".repeat(Math.max(0, s.ap)) +
+      `<span class="spent">${"◇".repeat(Math.max(0, AP_PER_TURN - s.ap))}</span>`;
+    els.endTurn.disabled = s.phase !== "explore" || game.moving;
+
+    renderParty(s);
+    renderBag(s);
+    renderLog(s);
+    music.play(desiredTrack());
+    if (s.phase === "combat") {
+      const b = s.combat?.biome;
+      setParticleMode(b === "boss" || b === "dungeon" ? "sparks" : "ash");
+    } else {
+      const cell = s.map.cells.get(`${s.pos.q},${s.pos.r}`);
+      if (cell?.terrain === "mountain") setParticleMode("snow");
+      else if (s.turn >= 20 || s.bossEmpowered) setParticleMode("ash");
+      else if (cell?.terrain === "forest" || cell?.terrain === "swamp")
+        setParticleMode("spores");
+      else setParticleMode(null);
+    }
+
+    if (localModal) return; // локальные модалки не перестраиваем
+    renderPhaseModal(s);
+    if (els.time) {
+      const tm = TIME_META[dayPhase(s)];
+      const hh = String(currentHour(s)).padStart(2, "0");
+      els.time.innerHTML = `${tm.icon} <span class="stat-label">${tm.name}</span> <b>${hh}:00</b>`;
+    }
+  }
+
+  function renderParty(s) {
+    const act = s.combat ? activeUnit(s) : null;
+    els.party.innerHTML = s.party
+      .map((h) => {
+        const cls = CLASSES[h.classId];
+        const down = h.hp <= 0;
+        const active = act && act.kind === "hero" && act.ref.id === h.id;
+        const hpPct = Math.round((h.hp / h.maxHp) * 100);
+        const xpPct = Math.round((h.xp / xpNext(h.level)) * 100);
+        const stats = Object.entries(h.stats)
+          .map(
+            ([k, v]) =>
+              `<span class="chip" title="${STAT_META[k].name}">${STAT_META[k].icon}${v}</span>`,
+          )
+          .join("");
+        const w = getItem(h.weapon),
+          a = getItem(h.armor),
+          t = getItem(h.trinket);
+        const chip = (it, emptyTxt) =>
+          it
+            ? `<span class="chip rarity-${it.rarity || "common"}" title="${esc(itemDesc(it))}">${it.emoji} ${esc(it.name)}</span>`
+            : `<span class="chip">${emptyTxt}</span>`;
+        return `<div class="hero-card${active ? " active-turn" : ""}${down ? " downed" : ""}">
+        <div class="hero-head">
+          <div class="hero-portrait">${h.emoji}</div>
+          <div><div class="hero-name">${esc(h.name)}</div><div class="hero-class">${cls.name}</div></div>
+          <div class="hero-lvl">ур. ${h.level}</div>
+        </div>
+        <div class="bar-label"><span>ОЗ</span><span>${h.hp}/${h.maxHp}</span></div>
+        <div class="bar hp"><i style="width:${hpPct}%"></i></div>
+        <div class="bar-label"><span>Опыт</span><span>${h.xp}/${xpNext(h.level)}</span></div>
+        <div class="bar xp"><i style="width:${xpPct}%"></i></div>
+        <div class="hero-stats">${stats}</div>
+        <div class="hero-equip">
+          ${chip(w)}
+          ${chip(a)}
+          ${chip(t, "💍 нет реликвии")}
+        </div>
+        ${down ? '<div class="downed-tag">без сознания</div>' : ""}
+      </div>`;
+      })
+      .join("");
+  }
+
+  function renderBag(s) {
+    const cons = Object.entries(CONSUMABLES)
+      .map(([id, item]) => {
+        const n = s.bag[id] || 0;
+        return `<button class="bag-item${n ? "" : " empty"}" data-action="bag-item" data-item="${id}" ${n ? "" : "disabled"}
+        title="${item.name}: ${item.desc}">${item.emoji} ×${n}</button>`;
+      })
+      .join("");
+    const stash = s.stash.length
+      ? s.stash
+          .map((ref, idx) => {
+            const it = getItem(ref);
+            return `<button class="bag-item rarity-${it.rarity || "common"}" data-action="stash-item" data-idx="${idx}"
+            title="${esc(it.name)}: ${esc(itemDesc(it))}">${it.emoji} ${esc(it.name)}</button>`;
+          })
+          .join("")
+      : `<div class="bag-hint">Вещмешок пуст — ищите трофеи в боях и подземельях.</div>`;
+    els.bag.innerHTML =
+      cons +
+      `<div class="bag-hint">Расходники: кликните вне боя (бомба — в бою).</div>` +
+      `<div class="panel-title" style="width:100%;margin-top:8px">Трофеи (${s.stash.length})</div>` +
+      stash;
+  }
+
+  function renderLog(s) {
+    const entries = s.log.slice(-45);
+    els.log.innerHTML = entries
+      .map(
+        (e) =>
+          `<div class="log-entry ${e.type}"><span class="log-turn">х.${e.t}</span>${esc(e.text)}</div>`,
+      )
+      .join("");
+    els.log.scrollTop = els.log.scrollHeight;
+  }
+
+  // ---------- модалки по фазе ----------
+  function showModal(html) {
+    els.modalRoot.classList.remove("hidden");
+    els.modalBox.innerHTML = html;
+    const cl = els.modalBox.querySelector(".combat-log");
+    if (cl) cl.scrollTop = cl.scrollHeight;
+  }
+  function hideModal() {
+    els.modalRoot.classList.add("hidden");
+  }
+
+  function renderPhaseModal(s) {
+    if (s.phase === "combat") {
+      hideModal();
+      renderBattle(s);
+      return;
+    }
+    if (stopBattleShader) {
+      stopBattleShader();
+      stopBattleShader = null;
+    }
+    els.battleRoot.classList.add("hidden");
+    els.battleRoot.innerHTML = "";
+    lastCombatRef = null;
+
+    switch (s.phase) {
+      case "event":
+        if (!diceAnimating) showModal(eventHtml(s));
+        break;
+      case "town":
+        showModal(townHtml(s));
+        break;
+      case "over":
+        showModal(endHtml(s, false));
+        break;
+      case "won":
+        showModal(endHtml(s, true));
+        break;
+      default:
+        hideModal();
+    }
+  }
+
+  // ---------- бой ----------
+  function timelineHtml(s) {
+    const c = s.combat;
+    if (!c.order.some((u) => u.ref.hp > 0)) return "";
+    const items = [];
+    let pos = c.idx;
+    let roundOffset = 0;
+    let guard = 0;
+    while (items.length < 8 && guard < 40) {
+      guard++;
+      if (pos >= c.order.length) {
+        pos = 0;
+        roundOffset++;
+      }
+      const u = c.order[pos++];
+      if (!u || u.ref.hp <= 0) continue;
+      items.push({ u, active: items.length === 0 && roundOffset === 0 });
+    }
+    return items
+      .map(
+        ({ u, active }) =>
+          `<div class="tl-slot ${u.kind}${active ? " active" : ""}" title="${esc(u.ref.name)}">
+        <span>${u.ref.emoji}</span>
+      </div>`,
+      )
+      .join("");
+  }
+
+  function unitCardHtml(u, kind, id) {
+    return `<div class="battle-unit ${kind}" data-uid="${id}" ${kind === "enemy" ? `data-action="combat-target"` : ""}>
+      ${kind === "enemy" ? '<div class="bu-chance hidden"></div>' : ""}
+      <div class="bu-badges"></div>
+      <div class="bu-stage">
+        <div class="bu-sprite">${u.emoji}</div>
+        <div class="bu-pedestal"></div>
+      </div>
+      <div class="bu-info">
+        <div class="bu-name">${esc(u.name)}</div>
+        <div class="bar hp"><i style="width:100%"></i></div>
+        <div class="bu-hp"></div>
+      </div>
+    </div>`;
+  }
+
+  function gridHtml(units, side) {
+    // Для героев: слева задний ряд (1), справа передний (0). Для врагов наоборот: слева передний (0), справа задний (1).
+    const rowOrder = side === "hero" ? [1, 0] : [0, 1];
+    const cells = [];
+    for (let col = 0; col < 4; col++) {
+      for (const row of rowOrder) {
+        const u = units.find(
+          (it) => it.grid && it.grid.row === row && it.grid.col === col,
+        );
+        if (u) {
+          cells.push(unitCardHtml(u, side, side === "hero" ? u.id : u.uid));
+        } else {
+          cells.push(`<div class="grid-empty"></div>`);
+        }
+      }
+    }
+    return cells.join("");
+  }
+
+  function renderBattle(s) {
+    const c = s.combat;
+    els.battleRoot.classList.remove("hidden");
+
+    if (lastCombatRef !== c) {
+      lastCombatRef = c;
+      const biome = c.biome || "plains";
+      const title = c.boss
+        ? "👑 Финальная битва — Цитадель Лича"
+        : "⚔️ Поле боя";
+      if (stopBattleShader) {
+        stopBattleShader();
+        stopBattleShader = null;
+      }
+      els.battleRoot.innerHTML = `<div class="battle-stage biome-${biome}">
+        <canvas class="battle-shader"></canvas>
+        <div class="battle-header">
+          <div class="battle-title">${title}</div>
+          <div class="battle-round"></div>
+          <div class="battle-timeline"></div>
+        </div>
+        <div class="battle-arena">
+          <div class="battle-side-wrap">
+            <div class="row-labels"><span>Тыл</span><span>Авангард</span></div>
+            <div class="battle-grid heroes">${gridHtml(s.party, "hero")}</div>
+          </div>
+          <div class="battle-vs">⚔</div>
+          <div class="battle-side-wrap">
+            <div class="row-labels"><span>Авангард</span><span>Тыл</span></div>
+            <div class="battle-grid enemies">${gridHtml(c.enemies, "enemy")}</div>
+          </div>
+        </div>
+        <div class="battle-footer">
+          <div class="battle-status"></div>
+          <div class="battle-actions"></div>
+          <div class="combat-log"></div>
+        </div>
+      </div>`;
+
+      const palette = {
+        boss: { a: [0.45, 0.08, 0.14], b: [0.22, 0.05, 0.25], strength: 0.45 },
+        dungeon: {
+          a: [0.2, 0.12, 0.32],
+          b: [0.12, 0.08, 0.22],
+          strength: 0.35,
+        },
+        swamp: { a: [0.16, 0.28, 0.12], b: [0.1, 0.2, 0.12], strength: 0.34 },
+        forest: { a: [0.1, 0.26, 0.18], b: [0.14, 0.32, 0.22], strength: 0.26 },
+        mountain: {
+          a: [0.24, 0.28, 0.34],
+          b: [0.16, 0.2, 0.28],
+          strength: 0.24,
+        },
+        plains: {
+          a: [0.16, 0.24, 0.36],
+          b: [0.22, 0.26, 0.34],
+          strength: 0.22,
+        },
+      };
+      stopBattleShader = mountFogShader(
+        els.battleRoot.querySelector(".battle-shader"),
+        () => palette[biome] || palette.plains,
+      );
+    }
+
+    const act = activeUnit(s);
+    const heroTurn = act && act.kind === "hero" && !c.over && !c.busy;
+    const aliveEnemies = c.enemies.filter((e) => e.hp > 0);
+    if (
+      !selectedTarget ||
+      !aliveEnemies.some((e) => e.uid === selectedTarget)
+    ) {
+      selectedTarget = aliveEnemies[0] ? aliveEnemies[0].uid : null;
+    }
+
+    const activeStats = heroTurn ? heroCombatStats(act.ref) : null;
+
+    for (const h of s.party) {
+      const el = els.battleRoot.querySelector(`[data-uid="${h.id}"]`);
+      if (!el) continue;
+      const cover = getCoverInfo(s, "hero", h);
+      el.classList.toggle("dead", h.hp <= 0);
+      el.classList.toggle("is-covered", cover.covered);
+      el.classList.toggle(
+        "active-turn",
+        !!(act && act.kind === "hero" && act.ref.id === h.id && !c.over),
+      );
+      const badges = [];
+      if (h.defending)
+        badges.push('<span class="bu-badge" title="Защита: урон ÷2">🛡️</span>');
+      if (cover.covered) {
+        const pct = Math.round(cover.reduction * 100);
+        badges.push(
+          `<span class="bu-badge cover" title="Прикрытие от ${esc(cover.guardian.name)}: −${pct}% урона">🧱−${pct}%</span>`,
+        );
+      }
+      el.querySelector(".bu-badges").innerHTML = badges.join("");
+      el.querySelector(".bar.hp > i").style.width =
+        Math.round((h.hp / h.maxHp) * 100) + "%";
+      el.querySelector(".bu-hp").textContent = `${h.hp}/${h.maxHp} ОЗ`;
+    }
+
+    for (const e of c.enemies) {
+      const el = els.battleRoot.querySelector(`[data-uid="${e.uid}"]`);
+      if (!el) continue;
+      const dead = e.hp <= 0;
+      const cover = getCoverInfo(s, "enemy", e);
+      el.classList.toggle("dead", dead);
+      el.classList.toggle("is-covered", cover.covered);
+      el.classList.toggle("selected", e.uid === selectedTarget && !dead);
+      el.classList.toggle("targetable", !!(heroTurn && !dead));
+      el.classList.toggle(
+        "active-turn",
+        !!(act && act.kind === "enemy" && act.ref.uid === e.uid && !c.over),
+      );
+
+      const badges = [];
+      if (e.defending) badges.push('<span class="bu-badge">🛡️</span>');
+      if (cover.covered) {
+        const pct = Math.round(cover.reduction * 100);
+        badges.push(
+          `<span class="bu-badge cover" title="Прикрытие: −${pct}% урона">🧱−${pct}%</span>`,
+        );
+      }
+      el.querySelector(".bu-badges").innerHTML = badges.join("");
+
+      const chanceEl = el.querySelector(".bu-chance");
+      if (chanceEl) {
+        if (activeStats && !dead) {
+          const pct = Math.round(calcHitChance(activeStats.acc, e.eva) * 100);
+          chanceEl.textContent = `🎯 ${pct}%`;
+          chanceEl.className =
+            "bu-chance " + (pct >= 75 ? "good" : pct >= 55 ? "mid" : "low");
+        } else {
+          chanceEl.className = "bu-chance hidden";
+        }
+      }
+
+      el.querySelector(".bar.hp > i").style.width =
+        Math.round((e.hp / e.maxHp) * 100) + "%";
+      el.querySelector(".bu-hp").textContent =
+        `${e.hp}/${e.maxHp} · защ. ${e.def}`;
+    }
+
+    els.battleRoot.querySelector(".battle-round").textContent =
+      `Раунд ${c.round}`;
+    els.battleRoot.querySelector(".battle-timeline").innerHTML =
+      timelineHtml(s);
+
+    const status = c.over
+      ? "Бой окончен."
+      : c.busy
+        ? "…"
+        : heroTurn
+          ? `Ход: ${esc(act.ref.name)} — выберите цель и действие`
+          : `${esc(act ? act.ref.name : "Враг")} готовится к атаке…`;
+    els.battleRoot.querySelector(".battle-status").textContent = status;
+
+    const potions = (s.bag.potion || 0) + (s.bag.elixir || 0);
+    const canPotion = heroTurn && potions > 0 && act.ref.hp < act.ref.maxHp;
+    const bombs = s.bag.bomb || 0;
+    els.battleRoot.querySelector(".battle-actions").innerHTML = `
+      <button class="btn primary big" data-action="combat-attack" ${heroTurn && selectedTarget ? "" : "disabled"}>⚔️ Атака</button>
+      <button class="btn big" data-action="combat-defend" ${heroTurn ? "" : "disabled"}>🛡️ Защита</button>
+      <button class="btn big" data-action="combat-potion" ${canPotion ? "" : "disabled"}>🧪 Зелье (${potions})</button>
+      <button class="btn big" data-action="combat-bomb" ${heroTurn && bombs > 0 ? "" : "disabled"}>💣 Бомба (${bombs})</button>
+      <button class="btn danger big" data-action="combat-flee" ${heroTurn && !c.boss ? "" : "disabled"}>🏃 Побег</button>
+    `;
+
+    const logEl = els.battleRoot.querySelector(".combat-log");
+    logEl.innerHTML = c.log
+      .slice(-7)
+      .map((l) => `<div class="${l.cls}">${esc(l.text)}</div>`)
+      .join("");
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function spawnFloat(uid, text, cls) {
+    const el = els.battleRoot.querySelector(`[data-uid="${uid}"]`);
+    if (!el) return;
+    const tag = document.createElement("span");
+    tag.className = `float-num ${cls}`;
+    tag.textContent = text;
+    el.appendChild(tag);
+    setTimeout(() => tag.remove(), 900);
+  }
+
+  function pulseClass(uid, cls, ms = 450) {
+    const el = els.battleRoot.querySelector(`[data-uid="${uid}"]`);
+    if (!el) return;
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    setTimeout(() => el.classList.remove(cls), ms);
+  }
+
+  function spawnFtkSlots(uid, hit, crit) {
+    const card = els.battleRoot.querySelector(`[data-uid="${uid}"]`);
+    if (!card) return;
+    const old = card.querySelector(".ftk-slots");
+    if (old) old.remove();
+
+    const outcomes = crit
+      ? ["crit", "crit", "crit"]
+      : hit
+        ? Math.random() < 0.5
+          ? ["ok", "ok", "fail"]
+          : ["ok", "fail", "ok"]
+        : Math.random() < 0.5
+          ? ["ok", "fail", "fail"]
+          : ["fail", "fail", "fail"];
+
+    const wrap = document.createElement("div");
+    wrap.className = "ftk-slots";
+    wrap.innerHTML = outcomes
+      .map(
+        (cls) =>
+          `<div class="ftk-slot ${cls}">${cls === "crit" ? "💥" : cls === "ok" ? "⚔️" : "✖"}</div>`,
+      )
+      .join("");
+    card.appendChild(wrap);
+
+    const slots = wrap.querySelectorAll(".ftk-slot");
+    animateSlots(slots);
+    outcomes.forEach((cls, i) => {
+      setTimeout(() => sfx.slot(i, cls !== "fail"), i * 105);
+    });
+    setTimeout(() => wrap.remove(), 700);
+  }
+
+  function spawnFtkSlots(uid, hit, crit) {
+    const card = els.battleRoot.querySelector(`[data-uid="${uid}"]`);
+    if (!card) return;
+    const old = card.querySelector(".ftk-slots");
+    if (old) old.remove();
+
+    const outcomes = crit
+      ? ["crit", "crit", "crit"]
+      : hit
+        ? Math.random() < 0.5
+          ? ["ok", "ok", "fail"]
+          : ["ok", "fail", "ok"]
+        : Math.random() < 0.5
+          ? ["ok", "fail", "fail"]
+          : ["fail", "fail", "fail"];
+
+    const wrap = document.createElement("div");
+    wrap.className = "ftk-slots";
+    wrap.innerHTML = outcomes
+      .map(
+        (cls) =>
+          `<div class="ftk-slot ${cls}">${cls === "crit" ? "💥" : cls === "ok" ? "⚔️" : "✖"}</div>`,
+      )
+      .join("");
+    card.appendChild(wrap);
+
+    const slots = wrap.querySelectorAll(".ftk-slot");
+    animateSlots(slots);
+    outcomes.forEach((cls, i) => {
+      setTimeout(() => sfx.slot(i, cls !== "fail"), i * 105);
+    });
+    setTimeout(() => wrap.remove(), 700);
+  }
+
+  function battleFx(ev) {
+    if (!ev || els.battleRoot.classList.contains("hidden")) return;
+    if (ev.type === "slots") {
+      els.battleRoot.querySelectorAll(".battle-actions button").forEach((b) => {
+        b.disabled = true;
+      });
+      spawnFtkSlots(ev.t, ev.hit, ev.crit);
+      return;
+    }
+    if (ev.type === "attack") {
+      pulseClass(
+        ev.a,
+        ev.side === "hero" ? "fx-lunge-right" : "fx-lunge-left",
+        380,
+      );
+      setTimeout(() => {
+        if (ev.hit) {
+          if (ev.crit) {
+            sfx.crit();
+            shakeBattleStage(
+              els.battleRoot.querySelector(".battle-stage"),
+              true,
+            );
+          } else {
+            sfx.hit();
+          }
+          pulseClass(ev.t, "fx-hit", 420);
+          const coverSuffix = ev.covered ? " 🧱" : "";
+          spawnFloat(
+            ev.t,
+            ev.crit
+              ? `−${ev.dmg} 💥 КРИТ!${coverSuffix}`
+              : `−${ev.dmg}${coverSuffix}`,
+            ev.crit ? "crit" : "dmg",
+          );
+          if (ev.healed) spawnFloat(ev.a, `+${ev.healed} ОЗ`, "heal");
+          if (ev.stunned) spawnFloat(ev.t, "💫 Оглушён!", "crit");
+          if (ev.thornsDmg) {
+            pulseClass(ev.a, "fx-hit", 380);
+            spawnFloat(ev.a, `−${ev.thornsDmg} 🌵`, "dmg");
+          }
+          if (ev.splash) {
+            for (const sp of ev.splash) {
+              pulseClass(sp.uid, "fx-hit", 380);
+              spawnFloat(sp.uid, `−${sp.dmg}`, "dmg");
+            }
+          }
+        } else {
+          sfx.miss();
+          spawnFloat(ev.t, "Промах", "miss");
+        }
+      }, 140);
+    } else if (ev.type === "bomb") {
+      sfx.bomb();
+      shakeBattleStage(els.battleRoot.querySelector(".battle-stage"), true);
+      for (const sp of ev.splash) {
+        pulseClass(sp.uid, "fx-hit", 420);
+        spawnFloat(sp.uid, `−${sp.dmg} 💥`, "crit");
+      }
+    } else if (ev.type === "heal") {
+      sfx.heal();
+      pulseClass(ev.t, "fx-heal", 450);
+      spawnFloat(ev.t, `+${ev.amount} ОЗ`, "heal");
+    } else if (ev.type === "defend") {
+      sfx.defend();
+      pulseClass(ev.t, "fx-heal", 400);
+      spawnFloat(ev.t, "🛡️ Защита", "heal");
+    }
+  }
+
+  // ---------- кубиковые события и святилища ----------
+  function eventHtml(s) {
+    const pe = s.pendingEvent;
+    if (pe.kind === "shrine") return shrineHtml(s);
+    const def = pe.def;
+    if (lastEventRef !== pe) {
+      lastEventRef = pe;
+      eventHeroId = null;
+    }
+    const meta = STAT_META[def.stat];
+
+    if (!pe.result) {
+      const cards = s.party
+        .map((h) => {
+          const down = h.hp <= 0;
+          const val = h.stats[def.stat];
+          const th = statThreshold(val);
+          return `<button class="pick-card${eventHeroId === h.id ? " selected" : ""}" data-action="event-hero" data-hero="${h.id}" ${down ? "disabled" : ""}>
+          <div class="pc-big">${h.emoji}</div>
+          <div class="pc-name">${esc(h.name)}</div>
+          <div class="pc-sub">${meta.icon} ${meta.name}: ${val} · успех на d6 ≤ ${th} (${Math.round((th / 6) * 100)}%)</div>
+          <div class="pc-sub">ОЗ: ${h.hp}/${h.maxHp}${down ? " · без сознания" : ""}</div>
+        </button>`;
+        })
+        .join("");
+      return `<div class="modal-title">🎲 ${esc(def.title)}</div>
+        <div class="modal-sub">${esc(def.text)}</div>
+        <div><span class="stat-req">${meta.icon} Проверка: ${meta.name}</span>
+        <span class="modal-sub" style="margin-left:8px">${def.dice} куба d6 · нужно успехов: ${def.need}</span></div>
+        <div class="modal-section"><h3>Кто попытается?</h3><div class="pick-row">${cards}</div></div>
+        <div class="modal-actions">
+          <button class="btn primary big" data-action="event-roll" ${eventHeroId ? "" : "disabled"}>🎲 Бросить кости</button>
+        </div>`;
+    }
+
+    // результат: 3D-кубики с физикой + итоговая сводка
+    const hero = s.party.find((h) => h.id === pe.heroId);
+    let animate = false;
+    if (!pe._animated) {
+      pe._animated = true;
+      sfx.dice();
+      animate = true;
+      diceAnimating = true;
+      roll3dDice(pe.result.rolls.map((r) => r.v)).finally(() => {
+        diceAnimating = false;
+        refresh();
+      });
+    }
+    const dice = pe.result.rolls
+      .map(
+        (r, i) =>
+          `<span class="die ${r.ok ? "ok" : "fail"}" style="${animate ? `animation-delay:${i * 0.28}s` : "animation:none"}">${DICE_FACES[r.v - 1]}</span>`,
+      )
+      .join("");
+    const outcome = pe.passed ? def.successText : def.failText;
+    return `<div class="modal-title">🎲 ${esc(def.title)}</div>
+      <div class="modal-sub">${esc(hero.name)} (${meta.icon} ${hero.stats[def.stat]}) бросает ${def.dice} куба. Успех на ≤ ${pe.result.threshold}, нужно ${def.need}.</div>
+      <div class="dice-row">${dice}</div>
+      <div class="dice-summary ${pe.passed ? "pass" : "fail"}">Успехов: ${pe.result.successes} из ${def.dice} — ${pe.passed ? "УСПЕХ!" : "ПРОВАЛ"}</div>
+      <div class="outcome-text">${esc(outcome)}</div>
+      <div class="modal-actions"><button class="btn primary big" data-action="event-continue">Продолжить путь</button></div>`;
+  }
+
+  function shrineHtml(s) {
+    if (lastEventRef !== s.pendingEvent) {
+      lastEventRef = s.pendingEvent;
+      shrineHeroId = null;
+    }
+    const cards = s.party
+      .map((h) => {
+        const down = h.hp <= 0;
+        return `<button class="pick-card${shrineHeroId === h.id ? " selected" : ""}" data-action="shrine-hero" data-hero="${h.id}" ${down ? "disabled" : ""}>
+        <div class="pc-big">${h.emoji}</div>
+        <div class="pc-name">${esc(h.name)}</div>
+        <div class="pc-sub">${Object.entries(h.stats)
+          .map(([k, v]) => `${STAT_META[k].icon}${v}`)
+          .join(" ")}</div>
+      </button>`;
+      })
+      .join("");
+    const statBtns = Object.entries(STAT_META)
+      .map(
+        ([k, m]) =>
+          `<button class="btn" data-action="shrine-stat" data-stat="${k}" ${shrineHeroId ? "" : "disabled"}>${m.icon} +1 ${m.name}</button>`,
+      )
+      .join("");
+    return `<div class="modal-title">🗿 Святилище</div>
+      <div class="modal-sub">Тёплый свет струится из трещин древнего идола. Выберите героя и благословение — святилище сработает лишь раз.</div>
+      <div class="modal-section"><h3>Герой</h3><div class="pick-row">${cards}</div></div>
+      <div class="modal-section"><h3>Благословение</h3><div class="combat-actions">${statBtns}</div></div>`;
+  }
+
+  // ---------- город ----------
+  function townHtml(s) {
+    const cell = s.map.cells.get(s.townKey);
+    const gold = s.gold;
+    const shopItems = [];
+
+    for (const [id, item] of Object.entries(CONSUMABLES)) {
+      shopItems.push(`<div class="shop-item">
+        <span class="si-emoji">${item.emoji}</span>
+        <div><div class="si-name">${item.name}</div><div class="si-sub">${item.desc} · в сумке: ${s.bag[id] || 0}</div></div>
+        <button class="btn small" data-action="buy-consumable" data-item="${id}" ${gold >= item.price ? "" : "disabled"}><span class="price">${item.price}🪙</span></button>
+      </div>`);
+    }
+
+    ((cell && cell.shop) || []).forEach((ref, idx) => {
+      const item = getItem(ref);
+      if (!item) return;
+      const rMeta = RARITIES[item.rarity || "common"];
+      shopItems.push(`<div class="shop-item rarity-${item.rarity || "common"}">
+        <span class="si-emoji">${item.emoji}</span>
+        <div>
+          <div class="si-name" style="color:${rMeta.color}">${esc(item.name)}</div>
+          <div class="si-sub">${slotLabel(item.slot)} · ${esc(itemDesc(item))}</div>
+        </div>
+        <button class="btn small" data-action="buy-equip" data-idx="${idx}" ${gold >= item.price ? "" : "disabled"}><span class="price">${item.price}🪙</span></button>
+      </div>`);
+    });
+
+    let equipPick = "";
+    if (equipFor !== null) {
+      const item = cell && cell.shop ? getItem(cell.shop[equipFor]) : null;
+      if (item) {
+        const cards = s.party
+          .map((h) => {
+            const cur = getItem(h[item.slot]);
+            return `<button class="pick-card" data-action="equip-hero" data-hero="${h.id}">
+            <div class="pc-big">${h.emoji}</div><div class="pc-name">${esc(h.name)}</div>
+            <div class="pc-sub">сейчас: ${cur ? esc(cur.name) : "пусто"}</div></button>`;
+          })
+          .join("");
+        equipPick = `<div class="modal-section"><h3>Кому надеть «${esc(item.name)}»? (старая вещь уйдёт в сумку)</h3>
+          <div class="pick-row">${cards}</div>
+          <div class="modal-actions"><button class="btn small" data-action="equip-cancel">Отмена</button></div></div>`;
+      } else {
+        equipFor = null;
+      }
+    }
+
+    const sellBlock = s.stash.length
+      ? `<div class="modal-section"><h3>Продать из вещмешка</h3>
+      <div class="shop-grid">${s.stash
+        .map((ref, idx) => {
+          const it = getItem(ref);
+          const val = itemValue(it);
+          return `<div class="shop-item rarity-${it.rarity || "common"}">
+          <span class="si-emoji">${it.emoji}</span>
+          <div><div class="si-name">${esc(it.name)}</div><div class="si-sub">${esc(itemDesc(it))}</div></div>
+          <button class="btn small" data-action="stash-sell" data-idx="${idx}">+<span class="price">${val}🪙</span></button>
+        </div>`;
+        })
+        .join("")}</div></div>`
+      : "";
+
+    const needRest = s.party.some((h) => h.hp < h.maxHp);
+    return `<div class="modal-title">🏰 ${esc(cell ? cell.name || "Город" : "Город")}</div>
+      <div class="modal-sub">Стражники кивают с ворот. Торговец раскладывает товар. Золото отряда: <b class="price">${gold}🪙</b></div>
+      <div class="modal-section"><h3>Лавка</h3><div class="shop-grid">${shopItems.join("")}</div></div>
+      ${equipPick}
+      ${sellBlock}
+      <div class="modal-actions">
+        <button class="btn" data-action="rest" ${gold >= 15 && needRest ? "" : "disabled"}>🛏️ Ночлег — 15🪙 (полное лечение)</button>
+        <button class="btn primary" data-action="leave-town">Покинуть город</button>
+      </div>`;
+  }
+
+  // ---------- финал ----------
+  function endHtml(s, won) {
+    const title = won
+      ? '<div class="modal-title victory-title">👑 Победа!</div><div class="modal-sub" style="text-align:center">Лич-Король повержен, тьма рассеялась. Барды уже слагают баллады о вашем отряде.</div>'
+      : '<div class="modal-title defeat-title">💀 Поражение</div><div class="modal-sub" style="text-align:center">Отряд пал, и тьма накрыла королевство. Но у бардов есть и другие баллады — попробуйте снова.</div>';
+    const stats = `<div class="end-stats">
+      <div class="end-stat"><b>${s.turn}</b><span>ходов</span></div>
+      <div class="end-stat"><b>${s.stats.kills}</b><span>врагов</span></div>
+      <div class="end-stat"><b>${s.stats.steps}</b><span>шагов</span></div>
+      <div class="end-stat"><b>${s.stats.events}</b><span>испытаний</span></div>
+      <div class="end-stat"><b>${s.gold}</b><span>золота</span></div>
+    </div>`;
+    return `${title}${stats}
+      <div class="modal-sub" style="text-align:center;margin-top:10px">Мир: «${esc(s.seed)}»</div>
+      <div class="modal-actions" style="justify-content:center">
+        ${won ? "" : '<button class="btn" data-action="load">📂 Загрузить сохранение</button>'}
+        <button class="btn primary big" data-action="new-game">⚔️ Новый поход</button>
+      </div>`;
+  }
+
+  // ---------- локальные модалки ----------
+  function openLocal(name, html) {
+    localModal = name;
+    showModal(html);
+  }
+  function closeLocal() {
+    localModal = null;
+    equipFor = null;
+    hideModal();
+    refresh();
+  }
+
+  function openLoot(loot) {
+    const r = loot.rewards;
+    const lines = [
+      `🏆 Победа в бою!`,
+      `+${r.gold} золота, +${r.xp} опыта каждому герою.`,
+    ];
+    if (r.drop)
+      lines.push(
+        `Найден расходник: ${CONSUMABLES[r.drop].emoji} ${CONSUMABLES[r.drop].name}.`,
+      );
+    const foundItems = [...(r.items || [])];
+    if (foundItems.length) sfx.loot();
+    else sfx.gold();
+    if (loot.chest) {
+      lines.push(
+        `🎁 Сундук подземелья: +${loot.chest.gold} золота, ${loot.chest.potions}× зелье, ${CONSUMABLES[loot.chest.bonusDrop].emoji} ${CONSUMABLES[loot.chest.bonusDrop].name}, +${loot.chest.xp} опыта.`,
+      );
+      if (loot.chest.item) foundItems.push(loot.chest.item);
+    }
+    const itemsHtml = foundItems
+      .map((it) => {
+        const rm = RARITIES[it.rarity || "common"];
+        return `<div class="shop-item loot-anim rarity-${it.rarity || "common"}" style="margin-top:8px">
+        <span class="si-emoji">${it.emoji}</span>
+        <div><div class="si-name" style="color:${rm.color}">${esc(it.name)} (${rm.name})</div>
+        <div class="si-sub">${slotLabel(it.slot)} · ${esc(itemDesc(it))}</div></div>
+      </div>`;
+      })
+      .join("");
+    const totalGold = r.gold + (loot.chest ? loot.chest.gold : 0);
+    const totalXp = r.xp + (loot.chest ? loot.chest.xp : 0);
+    openLocal(
+      "loot",
+      `<div class="modal-title">🏆 Трофеи</div>
+      <div class="outcome-text">${lines.map(esc).join("<br>")}</div>
+      <div class="end-stats" style="margin-top:10px">
+        <div class="end-stat loot-anim"><b id="loot-gold">0</b><span>золота</span></div>
+        <div class="end-stat loot-anim"><b id="loot-xp">0</b><span>опыта каждому</span></div>
+      </div>
+      ${itemsHtml}
+      <div class="modal-actions"><button class="btn primary big" data-action="close-local">Продолжить</button></div>`,
+    );
+    tweenNumber(document.getElementById("loot-gold"), 0, totalGold, "🪙", 650);
+    tweenNumber(document.getElementById("loot-xp"), 0, totalXp, "", 650);
+    animateStagger(els.modalBox.querySelectorAll(".loot-anim"), 20);
+  }
+
+  function helpHtml() {
+    return `<div class="modal-title">📖 Правила похода</div>
+      <ul class="help-list">
+        <li><b>Цель:</b> дойти до Цитадели 👑 на краю карты и победить Лича-Короля. На ходу ${BOSS_WARN_TURN} он пробуждается и становится сильнее — не мешкайте!</li>
+        <li><b>Движение:</b> у отряда 4 очка движения (ОД) на ход. Равнина/лес — 1 ОД, горы/топи — 2 ОД. Кликайте по подсвеченным гексам; пробел или кнопка — конец хода.</li>
+        <li><b>Туман войны:</b> видно на 2 гекса вокруг отряда. Разведанное запоминается.</li>
+        <li><b>Кубики судьбы:</b> случайные испытания решаются броском 5×d6. Характеристика героя задаёт порог успеха на каждом кубе; нужно большинство — 3+ успеха.</li>
+        <li><b>Бой:</b> очерёдность по скорости. Атака, защита (урон ÷2), зелье или побег. Павшие герои встают после победы; если пал весь отряд — конец.</li>
+        <li><b>Города 🏰:</b> зелья, оружие, доспехи и ночлег. <b>Подземелья 💀:</b> стражи и сундук. <b>Святилища 🗿:</b> +1 к характеристике. <b>Камни знаний 📜:</b> опыт.</li>
+        <li><b>Угроза 💀:</b> растёт каждый ход — засады чаще, враги злее (ярус 1→3).</li>
+        <li><b>Карта:</b> перетаскивание — панорама, колесо — масштаб, ⌖ — к отряду. H — эта справка.</li>
+        <li><b>Сохранение:</b> 💾 в любой момент путешествия (localStorage браузера).</li>
+      </ul>
+      <div class="modal-actions"><button class="btn primary" data-action="close-local">В путь!</button></div>`;
+  }
+
+  function newGameHtml() {
+    return `<div class="modal-title">⚔️ Новый поход</div>
+      <div class="modal-sub">Введите сид мира (или оставьте случайный). Один сид — один и тот же мир.</div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input id="seed-input" type="text" value="${esc(randomSeed())}" maxlength="40"
+          style="flex:1;background:#10141d;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:9px 12px;font-size:14px">
+        <button class="btn" data-action="random-seed">🎲</button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" data-action="close-local">Отмена</button>
+        <button class="btn primary big" data-action="restart-seed">Начать поход</button>
+      </div>`;
+  }
+
+  function potionHtml(s) {
+    const item = CONSUMABLES[potionItem];
+    const cards = s.party
+      .map(
+        (
+          h,
+        ) => `<button class="pick-card" data-action="potion-hero" data-hero="${h.id}" ${h.hp <= 0 || h.hp >= h.maxHp ? "disabled" : ""}>
+      <div class="pc-big">${h.emoji}</div><div class="pc-name">${esc(h.name)}</div>
+      <div class="pc-sub">ОЗ: ${h.hp}/${h.maxHp}${h.hp <= 0 ? " · без сознания" : ""}</div></button>`,
+      )
+      .join("");
+    return `<div class="modal-title">${item.emoji} ${item.name}</div>
+      <div class="modal-sub">Кого вылечить (+${item.heal} ОЗ)? В сумке: ${s.bag[potionItem] || 0}.</div>
+      <div class="pick-row">${cards}</div>
+      <div class="modal-actions"><button class="btn" data-action="close-local">Отмена</button></div>`;
+  }
+
+  function stashModalHtml(s, idx) {
+    const item = getItem(s.stash[idx]);
+    if (!item) return "";
+    const rMeta = RARITIES[item.rarity || "common"];
+    const cards = s.party
+      .map((h) => {
+        const cur = getItem(h[item.slot]);
+        return `<button class="pick-card" data-action="stash-equip" data-idx="${idx}" data-hero="${h.id}">
+        <div class="pc-big">${h.emoji}</div>
+        <div class="pc-name">${esc(h.name)}</div>
+        <div class="pc-sub">сейчас: ${cur ? `${cur.emoji} ${esc(cur.name)} (${esc(itemDesc(cur))})` : "пусто"}</div>
+      </button>`;
+      })
+      .join("");
+    return `<div class="modal-title" style="color:${rMeta.color}">${item.emoji} ${esc(item.name)}</div>
+      <div class="modal-sub">${rMeta.name} · ${slotLabel(item.slot)}<br>${esc(itemDesc(item))}</div>
+      <div class="modal-section"><h3>Надеть на героя</h3><div class="pick-row">${cards}</div></div>
+      <div class="modal-actions">
+        <button class="btn danger" data-action="stash-drop" data-idx="${idx}">Выбросить</button>
+        <button class="btn" data-action="close-local">Закрыть</button>
+      </div>`;
+  }
+
+  // ---------- подсказка карты ----------
+  function tileTip(key, mx, my) {
+    if (
+      !key ||
+      !els.modalRoot.classList.contains("hidden") ||
+      !els.battleRoot.classList.contains("hidden")
+    ) {
+      els.tip.classList.add("hidden");
+      return;
+    }
+    const s = game.state;
+    const cell = s.map.cells.get(key);
+    if (!cell) {
+      els.tip.classList.add("hidden");
+      return;
+    }
+    let html;
+    if (!cell.seen) {
+      html = `<div class="tip-title">Неизведанные земли</div><div class="tip-sub">Что там — узнает лишь разведка.</div>`;
+    } else {
+      const t = TERRAINS[cell.terrain];
+      const reach = game.getReachable().get(key);
+      const parts = [
+        `<div class="tip-title">${cell.poi ? POI_META[cell.poi].emoji + " " + (cell.name || POI_META[cell.poi].name) : t.name}</div>`,
+      ];
+      if (cell.poi)
+        parts.push(
+          `<div class="tip-sub">${POI_META[cell.poi].desc}${cell.used ? " (уже использовано)" : ""}</div>`,
+        );
+      if (cell.terrain !== "water")
+        parts.push(
+          `<div class="tip-sub">${t.name} · цена: ${t.cost} ОД${reach ? ` · дойти за ${reach.cost} ОД` : ""}</div>`,
+        );
+      else parts.push(`<div class="tip-sub">Непроходимо</div>`);
+      html = parts.join("");
+    }
+    els.tip.innerHTML = html;
+    els.tip.classList.remove("hidden");
+    const wrapRect = els.mapWrap.getBoundingClientRect();
+    const tipRect = els.tip.getBoundingClientRect();
+    let x = mx + 16,
+      y = my + 16;
+    if (x + tipRect.width > wrapRect.width - 8) x = mx - tipRect.width - 12;
+    if (y + tipRect.height > wrapRect.height - 8) y = my - tipRect.height - 12;
+    els.tip.style.left = Math.max(4, x) + "px";
+    els.tip.style.top = Math.max(4, y) + "px";
+  }
+
+  // ---------- тост ----------
+  function toast(msg) {
+    els.toast.textContent = msg;
+    els.toast.classList.remove("hidden");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toast.classList.add("hidden"), 2600);
+  }
+
+  function afterStateSwap() {
+    localModal = null;
+    diceAnimating = false;
+    selectedTarget = null;
+    eventHeroId = null;
+    shrineHeroId = null;
+    equipFor = null;
+    lastEventRef = null;
+    lastCombatRef = null;
+    shownGold = null;
+    hide3dDice();
+    if (stopBattleShader) {
+      stopBattleShader();
+      stopBattleShader = null;
+    }
+    els.battleRoot.classList.add("hidden");
+    els.battleRoot.innerHTML = "";
+    hideModal();
+    if (view.renderer) view.renderer.centerOnParty();
+  }
+
+  // ---------- делегирование кликов ----------
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest("[data-action]");
+    if (!el || el.disabled) return;
+    const action = el.dataset.action;
+    const s = game.state;
+    switch (action) {
+      case "end-turn":
+        game.endTurn();
+        break;
+      case "toggle-bag": {
+        if (!els.bagPanel) break;
+        const collapsed = els.bagPanel.classList.toggle("collapsed");
+        if (els.bagToggle) els.bagToggle.textContent = collapsed ? "▸" : "▾";
+        break;
+      }
+      case "save":
+        game.save();
+        break;
+      case "load":
+        game.load();
+        break;
+      case "help":
+        localModal === "help" ? closeLocal() : openLocal("help", helpHtml());
+        break;
+      case "new-game":
+        openLocal("newgame", newGameHtml());
+        break;
+      case "close-local":
+        closeLocal();
+        break;
+      case "restart-seed": {
+        const input = document.getElementById("seed-input");
+        const seed = (input && input.value.trim()) || randomSeed();
+        localModal = null;
+        game.restart(seed);
+        break;
+      }
+      case "random-seed": {
+        const input = document.getElementById("seed-input");
+        if (input) input.value = randomSeed();
+        break;
+      }
+      case "zoom-in":
+        if (view.renderer)
+          view.renderer.zoomAt(1.25, view.renderer.w / 2, view.renderer.h / 2);
+        break;
+      case "zoom-out":
+        if (view.renderer)
+          view.renderer.zoomAt(0.8, view.renderer.w / 2, view.renderer.h / 2);
+        break;
+      case "center-map":
+        if (view.renderer) view.renderer.centerOnParty();
+        break;
+      case "combat-target":
+        selectedTarget = el.dataset.uid;
+        refresh();
+        break;
+      case "combat-attack":
+        game.combatAction("attack", selectedTarget);
+        break;
+      case "combat-defend":
+        game.combatAction("defend");
+        break;
+      case "combat-potion":
+        game.combatAction(
+          "potion",
+          (s.bag.potion || 0) > 0 ? "potion" : "elixir",
+        );
+        break;
+      case "combat-flee":
+        game.combatAction("flee");
+        break;
+      case "event-hero":
+        eventHeroId = el.dataset.hero;
+        refresh();
+        break;
+      case "event-roll":
+        game.resolveDice(eventHeroId);
+        break;
+      case "event-continue":
+        hide3dDice();
+        game.finishEvent();
+        break;
+      case "shrine-hero":
+        shrineHeroId = el.dataset.hero;
+        refresh();
+        break;
+      case "shrine-stat":
+        game.resolveShrine(shrineHeroId, el.dataset.stat);
+        break;
+      case "buy-consumable":
+        game.buyConsumable(el.dataset.item);
+        break;
+      case "buy-equip": {
+        const idx = Number(el.dataset.idx);
+        equipFor = Number.isInteger(idx) ? idx : null;
+        refresh();
+        break;
+      }
+      case "combat-bomb":
+        game.combatAction("bomb");
+        break;
+      case "equip-hero": {
+        const idx = equipFor;
+        equipFor = null;
+        if (idx !== null) game.buyEquip(idx, el.dataset.hero);
+        break;
+      }
+      case "stash-item":
+        if (s.phase === "explore" || s.phase === "town") {
+          openLocal("stash", stashModalHtml(s, Number(el.dataset.idx)));
+        }
+        break;
+      case "stash-equip":
+        localModal = null;
+        game.equipFromStash(Number(el.dataset.idx), el.dataset.hero);
+        hideModal();
+        break;
+      case "stash-sell":
+        game.sellStashItem(Number(el.dataset.idx));
+        break;
+      case "stash-drop":
+        localModal = null;
+        game.dropStashItem(Number(el.dataset.idx));
+        hideModal();
+        break;
+      case "equip-cancel":
+        equipFor = null;
+        refresh();
+        break;
+      case "rest":
+        game.rest();
+        break;
+      case "leave-town":
+        equipFor = null;
+        game.leaveTown();
+        break;
+      case "bag-item": {
+        const id = el.dataset.item;
+        const item = CONSUMABLES[id];
+        if (!item || !(s.bag[id] || 0)) break;
+        if (item.kind === "bomb") {
+          if (s.phase === "combat") game.combatAction("bomb");
+          else toast("Бомбу можно бросить только в бою!");
+        } else if (s.phase === "explore") {
+          if (item.kind === "heal") {
+            potionItem = id;
+            openLocal("potion", potionHtml(s));
+          } else {
+            game.useExploreItem(id);
+          }
+        }
+        break;
+      }
+      case "potion-hero":
+        localModal = null;
+        game.usePotion(el.dataset.hero, potionItem);
+        hideModal();
+        break;
+      case "toggle-music": {
+        const on = music.toggle();
+        sfx.muted = !on;
+        if (on) music.play(desiredTrack());
+        if (els.musicBtn) els.musicBtn.textContent = on ? "🎵" : "🔇";
+        break;
+      }
+    }
+  });
+
+  // ---------- клавиатура ----------
+  document.addEventListener("keydown", (e) => {
+    if (
+      e.target &&
+      (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")
+    )
+      return;
+    const s = game.state;
+    if (e.code === "Space") {
+      e.preventDefault();
+      if (!localModal && s.phase === "explore") game.endTurn();
+    } else if (e.code === "KeyH") {
+      if (localModal === "help") closeLocal();
+      else if (!localModal && s.phase === "explore")
+        openLocal("help", helpHtml());
+    } else if (e.code === "Escape") {
+      if (localModal) closeLocal();
+      else if (s.phase === "town") game.leaveTown();
+    }
+  });
+
+  return view;
+}
