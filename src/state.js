@@ -178,7 +178,11 @@ export function serializeState(state) {
 export function deserializeState(json) {
   const raw = JSON.parse(json);
   if (!raw || !Array.isArray(raw.map?.cells)) throw new Error("bad save");
-  if (raw.version < MIN_SAVE_VERSION || raw.version > SAVE_VERSION) {
+  if (
+    typeof raw.version !== "number" ||
+    raw.version < MIN_SAVE_VERSION ||
+    raw.version > SAVE_VERSION
+  ) {
     throw new Error("outdated_save");
   }
 

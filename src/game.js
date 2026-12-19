@@ -35,6 +35,7 @@ import {
   checkCombatEnd,
   performAttack,
   performSkill,
+  performMove,
   executeEnemyTurn,
   combatRewards,
   attemptFlee,
@@ -50,6 +51,7 @@ import {
   loreStone,
 } from "./events.js";
 import { rollSkillCheck } from "./dice.js";
+import { igniteAllBushes } from "./battlefield.js";
 import { sfx } from "./sfx.js";
 
 export class Game {
@@ -356,6 +358,7 @@ export class Game {
         c.busy = true;
         this.refresh();
         this.fx({ type: "defend", t: hero.id, heal: res.healed });
+        this.flushTileFx(180);
         this.delay(() => {
           if (!s.combat) return;
           c.busy = false;
@@ -384,12 +387,33 @@ export class Game {
           side: "hero",
           ...result,
         });
+        this.flushTileFx(200);
       }, 540);
       this.delay(() => {
         if (!s.combat) return;
         c.busy = false;
         this.postAction();
       }, 1050);
+    } else if (action === "move") {
+      const { row, col } = payload || {};
+      if (
+        (row !== 0 && row !== 1) ||
+        col < 0 ||
+        col > 3 ||
+        s.party.some((h) => h.grid && h.grid.row === row && h.grid.col === col)
+      ) {
+        return;
+      }
+      performMove(s, act, row, col);
+      c.busy = true;
+      this.refresh();
+      this.fx({ type: "move", t: hero.id });
+      this.flushTileFx(180);
+      this.delay(() => {
+        if (!s.combat) return;
+        c.busy = false;
+        this.postAction();
+      }, 450);
     } else if (action === "defend") {
       hero.defending = true;
       c.log.push({
@@ -435,6 +459,7 @@ export class Game {
         text: `💣 ${hero.name} швыряет алхимическую бомбу во врагов!`,
         cls: "cl-hit",
       });
+      igniteAllBushes(s, "enemy", "Взрыв бомбы");
       for (const sp of splash) {
         if (sp.killed) {
           c.log.push({ text: `☠️ ${sp.name} повержен!`, cls: "cl-death" });
@@ -467,15 +492,33 @@ export class Game {
     }
   }
 
+  flushTileFx(delayMs = 0) {
+    const c = this.state.combat;
+    if (!c?.pendingTileFx?.length) return;
+    const queue = c.pendingTileFx.splice(0);
+    const emit = () => {
+      if (!this.state.combat) return;
+      for (const item of queue) this.fx({ type: "tile", ...item });
+    };
+    if (delayMs > 0) this.delay(emit, delayMs);
+    else emit();
+  }
+
   postAction() {
     const s = this.state;
-    const end = checkCombatEnd(s);
+    let end = checkCombatEnd(s);
     if (end) {
       this.finishCombat(end);
       return;
     }
     advanceCombat(s);
     this.refresh();
+    this.flushTileFx(80);
+    end = checkCombatEnd(s);
+    if (end) {
+      this.delay(() => this.finishCombat(end), 550);
+      return;
+    }
     this.scheduleEnemy();
   }
 
@@ -514,6 +557,9 @@ export class Game {
     this.refresh();
     if (res.action === "guard") {
       this.fx({ type: "defend", t: act.ref.uid, heal: res.heal });
+    } else if (res.action === "move") {
+      this.fx({ type: "move", t: act.ref.uid });
+      this.flushTileFx(160);
     } else if (res.action === "aoe") {
       this.fx({ type: "enemy_aoe", a: act.ref.uid, hits: res.hits });
     } else {

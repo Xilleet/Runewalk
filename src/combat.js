@@ -12,6 +12,16 @@ import {
 } from "./data.js";
 import { addLog, gainXp, isNight } from "./state.js";
 import { getItem, rollLootItem } from "./loot.js";
+import {
+  generateBattlefield,
+  getTileAt,
+  getTileMods,
+  onUnitEnterTile,
+  onUnitStartTurnTile,
+  tickBattlefieldRound,
+  igniteBushesAt,
+  extinguishTileAt,
+} from "./battlefield.js";
 
 const UNDEAD = new Set(["skeleton", "wraith", "lich", "ghoul", "death_knight"]);
 
@@ -145,12 +155,90 @@ function moveUnitToCell(allUnits, unit, newRow, newCol) {
   if (occupant) occupant.grid = old;
 }
 
+function scoreEnemyCell(state, enemy, row, col) {
+  const c = state.combat;
+  const t = getTileAt(c, "enemy", { grid: { row, col } });
+  let score = 0;
+  if (t) {
+    if (t.type === "fire") score -= 100;
+    else if (t.type === "shards") score -= 35;
+    else if (t.type === "mire") score -= 25;
+    else if (t.type === "rune") score += 28;
+    else if (t.type === "highground") score += 18;
+    else if (t.type === "bush") score += 14;
+  }
+
+  const isFront = FRONT_ENEMIES.has(enemy.id);
+  const partnerRow = row === 0 ? 1 : 0;
+  const partner = c.enemies.find(
+    (e) =>
+      e !== enemy &&
+      e.hp > 0 &&
+      e.grid &&
+      e.grid.row === partnerRow &&
+      e.grid.col === col,
+  );
+
+  if (isFront) {
+    if (row === 0) score += 10 + (partner ? 14 : 0);
+  } else {
+    if (row === 1) score += 12 + (partner ? 16 : 0);
+  }
+  return score;
+}
+
+function pickEnemyMoveDest(state, enemy) {
+  const c = state.combat;
+  if (!enemy?.grid) return null;
+  const curScore = scoreEnemyCell(state, enemy, enemy.grid.row, enemy.grid.col);
+  let best = null;
+  let bestScore = curScore;
+
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 4; col++) {
+      const busy = c.enemies.some(
+        (e) => e.grid && e.grid.row === row && e.grid.col === col,
+      );
+      if (busy) continue;
+      const sc = scoreEnemyCell(state, enemy, row, col);
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = { row, col, gain: sc - curScore };
+      }
+    }
+  }
+  return best;
+}
+
 function rollEnemyIntent(state, enemy) {
   if (enemy.hp <= 0) return { type: "done" };
   if (enemy.stunned) return { type: "stunned" };
   const rng = state.rng;
   const alive = state.party.filter((h) => h.hp > 0);
   if (!alive.length) return { type: "done" };
+
+  if (!enemy.justMoved) {
+    const dest = pickEnemyMoveDest(state, enemy);
+    if (dest) {
+      const onTile = getTileAt(state.combat, "enemy", enemy);
+      const onFire = onTile?.type === "fire";
+      const onHazard = onTile?.type === "mire" || onTile?.type === "shards";
+      const moveP = onFire
+        ? 0.85
+        : onHazard || dest.gain >= 20
+          ? 0.45
+          : dest.gain >= 12
+            ? 0.25
+            : 0;
+      if (moveP > 0 && rng.chance(moveP)) {
+        return {
+          type: "move",
+          dest: { row: dest.row, col: dest.col },
+          fromFire: onFire,
+        };
+      }
+    }
+  }
 
   let type = "attack";
   const r = rng.next();
@@ -190,6 +278,14 @@ export function getIntentPreview(state, enemy) {
   if (!intent || intent.type === "done") return null;
   if (enemy.stunned || intent.type === "stunned") return { type: "stunned" };
   if (intent.type === "guard") return { type: "guard" };
+  if (intent.type === "move") {
+    const label = intent.fromFire
+      ? "🔥 Уйдёт с огня"
+      : intent.dest?.row === 0
+        ? "👣 В авангард"
+        : "👣 В тыл";
+    return { type: "move", label };
+  }
 
   const weak = enemy.weakened ? 0.6 : 1.0;
   if (intent.type === "aoe") {
@@ -209,11 +305,16 @@ export function getIntentPreview(state, enemy) {
     state.party.find((h) => h.hp > 0);
   if (!target) return null;
 
+  const eTile = getTileMods(state.combat, "enemy", enemy);
+  const tTile = getTileMods(state.combat, "hero", target);
   const mult = intent.type === "heavy" ? 1.45 : 1.0;
   const d = heroCombatStats(target);
   const cover = getCoverInfo(state, "hero", target);
   const calc = (raw) => {
-    let val = Math.max(1, Math.round(raw * mult * weak) - d.def);
+    let val = Math.max(
+      1,
+      Math.round((raw + eTile.dmgBonus) * mult * weak) - (d.def + tTile.def),
+    );
     if (target.defending) val = Math.ceil(val / 2);
     if (cover.covered)
       val = Math.max(1, Math.round(val * (1 - cover.reduction)));
@@ -253,10 +354,18 @@ export function startCombat(state, enemyIds, opts = {}) {
     biome: opts.biome || "plains",
     boss: !!opts.boss,
     dungeonKey: opts.dungeonKey || null,
+    tiles: null,
+    pendingTileFx: [],
     log: [],
   };
   assignGridPositions(state.party, "hero", state.rng);
   assignGridPositions(enemies, "enemy", state.rng);
+  state.combat.tiles = generateBattlefield(
+    state.combat.biome,
+    state.rng,
+    state.party,
+    enemies,
+  );
   buildOrder(state);
   state.phase = "combat";
   addLog(
@@ -281,7 +390,7 @@ function unitAlive(u) {
   return u.ref.hp > 0;
 }
 
-function startUnitTurn(u) {
+function startUnitTurn(state, u) {
   if (!u) return;
   u.ref.defending = false;
   if (u.kind === "hero" && u.ref.cds) {
@@ -289,6 +398,7 @@ function startUnitTurn(u) {
       if (u.ref.cds[k] > 0) u.ref.cds[k]--;
     }
   }
+  onUnitStartTurnTile(state, u.kind, u.ref, enemyTier(state));
 }
 
 function buildOrder(state) {
@@ -311,7 +421,7 @@ function buildOrder(state) {
   );
   c.order = units;
   c.idx = 0;
-  if (units[0]) startUnitTurn(units[0]);
+  if (units[0]) startUnitTurn(state, units[0]);
 }
 
 export function activeUnit(state) {
@@ -323,16 +433,22 @@ export function activeUnit(state) {
 export function advanceCombat(state) {
   const c = state.combat;
   let guard = 0;
-  do {
+  while (guard < 50) {
+    guard++;
     c.idx++;
     if (c.idx >= c.order.length) {
       c.round++;
+      tickBattlefieldRound(state);
       buildOrder(state);
-      return;
+    } else {
+      const u = c.order[c.idx];
+      if (!u || !unitAlive(u)) continue;
+      startUnitTurn(state, u);
     }
-    guard++;
-  } while (!unitAlive(c.order[c.idx]) && guard < 50);
-  startUnitTurn(c.order[c.idx]);
+    const cur = activeUnit(state);
+    if (cur && unitAlive(cur)) return;
+    if (checkCombatEnd(state)) return;
+  }
 }
 
 export function checkCombatEnd(state) {
@@ -395,7 +511,12 @@ export function performAttack(state, attacker, target, opts = {}) {
           thorns: 0,
         };
 
-  const hitChance = calcHitChance(a.acc + (opts.accBonus || 0), d.eva);
+  const aTile = getTileMods(c, attacker.kind, attacker.ref);
+  const dTile = getTileMods(c, target.kind, target.ref);
+  const hitChance = calcHitChance(
+    a.acc + aTile.acc + (opts.accBonus || 0),
+    d.eva + dTile.eva,
+  );
   const hit = rng.next() < hitChance;
   const cover = opts.ignoreCover
     ? { covered: false, reduction: 0, guardian: null }
@@ -414,14 +535,17 @@ export function performAttack(state, attacker, target, opts = {}) {
 
   if (hit) {
     let dmg = Math.round(
-      (rng.int(a.dmg[0], a.dmg[1]) + a.bonus) * (opts.dmgMult || 1),
+      (rng.int(a.dmg[0], a.dmg[1]) + a.bonus + aTile.dmgBonus) *
+        (opts.dmgMult || 1),
     );
     if (attacker.kind === "enemy" && attacker.ref.weakened) {
       dmg = Math.max(1, Math.round(dmg * 0.6));
     }
-    result.crit = rng.chance(a.crit + (opts.critBonus || 0));
+    result.crit = rng.chance(a.crit + aTile.crit + (opts.critBonus || 0));
     if (result.crit) dmg = Math.round(dmg * 1.7);
-    const effDef = opts.ignoreDef ? 0 : Math.max(0, d.def - (a.pierce || 0));
+    const effDef = opts.ignoreDef
+      ? 0
+      : Math.max(0, d.def + dTile.def - (a.pierce || 0));
     dmg = Math.max(1, dmg - effDef);
     if (target.ref.defending) dmg = Math.ceil(dmg / 2);
     if (cover.covered)
@@ -577,6 +701,7 @@ export function performSkill(state, attacker, skillId, targetEnemy) {
       text: `🧱 ${hero.name} занимает Оплот${movedTo ? ` перед ${movedTo.name}` : ""}: защита ×2${heal > 0 ? `, +${heal} ОЗ` : ""}.`,
       cls: "cl-heal",
     });
+    onUnitEnterTile(state, "hero", hero, enemyTier(state));
     return { hit: true, healed: heal };
   }
 
@@ -615,6 +740,8 @@ export function performSkill(state, attacker, skillId, targetEnemy) {
           text: `🔨 Таран отбрасывает ${targetEnemy.name} в тыл!`,
           cls: "cl-hit",
         });
+        onUnitEnterTile(state, "enemy", targetEnemy, enemyTier(state));
+        if (targetEnemy.hp <= 0) res.killed = true;
       } else {
         const colDmg = 4 + enemyTier(state);
         targetEnemy.hp = Math.max(0, targetEnemy.hp - colDmg);
@@ -674,6 +801,10 @@ export function performSkill(state, attacker, skillId, targetEnemy) {
         : `🪝 Гарпун вытаскивает ${targetEnemy.name} в авангард!`,
       cls: "cl-hit",
     });
+    const tier = enemyTier(state);
+    onUnitEnterTile(state, "enemy", targetEnemy, tier);
+    if (targetEnemy.hp <= 0) res.killed = true;
+    if (front) onUnitEnterTile(state, "enemy", front, tier);
   } else if (skillId === "chain_bolt") {
     const col = targetEnemy.grid.col;
     const secondary =
@@ -686,11 +817,12 @@ export function performSkill(state, attacker, skillId, targetEnemy) {
       );
     if (secondary) {
       const a = heroCombatStats(hero);
-      const mult = c.biome === "swamp" ? 0.85 : 0.65;
+      const sTile = getTileMods(c, "enemy", secondary);
+      const mult = (c.biome === "swamp" ? 0.85 : 0.65) * sTile.lightningMult;
       let arcDmg = Math.max(
         1,
         Math.round((state.rng.int(a.dmg[0], a.dmg[1]) + a.bonus) * mult) -
-          secondary.def,
+          (secondary.def + sTile.def),
       );
       if (secondary.defending) arcDmg = Math.max(1, Math.ceil(arcDmg / 2));
       secondary.hp = Math.max(0, secondary.hp - arcDmg);
@@ -709,20 +841,59 @@ export function performSkill(state, attacker, skillId, targetEnemy) {
         addLog(state, `☠️ ${secondary.name} повержен!`, "good");
       }
     }
-  } else if (skillId === "frost_bolt" && targetEnemy.hp > 0) {
-    targetEnemy.weakened = true;
-    c.log.push({
-      text: `❄️ ${targetEnemy.name} охвачен стужей (−40% к след. атаке)!`,
-      cls: "cl-hit",
-    });
+    igniteBushesAt(
+      state,
+      "enemy",
+      [targetEnemy.grid, secondary?.grid],
+      "Молния",
+    );
+  } else if (skillId === "frost_bolt") {
+    extinguishTileAt(state, "enemy", targetEnemy);
+    if (targetEnemy.hp > 0) {
+      targetEnemy.weakened = true;
+      c.log.push({
+        text: `❄️ ${targetEnemy.name} охвачен стужей (−40% к след. атаке)!`,
+        cls: "cl-hit",
+      });
+    }
   }
 
   return res;
 }
 
+export function performMove(state, unitWrapper, row, col) {
+  const c = state.combat;
+  const side = unitWrapper.kind;
+  const unit = unitWrapper.ref;
+  unit.grid = { row, col };
+  const tile = getTileAt(c, side, unit);
+  c.log.push({
+    text: `👣 ${unit.name} переходит в ${row === 0 ? "авангард" : "тыл"}${tile ? ` (${tile.meta.emoji} ${tile.meta.name})` : ""}.`,
+    cls: "cl-heal",
+  });
+  onUnitEnterTile(state, side, unit, enemyTier(state));
+}
+
 export function executeEnemyTurn(state, enemy) {
   const c = state.combat;
   const intent = enemy.intent || { type: "attack" };
+
+  if (intent.type === "move") {
+    let dest = intent.dest;
+    const taken =
+      !dest ||
+      c.enemies.some(
+        (e) => e.grid && e.grid.row === dest.row && e.grid.col === dest.col,
+      );
+    if (taken) dest = pickEnemyMoveDest(state, enemy);
+    if (dest) {
+      enemy.justMoved = true;
+      enemy.intent = { type: "done" };
+      performMove(state, { kind: "enemy", ref: enemy }, dest.row, dest.col);
+      return { action: "move" };
+    }
+  }
+  enemy.justMoved = false;
 
   if (intent.type === "guard") {
     enemy.defending = true;

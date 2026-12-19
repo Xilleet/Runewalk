@@ -54,12 +54,14 @@ const PIPS = {
 let ctx3d = null;
 let raf = 0;
 let activeTimer = 0;
+let safetyTimer = 0;
 let activeMeshes = [];
 let activeResolve = null;
 
 function cleanup3d(result = false) {
   cancelAnimationFrame(raf);
   clearTimeout(activeTimer);
+  clearTimeout(safetyTimer);
   if (ctx3d && activeMeshes.length) {
     for (const m of activeMeshes) ctx3d.scene.remove(m);
   }
@@ -283,27 +285,42 @@ export function roll3dDice(values) {
       });
 
       activeMeshes = meshes;
-      const start = performance.now();
-      const step = (now) => {
-        const f = Math.min(
-          frames.length - 1,
-          Math.floor(((now - start) / 1000) * 60),
-        );
-        const frame = frames[f];
-        for (let i = 0; i < meshes.length; i++) {
-          const m = meshes[i];
-          m.position.set(...frame[i].p);
-          m.quaternion.set(...frame[i].q).multiply(m.userData.qOffset);
-        }
-        c.renderer.render(c.scene, c.camera);
+      let start = null;
+      safetyTimer = setTimeout(() => {
+        overlay.classList.add("dice3d-hidden");
+        cleanup3d(true);
+      }, 4500);
 
-        if (f < frames.length - 1) {
-          raf = requestAnimationFrame(step);
-        } else {
-          activeTimer = setTimeout(() => {
-            overlay.classList.add("dice3d-hidden");
-            activeTimer = setTimeout(() => cleanup3d(true), 220);
-          }, 600);
+      const step = (now) => {
+        try {
+          if (start === null) start = now;
+          const f = Math.max(
+            0,
+            Math.min(
+              frames.length - 1,
+              Math.floor(((now - start) / 1000) * 60),
+            ),
+          );
+          const frame = frames[f];
+          for (let i = 0; i < meshes.length; i++) {
+            const m = meshes[i];
+            m.position.set(...frame[i].p);
+            m.quaternion.set(...frame[i].q).multiply(m.userData.qOffset);
+          }
+          c.renderer.render(c.scene, c.camera);
+
+          if (f < frames.length - 1) {
+            raf = requestAnimationFrame(step);
+          } else {
+            activeTimer = setTimeout(() => {
+              overlay.classList.add("dice3d-hidden");
+              activeTimer = setTimeout(() => cleanup3d(true), 220);
+            }, 600);
+          }
+        } catch (err) {
+          console.error("dice3d step error:", err);
+          overlay.classList.add("dice3d-hidden");
+          cleanup3d(false);
         }
       };
       raf = requestAnimationFrame(step);

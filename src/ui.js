@@ -43,6 +43,7 @@ import {
   shakeBattleStage,
 } from "./anim.js";
 import { roll3dDice, hide3dDice } from "./dice3d.js";
+import { getTileAt, getTileMods, battlefieldSig } from "./battlefield.js";
 
 export function randomSeed() {
   const a = [
@@ -96,6 +97,7 @@ export function createView(game) {
 
   // локальное состояние интерфейса
   let selectedTarget = null;
+  let moveMode = false;
   let eventHeroId = null;
   let shrineHeroId = null;
   let equipFor = null;
@@ -334,9 +336,14 @@ export function createView(game) {
       .join("");
   }
 
-  function unitCardHtml(u, kind, id) {
-    return `<div class="battle-unit ${kind}" data-uid="${id}" ${kind === "enemy" ? `data-action="combat-target"` : ""}>
+  function unitCardHtml(u, kind, id, tile) {
+    const tileCls = tile ? ` ${tile.meta.cls}` : "";
+    const tileTag = tile
+      ? `<span class="bu-tile" title="${esc(tile.meta.name)}: ${esc(tile.meta.desc)}">${tile.meta.emoji}${tile.ttl ? `<small>${tile.ttl}</small>` : ""}</span>`
+      : "";
+    return `<div class="battle-unit ${kind}${tileCls}" data-uid="${id}" ${kind === "enemy" ? `data-action="combat-target"` : ""}>
       ${kind === "enemy" ? '<div class="bu-chance hidden"></div><div class="bu-intent hidden"></div>' : ""}
+      ${tileTag}
       <div class="bu-badges"></div>
       <div class="bu-stage">
         <div class="bu-sprite">${u.emoji}</div>
@@ -350,7 +357,7 @@ export function createView(game) {
     </div>`;
   }
 
-  function gridHtml(units, side) {
+  function gridHtml(units, side, combat, canMove = false) {
     // Для героев: слева задний ряд (1), справа передний (0). Для врагов наоборот: слева передний (0), справа задний (1).
     const rowOrder = side === "hero" ? [1, 0] : [0, 1];
     const cells = [];
@@ -359,10 +366,29 @@ export function createView(game) {
         const u = units.find(
           (it) => it.grid && it.grid.row === row && it.grid.col === col,
         );
+        const tile = getTileAt(combat, side, { grid: { row, col } });
         if (u) {
-          cells.push(unitCardHtml(u, side, side === "hero" ? u.id : u.uid));
+          cells.push(
+            unitCardHtml(u, side, side === "hero" ? u.id : u.uid, tile),
+          );
         } else {
-          cells.push(`<div class="grid-empty"></div>`);
+          const moveCls = canMove ? " movable" : "";
+          const moveAttrs = canMove
+            ? ` data-action="combat-move" data-row="${row}" data-col="${col}"`
+            : "";
+          if (tile) {
+            const tip = `${tile.meta.name}: ${tile.meta.desc}${canMove ? " (Нажмите, чтобы перейти сюда)" : ""}`;
+            cells.push(
+              `<div class="grid-empty has-tile ${tile.meta.cls}${moveCls}"${moveAttrs} title="${esc(tip)}">
+                <span class="tile-ico">${tile.meta.emoji}</span>
+                <span class="tile-lbl">${esc(tile.meta.name)}${tile.ttl ? ` (${tile.ttl})` : ""}</span>
+              </div>`,
+            );
+          } else {
+            cells.push(
+              `<div class="grid-empty${moveCls}"${moveAttrs}${canMove ? ' title="Нажмите, чтобы перейти сюда (тратит ход)"' : ""}></div>`,
+            );
+          }
         }
       }
     }
@@ -375,6 +401,7 @@ export function createView(game) {
 
     if (lastCombatRef !== c) {
       lastCombatRef = c;
+      moveMode = false;
       lastGridSig = "";
       const biome = c.biome || "plains";
       const title = c.boss
@@ -394,12 +421,12 @@ export function createView(game) {
         <div class="battle-arena">
           <div class="battle-side-wrap">
             <div class="row-labels"><span>Тыл</span><span>Авангард</span></div>
-            <div class="battle-grid heroes">${gridHtml(s.party, "hero")}</div>
+            <div class="battle-grid heroes">${gridHtml(s.party, "hero", c)}</div>
           </div>
           <div class="battle-vs">⚔</div>
           <div class="battle-side-wrap">
             <div class="row-labels"><span>Авангард</span><span>Тыл</span></div>
-            <div class="battle-grid enemies">${gridHtml(c.enemies, "enemy")}</div>
+            <div class="battle-grid enemies">${gridHtml(c.enemies, "enemy", c)}</div>
           </div>
         </div>
         <div class="battle-footer">
@@ -447,24 +474,34 @@ export function createView(game) {
       );
     }
 
+    const act = activeUnit(s);
+    const heroTurn = act && act.kind === "hero" && !c.over && !c.busy;
+    if (!heroTurn) moveMode = false;
+    const canMoveHero = !!(heroTurn && moveMode);
+
     const gridSig =
       s.party.map((h) => `${h.id}:${h.grid?.row},${h.grid?.col}`).join("|") +
       "::" +
-      c.enemies.map((e) => `${e.uid}:${e.grid?.row},${e.grid?.col}`).join("|");
+      c.enemies.map((e) => `${e.uid}:${e.grid?.row},${e.grid?.col}`).join("|") +
+      "::" +
+      battlefieldSig(c) +
+      "::" +
+      (canMoveHero ? "move" : "");
     if (gridSig !== lastGridSig) {
       lastGridSig = gridSig;
       els.battleRoot.querySelector(".battle-grid.heroes").innerHTML = gridHtml(
         s.party,
         "hero",
+        c,
+        canMoveHero,
       );
       els.battleRoot.querySelector(".battle-grid.enemies").innerHTML = gridHtml(
         c.enemies,
         "enemy",
+        c,
+        false,
       );
     }
-
-    const act = activeUnit(s);
-    const heroTurn = act && act.kind === "hero" && !c.over && !c.busy;
     const aliveEnemies = c.enemies.filter((e) => e.hp > 0);
     if (
       !selectedTarget ||
@@ -542,6 +579,10 @@ export function createView(game) {
           intentEl.className = "bu-intent guard";
           intentEl.textContent = "🛡️ Блок";
           intentEl.title = "Уйдёт в оборону и восстановит немного ОЗ";
+        } else if (prev.type === "move") {
+          intentEl.className = "bu-intent move";
+          intentEl.textContent = prev.label;
+          intentEl.title = "В свой ход сменит клетку на боевой сетке";
         } else if (prev.type === "aoe") {
           intentEl.className = "bu-intent aoe";
           intentEl.textContent = `☠️ ${prev.min}–${prev.max} всем`;
@@ -560,7 +601,11 @@ export function createView(game) {
       const chanceEl = el.querySelector(".bu-chance");
       if (chanceEl) {
         if (activeStats && !dead) {
-          const pct = Math.round(calcHitChance(activeStats.acc, e.eva) * 100);
+          const aTile = getTileMods(c, "hero", act.ref);
+          const eTile = getTileMods(c, "enemy", e);
+          const pct = Math.round(
+            calcHitChance(activeStats.acc + aTile.acc, e.eva + eTile.eva) * 100,
+          );
           chanceEl.textContent = `🎯 ${pct}%`;
           chanceEl.className =
             "bu-chance " + (pct >= 75 ? "good" : pct >= 55 ? "mid" : "low");
@@ -585,8 +630,10 @@ export function createView(game) {
       : c.busy
         ? "…"
         : heroTurn
-          ? `Ход: ${esc(act.ref.name)} — выберите цель и действие`
-          : `${esc(act ? act.ref.name : "Враг")} готовится к атаке…`;
+          ? moveMode
+            ? `Ход: ${esc(act.ref.name)} — нажмите на свободную клетку на своей стороне (Esc — отмена)`
+            : `Ход: ${esc(act.ref.name)} — выберите цель и действие`
+          : `${esc(act ? act.ref.name : "Враг")} готовится к действию…`;
     els.battleRoot.querySelector(".battle-status").textContent = status;
 
     const potions = (s.bag.potion || 0) + (s.bag.elixir || 0);
@@ -608,6 +655,7 @@ export function createView(game) {
     els.battleRoot.querySelector(".battle-actions").innerHTML = `
       <button class="btn primary" data-action="combat-attack" ${heroTurn && selectedTarget ? "" : "disabled"}>⚔️ Атака</button>
       ${skillBtns}
+      <button class="btn${moveMode ? " primary" : ""}" data-action="combat-move-toggle" ${heroTurn ? "" : "disabled"} title="Перейти на свободную клетку вашей сетки (тратит ход)">👣 Шаг</button>
       <button class="btn" data-action="combat-defend" ${heroTurn ? "" : "disabled"}>🛡️ Защита</button>
       <button class="btn" data-action="combat-potion" ${canPotion ? "" : "disabled"}>🧪 Зелье (${potions})</button>
       <button class="btn" data-action="combat-bomb" ${heroTurn && bombs > 0 ? "" : "disabled"}>💣 Бомба (${bombs})</button>
@@ -759,6 +807,18 @@ export function createView(game) {
       sfx.defend();
       pulseClass(ev.t, "fx-heal", 400);
       spawnFloat(ev.t, ev.heal > 0 ? `🛡️ +${ev.heal} ОЗ` : "🛡️ Защита", "heal");
+    } else if (ev.type === "move") {
+      sfx.step();
+      pulseClass(ev.t, "fx-move", 340);
+    } else if (ev.type === "tile") {
+      if (ev.kind === "fire") sfx.hit();
+      else sfx.crit();
+      pulseClass(ev.uid, "fx-hit", 380);
+      spawnFloat(
+        ev.uid,
+        `${ev.kind === "fire" ? "🔥" : "🪨"} −${ev.dmg}`,
+        "dmg",
+      );
     }
   }
 
@@ -1408,6 +1468,7 @@ export function createView(game) {
     lootState = null;
     diceAnimating = false;
     selectedTarget = null;
+    moveMode = false;
     eventHeroId = null;
     shrineHeroId = null;
     equipFor = null;
@@ -1448,6 +1509,7 @@ export function createView(game) {
     const s = game.state;
     switch (action) {
       case "combat-skill":
+        moveMode = false;
         game.combatAction("skill", {
           skillId: el.dataset.skill,
           targetUid: selectedTarget,
@@ -1532,19 +1594,34 @@ export function createView(game) {
         selectedTarget = el.dataset.uid;
         refresh();
         break;
+      case "combat-move-toggle":
+        moveMode = !moveMode;
+        refresh();
+        break;
+      case "combat-move":
+        moveMode = false;
+        game.combatAction("move", {
+          row: Number(el.dataset.row),
+          col: Number(el.dataset.col),
+        });
+        break;
       case "combat-attack":
+        moveMode = false;
         game.combatAction("attack", selectedTarget);
         break;
       case "combat-defend":
+        moveMode = false;
         game.combatAction("defend");
         break;
       case "combat-potion":
+        moveMode = false;
         game.combatAction(
           "potion",
           (s.bag.potion || 0) > 0 ? "potion" : "elixir",
         );
         break;
       case "combat-flee":
+        moveMode = false;
         game.combatAction("flee");
         break;
       case "event-hero":
@@ -1662,7 +1739,10 @@ export function createView(game) {
         openLocal("help", helpHtml());
     } else if (e.code === "Escape") {
       if (localModal) closeLocal();
-      else if (s.phase === "town") {
+      else if (s.phase === "combat" && moveMode) {
+        moveMode = false;
+        refresh();
+      } else if (s.phase === "town") {
         equipFor = null;
         game.leaveTown();
       }
