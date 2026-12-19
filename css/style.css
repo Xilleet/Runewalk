@@ -396,21 +396,23 @@ kbd {
 }
 
 .battle-arena {
-  flex: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
-  gap: 14px; padding: 10px 0;
+  flex: 1; display: grid; grid-template-columns: auto auto auto;
+  justify-content: center; align-items: center;
+  gap: 24px; padding: 8px 0;
 }
 .battle-side-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .row-labels {
-  display: grid; grid-template-columns: repeat(2, 162px); gap: 8px;
+  display: grid; grid-template-columns: repeat(2, 158px); gap: 8px;
   text-align: center; font-size: 10.5px; text-transform: uppercase;
   letter-spacing: 1.5px; color: var(--muted);
 }
 .battle-grid {
   display: grid;
-  grid-template-columns: repeat(2, 162px);
-  grid-template-rows: repeat(4, 76px);
-  gap: 11px 8px;
+  grid-template-columns: repeat(2, 158px);
+  grid-template-rows: repeat(4, 72px);
+  gap: 13px 8px;
 }
+.battle-unit.dead .bu-tile { opacity: .35; }
 .grid-empty {
   border: 1px dashed rgba(255,255,255,.07);
   border-radius: 10px;
@@ -430,10 +432,54 @@ kbd {
   box-shadow: 0 0 18px rgba(242,201,107,.38);
   transform: translateY(-2px);
 }
+.battle-unit.active-turn:not(.dead):not(.selected):not(.fx-hit):not(.fx-heal):not(.fx-move):not(.fx-lunge-right):not(.fx-lunge-left) {
+  animation: activeTurnPulse 1.35s ease-in-out infinite;
+}
+
+@keyframes activeTurnPulse {
+  0%, 100% {
+    outline: 2px solid rgba(242, 201, 107, 0.72);
+    outline-offset: 0px;
+    box-shadow: 0 0 14px rgba(242, 201, 107, 0.4), inset 0 0 10px rgba(242, 201, 107, 0.12);
+  }
+  50% {
+    outline: 2px solid rgba(255, 232, 160, 0.98);
+    outline-offset: 2px;
+    box-shadow: 0 0 24px rgba(242, 201, 107, 0.85), inset 0 0 16px rgba(242, 201, 107, 0.24);
+  }
+}
 .battle-unit.enemy.targetable { cursor: pointer; }
 .battle-unit.enemy.targetable:hover { border-color: var(--red); transform: translateY(-2px); }
-.battle-unit.enemy.selected { border-color: var(--red); box-shadow: 0 0 16px rgba(198,91,82,.55); }
-.battle-unit.enemy.selected::after { content: '🎯'; position: absolute; bottom: -8px; right: -6px; font-size: 16px; }
+.battle-unit.enemy.selected:not(.dead):not(.fx-hit):not(.fx-lunge-left) {
+  border-color: #ff6e64;
+  animation: targetPulse 1.25s ease-in-out infinite;
+}
+.battle-unit.enemy.selected:not(.dead)::after {
+  content: '🎯';
+  position: absolute;
+  bottom: -8px;
+  right: -6px;
+  font-size: 17px;
+  z-index: 3;
+  animation: targetCrosshair 1.25s ease-in-out infinite;
+}
+
+@keyframes targetPulse {
+  0%, 100% {
+    outline: 2px solid rgba(255, 105, 95, 0.75);
+    outline-offset: 0px;
+    box-shadow: 0 0 12px rgba(255, 105, 95, 0.45), inset 0 0 10px rgba(255, 105, 95, 0.14);
+  }
+  50% {
+    outline: 2px solid rgba(255, 200, 185, 0.98);
+    outline-offset: 2px;
+    box-shadow: 0 0 24px rgba(255, 105, 95, 0.9), inset 0 0 18px rgba(255, 105, 95, 0.28);
+  }
+}
+@keyframes targetCrosshair {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 4px rgba(255, 105, 95, 0.6)); }
+  50% { transform: scale(1.22); filter: drop-shadow(0 0 9px rgba(255, 200, 185, 0.95)); }
+}
 .battle-unit.dead { opacity: .26; filter: grayscale(1); transform: none !important; }
 
 .bu-chance {
@@ -481,9 +527,72 @@ kbd {
 }
 .bu-hp { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
 
-.battle-footer { display: flex; flex-direction: column; gap: 8px; }
-.battle-status { text-align: center; font-family: var(--serif); font-size: 15px; color: var(--gold-bright); }
-.battle-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.battle-footer {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 14px;
+  align-items: stretch;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: 10px;
+}
+.battle-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.battle-hero-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  overflow: hidden;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: rgba(16, 20, 30, 0.72);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+.bhb-who { font-family: var(--serif); font-size: 13.5px; color: var(--ink); }
+.bhb-stat { color: var(--muted); }
+.bhb-tag {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  cursor: help;
+}
+.battle-status {
+  font-family: var(--serif);
+  font-size: 13.5px;
+  line-height: 18px;
+  height: 36px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  color: var(--gold-bright);
+}
+.battle-status.is-hint {
+  font-family: var(--sans);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.battle-actions { display: flex; flex-direction: column; gap: 6px; }
+.ba-row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+.battle-footer .combat-log {
+  margin-top: 0;
+  max-height: 158px;
+  height: 100%;
+  padding: 8px 10px;
+  line-height: 1.5;
+}
+@media (max-width: 860px) {
+  .battle-footer { grid-template-columns: 1fr; }
+  .battle-footer .combat-log { max-height: 105px; }
+}
 
 /* Эффекты ударов и всплывающий урон */
 .fx-lunge-right { animation: fxLungeRight .34s ease; }
@@ -942,4 +1051,58 @@ kbd {
 .die.focused {
   border-radius: 10px;
   box-shadow: 0 0 0 2px var(--gold-bright), 0 0 14px rgba(242, 201, 107, 0.55);
+}
+
+/* ---------- Заход 2: хоткеи, таймлайн-связь, подсказки прикрытия ---------- */
+.battle-actions kbd {
+  margin-left: 4px;
+  font-size: 10px;
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.28);
+  color: inherit;
+  vertical-align: 1px;
+}
+.battle-actions .btn.primary kbd {
+  border-color: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.tl-slot.tl-hover {
+  opacity: 1;
+  transform: scale(1.14);
+  border-color: #79b8e6;
+  box-shadow: 0 0 12px rgba(121, 184, 230, 0.55);
+}
+.battle-unit.tl-hover {
+  border-color: #79b8e6 !important;
+  box-shadow: 0 0 18px rgba(121, 184, 230, 0.45);
+  transform: translateY(-2px);
+}
+
+.grid-empty.movable {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px;
+  text-align: center;
+}
+.tile-move-lbl {
+  font-size: 11px;
+  color: var(--gold-bright);
+  opacity: 0.85;
+}
+.tile-cover {
+  font-size: 10px;
+  line-height: 1.15;
+  color: #9bc8f5;
+  background: rgba(16, 28, 44, 0.82);
+  border: 1px solid #3f5c7a;
+  border-radius: 5px;
+  padding: 1px 5px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

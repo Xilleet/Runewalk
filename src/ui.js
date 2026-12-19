@@ -100,6 +100,7 @@ export function createView(game) {
   let selectedTarget = null;
   let moveMode = false;
   let focusMode = false;
+  let battleDefaultStatus = "";
   let eventHeroId = null;
   let eventFocus = 0;
   let shrineHeroId = null;
@@ -360,19 +361,23 @@ export function createView(game) {
       items.push({ u, active: items.length === 0 && roundOffset === 0 });
     }
     return items
-      .map(
-        ({ u, active }) =>
-          `<div class="tl-slot ${u.kind}${active ? " active" : ""}" title="${esc(u.ref.name)}">
+      .map(({ u, active }) => {
+        const uid = u.kind === "hero" ? u.ref.id : u.ref.uid;
+        const role = u.kind === "hero" ? "союзник" : "враг";
+        return `<div class="tl-slot ${u.kind}${active ? " active" : ""}" data-tl-uid="${uid}" data-hint="Очередь: ${esc(u.ref.name)} (${role})" title="${esc(u.ref.name)}">
         <span>${u.ref.emoji}</span>
-      </div>`,
-      )
+      </div>`;
+      })
       .join("");
   }
 
   function unitCardHtml(u, kind, id, tile) {
     const tileCls = tile ? ` ${tile.meta.cls}` : "";
+    const tileHint = tile
+      ? `${tile.meta.emoji} ${tile.meta.name}: ${tile.meta.desc}`
+      : "";
     const tileTag = tile
-      ? `<span class="bu-tile" title="${esc(tile.meta.name)}: ${esc(tile.meta.desc)}">${tile.meta.emoji}${tile.ttl ? `<small>${tile.ttl}</small>` : ""}</span>`
+      ? `<span class="bu-tile" data-hint="${esc(tileHint)}" title="${esc(tileHint)}">${tile.meta.emoji}${tile.ttl ? `<small>${tile.ttl}</small>` : ""}</span>`
       : "";
     return `<div class="battle-unit ${kind}${tileCls}" data-uid="${id}" ${kind === "enemy" ? `data-action="combat-target"` : ""}>
       ${kind === "enemy" ? '<div class="bu-chance hidden"></div><div class="bu-intent hidden"></div>' : ""}
@@ -390,7 +395,7 @@ export function createView(game) {
     </div>`;
   }
 
-  function gridHtml(units, side, combat, canMove = false) {
+  function gridHtml(units, side, combat, canMove = false, activeRef = null) {
     // Для героев: слева задний ряд (1), справа передний (0). Для врагов наоборот: слева передний (0), справа задний (1).
     const rowOrder = side === "hero" ? [1, 0] : [0, 1];
     const cells = [];
@@ -409,17 +414,45 @@ export function createView(game) {
           const moveAttrs = canMove
             ? ` data-action="combat-move" data-row="${row}" data-col="${col}"`
             : "";
+          let coverShort = "";
+          let coverHint = "";
+          if (side === "hero" && canMove) {
+            const partner = units.find(
+              (it) =>
+                it !== activeRef &&
+                it.hp > 0 &&
+                it.grid &&
+                it.grid.row === (row === 0 ? 1 : 0) &&
+                it.grid.col === col,
+            );
+            if (partner) {
+              coverShort =
+                row === 0
+                  ? `🧱 Прикроет ${partner.name}`
+                  : `🧱 За ${partner.name}`;
+              coverHint =
+                row === 0
+                  ? `🧱 Встать в авангард и прикрыть союзника ${partner.name}`
+                  : `🧱 Встать в тыл под прикрытие союзника ${partner.name}`;
+            }
+          }
           if (tile) {
-            const tip = `${tile.meta.name}: ${tile.meta.desc}${canMove ? " (Нажмите, чтобы перейти сюда)" : ""}`;
+            const tip = `${tile.meta.emoji} ${tile.meta.name}: ${tile.meta.desc}${coverHint ? ` · ${coverHint}` : canMove ? " (Нажмите, чтобы перейти сюда)" : ""}`;
             cells.push(
-              `<div class="grid-empty has-tile ${tile.meta.cls}${moveCls}"${moveAttrs} title="${esc(tip)}">
+              `<div class="grid-empty has-tile ${tile.meta.cls}${moveCls}"${moveAttrs} data-hint="${esc(tip)}" title="${esc(tip)}">
                 <span class="tile-ico">${tile.meta.emoji}</span>
                 <span class="tile-lbl">${esc(tile.meta.name)}${tile.ttl ? ` (${tile.ttl})` : ""}</span>
+                ${coverShort ? `<span class="tile-cover">${esc(coverShort)}</span>` : ""}
               </div>`,
             );
           } else {
+            const emptyHint =
+              coverHint ||
+              (canMove ? "👣 Переместиться на эту свободную клетку" : "");
             cells.push(
-              `<div class="grid-empty${moveCls}"${moveAttrs}${canMove ? ' title="Нажмите, чтобы перейти сюда (тратит ход)"' : ""}></div>`,
+              `<div class="grid-empty${moveCls}"${moveAttrs}${emptyHint ? ` data-hint="${esc(emptyHint)}" title="${esc(emptyHint)}"` : ""}>
+                ${canMove ? (coverShort ? `<span class="tile-cover">${esc(coverShort)}</span>` : `<span class="tile-move-lbl">👣 Сюда</span>`) : ""}
+              </div>`,
             );
           }
         }
@@ -463,8 +496,11 @@ export function createView(game) {
           </div>
         </div>
         <div class="battle-footer">
-          <div class="battle-status"></div>
-          <div class="battle-actions"></div>
+          <div class="battle-controls">
+            <div class="battle-hero-bar"></div>
+            <div class="battle-status"></div>
+            <div class="battle-actions"></div>
+          </div>
           <div class="combat-log"></div>
         </div>
       </div>`;
@@ -532,6 +568,7 @@ export function createView(game) {
         "hero",
         c,
         canMoveHero,
+        act?.ref || null,
       );
       els.battleRoot.querySelector(".battle-grid.enemies").innerHTML = gridHtml(
         c.enemies,
@@ -588,6 +625,14 @@ export function createView(game) {
         "active-turn",
         !!(act && act.kind === "enemy" && act.ref.uid === e.uid && !c.over),
       );
+      if (heroTurn && !dead) {
+        el.dataset.hint =
+          e.uid === selectedTarget
+            ? `Цель выбрана: ${e.name} — кликните ещё раз для быстрой атаки (Tab — сменить цель)`
+            : `Нажмите, чтобы выбрать целью: ${e.name}`;
+      } else {
+        delete el.dataset.hint;
+      }
 
       const badges = [];
       if (e.defending) badges.push('<span class="bu-badge">🛡️</span>');
@@ -634,6 +679,7 @@ export function createView(game) {
           intentEl.textContent = `⚔️ ${prev.min}–${prev.max} → ${prev.target.emoji}`;
           intentEl.title = `Атака по ${prev.target.name}: ${prev.min}–${prev.max} ОЗ`;
         }
+        if (prev) intentEl.dataset.hint = intentEl.title;
       }
 
       const chanceEl = el.querySelector(".bu-chance");
@@ -668,49 +714,99 @@ export function createView(game) {
       timelineHtml(s);
 
     const heroFocus = act && act.kind === "hero" ? act.ref.focus || 0 : 0;
+    const heroBarEl = els.battleRoot.querySelector(".battle-hero-bar");
+    let minAtk = 0;
+    let maxAtk = 0;
+
+    if (act && act.kind === "hero") {
+      const h = act.ref;
+      const st = heroCombatStats(h);
+      const hTile = getTileAt(c, "hero", h);
+      const hMods = getTileMods(c, "hero", h);
+      minAtk = Math.max(1, st.dmg[0] + st.bonus + hMods.dmgBonus);
+      maxAtk = Math.max(1, st.dmg[1] + st.bonus + hMods.dmgBonus);
+      const maxF = h.maxFocus ?? 3;
+      const pips =
+        "⚡".repeat(heroFocus) +
+        `<span class="spent">${"·".repeat(Math.max(0, maxF - heroFocus))}</span>`;
+      const tileBadge = hTile
+        ? `<span class="bhb-tag ${hTile.meta.cls}" data-hint="${esc(`${hTile.meta.emoji} ${hTile.meta.name}: ${hTile.meta.desc}`)}">${hTile.meta.emoji} ${esc(hTile.meta.name)}</span>`
+        : "";
+      heroBarEl.innerHTML = `
+        <span class="bhb-who">${h.emoji} <b>${esc(h.name)}</b></span>
+        <span class="bhb-stat" title="ОЗ">❤️ ${h.hp}/${h.maxHp}</span>
+        <span class="bhb-stat" title="Защита и уклонение">🛡️ ${st.def + hMods.def} · 💨 ${Math.round((st.eva + hMods.eva) * 100)}%</span>
+        <span class="bhb-stat focus-pips" title="Фокус">${pips}</span>
+        ${tileBadge}
+      `;
+    } else {
+      heroBarEl.innerHTML = act
+        ? `<span class="bhb-who">${act.ref.emoji} <b>${esc(act.ref.name)}</b> — ход врага</span>`
+        : `<span class="bhb-who">Бой завершён</span>`;
+    }
+
     const status = c.over
       ? "Бой окончен."
       : c.busy
         ? "…"
         : heroTurn
           ? moveMode
-            ? `Ход: ${esc(act.ref.name)} — выберите свободную клетку (${focusMode ? "⚡ Рывок без траты хода" : "тратит ход"}, Esc — отмена)`
+            ? `Выберите свободную клетку (${focusMode ? "⚡ Рывок без траты хода" : "тратит ход"}, Esc — отмена)`
             : focusMode
-              ? `⚡ Фокус активен: ${esc(act.ref.name)} (+25% точн., +15% крит, +2 пробитие или ⚡ Рывок)`
-              : `Ход: ${esc(act.ref.name)} — выберите цель и действие`
+              ? `⚡ Фокус включён: +25% точн., +15% крит, +2 пробитие или ⚡ Рывок`
+              : `Выберите цель и действие`
           : `${esc(act ? act.ref.name : "Враг")} готовится к действию…`;
-    els.battleRoot.querySelector(".battle-status").textContent = status;
+    battleDefaultStatus = status;
+    const statusEl = els.battleRoot.querySelector(".battle-status");
+    statusEl.textContent = status;
+    statusEl.classList.remove("is-hint");
 
-    const potions = (s.bag.potion || 0) + (s.bag.elixir || 0);
-    const canPotion = heroTurn && potions > 0 && act.ref.hp < act.ref.maxHp;
+    const potionCount = s.bag.potion || 0;
+    const elixirCount = s.bag.elixir || 0;
+    const canHeal = heroTurn && act.ref.hp < act.ref.maxHp;
     const bombs = s.bag.bomb || 0;
     const skillBtns =
       act && act.kind === "hero"
         ? (CLASSES[act.ref.classId].skills || [])
-            .map((sid) => {
+            .map((sid, idx) => {
               const sk = SKILLS[sid];
               const cd = (act.ref.cds && act.ref.cds[sid]) || 0;
               const off =
                 !heroTurn || cd > 0 || (sk.needTarget && !selectedTarget);
-              return `<button class="btn skill-btn" data-action="combat-skill" data-skill="${sid}" title="${esc(sk.desc)}" ${off ? "disabled" : ""}>${sk.emoji} ${sk.name}${cd > 0 ? ` (${cd})` : ""}</button>`;
+              return `<button class="btn skill-btn" data-action="combat-skill" data-skill="${sid}" data-hint="${esc(`${sk.emoji} ${sk.name}: ${sk.desc}`)}" title="${esc(sk.desc)}" ${off ? "disabled" : ""}>${sk.emoji} ${sk.name}${cd > 0 ? ` (${cd})` : ""} <kbd>${idx + 2}</kbd></button>`;
             })
             .join("")
         : "";
 
+    const atkLabel = minAtk ? `⚔️ Атака ${minAtk}–${maxAtk}` : "⚔️ Атака";
+    const atkHint = `Обычная атака оружием (${minAtk}–${maxAtk} урона до защиты врага)`;
+    const focusHint =
+      "Потратить 1 Фокус: +25% точности, +15% крита и +2 пробития для атаки/скилла ИЛИ свободный Рывок";
+    const moveHint = focusMode
+      ? "Рывок за 1 Фокус: перейти на свободную клетку БЕЗ траты хода!"
+      : "Перейти на свободную клетку вашей сетки (тратит ход)";
+    const defHint =
+      "Глухая оборона: входящий урон вдвое меньше до следующего хода";
+
     els.battleRoot.querySelector(".battle-actions").innerHTML = `
-      <button class="btn focus-btn${focusMode ? " active" : ""}" data-action="combat-focus-toggle" ${heroTurn && heroFocus > 0 ? "" : "disabled"} title="Потратить 1 Фокус: усилить атаку/скилл (+25% точн., +15% крит, +2 пробитие) ИЛИ сделать шаг без траты хода">⚡ Фокус (${heroFocus})</button>
-      <button class="btn primary" data-action="combat-attack" ${heroTurn && selectedTarget ? "" : "disabled"}>⚔️ Атака</button>
-      ${skillBtns}
-      <button class="btn${moveMode ? " primary" : ""}" data-action="combat-move-toggle" ${heroTurn ? "" : "disabled"} title="${focusMode ? "Рывок за 1 Фокус: переместиться БЕЗ траты хода!" : "Перейти на свободную клетку вашей сетки (тратит ход)"}">${focusMode ? "⚡ Рывок" : "👣 Шаг"}</button>
-      <button class="btn" data-action="combat-defend" ${heroTurn ? "" : "disabled"}>🛡️ Защита</button>
-      <button class="btn" data-action="combat-potion" ${canPotion ? "" : "disabled"}>🧪 Зелье (${potions})</button>
-      <button class="btn" data-action="combat-bomb" ${heroTurn && bombs > 0 ? "" : "disabled"}>💣 Бомба (${bombs})</button>
-      <button class="btn danger" data-action="combat-flee" ${heroTurn && !c.boss ? "" : "disabled"}>🏃 Побег</button>
+      <div class="ba-row ba-main">
+        <button class="btn focus-btn${focusMode ? " active" : ""}" data-action="combat-focus-toggle" data-hint="${focusHint}" ${heroTurn && heroFocus > 0 ? "" : "disabled"}>⚡ Фокус (${heroFocus}) <kbd>F</kbd></button>
+        <button class="btn primary" data-action="combat-attack" data-hint="${atkHint}" ${heroTurn && selectedTarget ? "" : "disabled"}>${atkLabel} <kbd>1</kbd></button>
+        ${skillBtns}
+        <button class="btn${moveMode ? " primary" : ""}" data-action="combat-move-toggle" data-hint="${moveHint}" ${heroTurn ? "" : "disabled"}>${focusMode ? "⚡ Рывок" : "👣 Шаг"} <kbd>4</kbd></button>
+        <button class="btn" data-action="combat-defend" data-hint="${defHint}" ${heroTurn ? "" : "disabled"}>🛡️ Защита <kbd>5</kbd></button>
+      </div>
+      <div class="ba-row ba-util">
+        <button class="btn small" data-action="combat-potion" data-item="potion" data-hint="Выпить зелье лечения (+15 ОЗ)" ${canHeal && potionCount > 0 ? "" : "disabled"}>🧪 Зелье (${potionCount})</button>
+        ${elixirCount > 0 ? `<button class="btn small" data-action="combat-potion" data-item="elixir" data-hint="Выпить большое зелье (+35 ОЗ)" ${canHeal ? "" : "disabled"}>⚗️ Большое (${elixirCount})</button>` : ""}
+        <button class="btn small" data-action="combat-bomb" data-hint="Бросить алхимическую бомбу (9–14 урона всем врагам, поджигает заросли)" ${heroTurn && bombs > 0 ? "" : "disabled"}>💣 Бомба (${bombs})</button>
+        <button class="btn small danger" data-action="combat-flee" data-hint="Попытаться сбежать с поля боя" ${heroTurn && !c.boss ? "" : "disabled"}>🏃 Побег</button>
+      </div>
     `;
 
     const logEl = els.battleRoot.querySelector(".combat-log");
     logEl.innerHTML = c.log
-      .slice(-7)
+      .slice(-10)
       .map((l) => `<div class="${l.cls}">${esc(l.text)}</div>`)
       .join("");
     logEl.scrollTop = logEl.scrollHeight;
@@ -960,7 +1056,7 @@ export function createView(game) {
     const dice = pe.result.rolls
       .map(
         (r, i) =>
-          `span class="die ${r.ok ? "ok" : "fail"}${r.focused ? " focused" : ""}" style="${animate2d ? `animation-delay:${i * 0.28}s` : "animation:none"}">${DICE_FACES[r.v - 1]}</span>`,
+          `<span class="die ${r.ok ? "ok" : "fail"}${r.focused ? " focused" : ""}" style="${animate2d ? `animation-delay:${i * 0.28}s` : "animation:none"}">${DICE_FACES[r.v - 1]}</span>`,
       )
       .join("");
 
@@ -1577,6 +1673,47 @@ export function createView(game) {
   });
   els.modalBox.addEventListener("mouseleave", hideShopTip);
 
+  const setTlHighlight = (uid, on) => {
+    if (!uid) return;
+    els.battleRoot
+      .querySelectorAll(`[data-uid="${uid}"], [data-tl-uid="${uid}"]`)
+      .forEach((node) => node.classList.toggle("tl-hover", on));
+  };
+
+  els.battleRoot.addEventListener("mouseover", (e) => {
+    const tlNode = e.target.closest("[data-tl-uid], .battle-unit[data-uid]");
+    if (tlNode) {
+      setTlHighlight(tlNode.dataset.tlUid || tlNode.dataset.uid, true);
+    }
+    const hinted = e.target.closest("[data-hint]");
+    const statusEl = els.battleRoot.querySelector(".battle-status");
+    if (!statusEl || !hinted?.dataset.hint) return;
+    statusEl.textContent = hinted.dataset.hint;
+    statusEl.classList.add("is-hint");
+  });
+
+  els.battleRoot.addEventListener("mouseout", (e) => {
+    const fromTl = e.target.closest("[data-tl-uid], .battle-unit[data-uid]");
+    const toTl = e.relatedTarget?.closest?.(
+      "[data-tl-uid], .battle-unit[data-uid]",
+    );
+    if (fromTl && fromTl !== toTl) {
+      setTlHighlight(fromTl.dataset.tlUid || fromTl.dataset.uid, false);
+    }
+    const fromHint = e.target.closest("[data-hint]");
+    const toHint = e.relatedTarget?.closest?.("[data-hint]");
+    if (!fromHint || fromHint === toHint) return;
+    const statusEl = els.battleRoot.querySelector(".battle-status");
+    if (!statusEl) return;
+    if (toHint?.dataset.hint) {
+      statusEl.textContent = toHint.dataset.hint;
+      statusEl.classList.add("is-hint");
+    } else {
+      statusEl.textContent = battleDefaultStatus;
+      statusEl.classList.remove("is-hint");
+    }
+  });
+
   // ---------- делегирование кликов ----------
   document.addEventListener("click", (e) => {
     const el = e.target.closest("[data-action]");
@@ -1676,11 +1813,34 @@ export function createView(game) {
       case "center-map":
         if (view.renderer) view.renderer.centerOnParty();
         break;
-      case "combat-target":
+      case "combat-target": {
         if (s.combat?.busy) break;
-        selectedTarget = el.dataset.uid;
-        refresh();
+        const uid = el.dataset.uid;
+        const targetAlive = s.combat?.enemies?.some(
+          (en) => en.uid === uid && en.hp > 0,
+        );
+        if (!targetAlive) break;
+        if (moveMode) {
+          moveMode = false;
+          selectedTarget = uid;
+          refresh();
+          break;
+        }
+        const act = activeUnit(s);
+        const heroTurn = act && act.kind === "hero" && !s.combat?.over;
+        if (heroTurn && selectedTarget === uid) {
+          const useFocus = focusMode;
+          focusMode = false;
+          game.combatAction("attack", {
+            targetUid: selectedTarget,
+            focused: useFocus,
+          });
+        } else {
+          selectedTarget = uid;
+          refresh();
+        }
         break;
+      }
       case "combat-move-toggle":
         moveMode = !moveMode;
         refresh();
@@ -1716,7 +1876,7 @@ export function createView(game) {
         focusMode = false;
         game.combatAction(
           "potion",
-          (s.bag.potion || 0) > 0 ? "potion" : "elixir",
+          el.dataset.item || ((s.bag.potion || 0) > 0 ? "potion" : "elixir"),
         );
         break;
       case "combat-flee":
@@ -1837,6 +1997,89 @@ export function createView(game) {
     )
       return;
     const s = game.state;
+
+    if (s.phase === "combat" && !localModal) {
+      const c = s.combat;
+      const act = activeUnit(s);
+      const heroTurn = !!(
+        c &&
+        !c.over &&
+        !c.busy &&
+        act &&
+        act.kind === "hero"
+      );
+      if (e.code === "Escape") {
+        if (moveMode) {
+          moveMode = false;
+          refresh();
+        } else if (focusMode) {
+          focusMode = false;
+          refresh();
+        }
+        return;
+      }
+      if (!heroTurn) return;
+
+      if (e.code === "Tab") {
+        e.preventDefault();
+        const alive = c.enemies.filter((en) => en.hp > 0);
+        if (alive.length > 1) {
+          const curIdx = alive.findIndex((en) => en.uid === selectedTarget);
+          selectedTarget = alive[(curIdx + 1) % alive.length].uid;
+          refresh();
+        }
+        return;
+      }
+      if (e.code === "KeyF") {
+        if ((act.ref.focus || 0) > 0) {
+          focusMode = !focusMode;
+          refresh();
+        }
+        return;
+      }
+      if (e.code === "Digit1") {
+        if (selectedTarget) {
+          const useFocus = focusMode;
+          moveMode = false;
+          focusMode = false;
+          game.combatAction("attack", {
+            targetUid: selectedTarget,
+            focused: useFocus,
+          });
+        }
+        return;
+      }
+      if (e.code === "Digit2" || e.code === "Digit3") {
+        const idx = e.code === "Digit2" ? 0 : 1;
+        const sid = (CLASSES[act.ref.classId].skills || [])[idx];
+        const sk = sid ? SKILLS[sid] : null;
+        const cd = sid && act.ref.cds ? act.ref.cds[sid] || 0 : 0;
+        if (sk && cd <= 0 && (!sk.needTarget || selectedTarget)) {
+          const useFocus = focusMode;
+          moveMode = false;
+          focusMode = false;
+          game.combatAction("skill", {
+            skillId: sid,
+            targetUid: selectedTarget,
+            focused: useFocus,
+          });
+        }
+        return;
+      }
+      if (e.code === "Digit4") {
+        moveMode = !moveMode;
+        refresh();
+        return;
+      }
+      if (e.code === "Digit5") {
+        moveMode = false;
+        focusMode = false;
+        game.combatAction("defend");
+        return;
+      }
+      return;
+    }
+
     if (e.code === "Space") {
       e.preventDefault();
       if (!localModal && s.phase === "explore") game.endTurn();
@@ -1846,10 +2089,7 @@ export function createView(game) {
         openLocal("help", helpHtml());
     } else if (e.code === "Escape") {
       if (localModal) closeLocal();
-      else if (s.phase === "combat" && moveMode) {
-        moveMode = false;
-        refresh();
-      } else if (s.phase === "town") {
+      else if (s.phase === "town") {
         equipFor = null;
         game.leaveTown();
       }
