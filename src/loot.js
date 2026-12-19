@@ -15,6 +15,28 @@ import {
 
 let lootUid = 0;
 
+export function syncLootUid(state) {
+  let maxId = lootUid;
+  const scan = (ref) => {
+    if (ref && typeof ref === "object" && typeof ref.uid === "string") {
+      const m = ref.uid.match(/^it(\d+)$/);
+      if (m) maxId = Math.max(maxId, Number(m[1]));
+    }
+  };
+  for (const ref of state.stash || []) scan(ref);
+  for (const h of state.party || []) {
+    scan(h.weapon);
+    scan(h.armor);
+    scan(h.trinket);
+  }
+  if (state.map?.cells) {
+    for (const c of state.map.cells.values()) {
+      for (const ref of c.shop || []) scan(ref);
+    }
+  }
+  lootUid = maxId;
+}
+
 export function getItem(ref) {
   if (!ref) return null;
   if (typeof ref === "object") return ref;
@@ -140,15 +162,9 @@ export function swapEquip(hero, newRef) {
   const oldRef = hero[slot];
   const oldItem = oldRef ? getItem(oldRef) : null;
 
-  if (oldItem) {
-    if (oldItem.stats) {
-      for (const [k, v] of Object.entries(oldItem.stats)) {
-        hero.stats[k] = Math.max(1, hero.stats[k] - v);
-      }
-    }
-    if (oldItem.hpBonus) {
-      hero.maxHp = Math.max(1, hero.maxHp - oldItem.hpBonus);
-      hero.hp = Math.min(hero.hp, hero.maxHp);
+  if (oldItem?.stats) {
+    for (const [k, v] of Object.entries(oldItem.stats)) {
+      hero.stats[k] = Math.max(1, hero.stats[k] - v);
     }
   }
 
@@ -157,9 +173,16 @@ export function swapEquip(hero, newRef) {
   if (newItem.stats) {
     for (const [k, v] of Object.entries(newItem.stats)) hero.stats[k] += v;
   }
-  if (newItem.hpBonus) {
-    hero.maxHp += newItem.hpBonus;
-    hero.hp += newItem.hpBonus;
+
+  const oldHpBonus = oldItem?.hpBonus || 0;
+  const newHpBonus = newItem.hpBonus || 0;
+  if (oldHpBonus) hero.maxHp = Math.max(1, hero.maxHp - oldHpBonus);
+  if (newHpBonus) hero.maxHp += newHpBonus;
+  if (hero.hp > 0) {
+    hero.hp = Math.min(
+      hero.maxHp,
+      Math.max(1, hero.hp - oldHpBonus + newHpBonus),
+    );
   }
 
   if (!oldItem || oldRef === "none") return null;

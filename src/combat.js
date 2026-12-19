@@ -13,12 +13,18 @@ import {
 import { addLog, gainXp, isNight } from "./state.js";
 import { getItem, rollLootItem } from "./loot.js";
 
-const UNDEAD = new Set(["skeleton", "wraith", "lich"]);
+const UNDEAD = new Set(["skeleton", "wraith", "lich", "ghoul", "death_knight"]);
 
 let uidCounter = 0;
 
+export function currentZone(state) {
+  const cell = state.map?.cells?.get(`${state.pos.q},${state.pos.r}`);
+  return cell?.zone || 1;
+}
+
 export function enemyTier(state) {
-  return Math.min(3, 1 + Math.floor((state.turn - 1) / 8));
+  const base = Math.min(3, 1 + Math.floor((state.turn - 1) / 8));
+  return currentZone(state) === 2 ? Math.min(4, Math.max(3, base + 1)) : base;
 }
 
 export function makeEnemy(id, rng, tier, empowered = false, night = false) {
@@ -59,9 +65,11 @@ export function pickAmbush(state) {
 }
 
 export function dungeonGuardians(state) {
-  const tier = Math.min(3, enemyTier(state) + 1);
+  const tier = Math.min(4, enemyTier(state) + 1);
   const pool = AMBUSH_POOLS[tier];
-  return Array.from({ length: 2 }, () => state.rng.pick(pool));
+  return Array.from({ length: currentZone(state) === 2 ? 3 : 2 }, () =>
+    state.rng.pick(pool),
+  );
 }
 
 const FRONT_ENEMIES = new Set([
@@ -71,6 +79,9 @@ const FRONT_ENEMIES = new Set([
   "skeleton",
   "bandit",
   "troll",
+  "ghoul",
+  "gargoyle",
+  "death_knight",
 ]);
 
 export function calcHitChance(acc, eva) {
@@ -155,8 +166,14 @@ function rollEnemyIntent(state, enemy) {
     enemy.id === "bandit"
   ) {
     type = r < 0.16 ? "guard" : r < 0.32 ? "heavy" : "attack";
-  } else if (enemy.id === "spider") {
-    type = r < 0.22 ? "heavy" : "attack";
+  } else if (enemy.id === "spider" || enemy.id === "ghoul") {
+    type = r < 0.26 ? "heavy" : "attack";
+  } else if (enemy.id === "gargoyle") {
+    type = r < 0.3 ? "guard" : r < 0.55 ? "heavy" : "attack";
+  } else if (enemy.id === "cultist") {
+    type = r < 0.35 ? "aoe" : r < 0.6 ? "heavy" : "attack";
+  } else if (enemy.id === "death_knight") {
+    type = r < 0.35 ? "heavy" : r < 0.5 ? "guard" : "attack";
   }
 
   let target = null;
@@ -437,11 +454,16 @@ export function performAttack(state, attacker, target, opts = {}) {
       result.stunned = true;
     }
 
-    // Рассечение (урон остальным врагам)
-    if (attacker.kind === "hero" && a.cleave > 0) {
+    // Рассечение (урон остальным врагам только от обычной атаки оружием)
+    if (attacker.kind === "hero" && a.cleave > 0 && !opts.noCleave) {
       for (const other of c.enemies) {
         if (other === target.ref || other.hp <= 0) continue;
-        const spDmg = Math.max(1, Math.round(dmg * a.cleave) - other.def);
+        let spDmg = Math.max(1, Math.round(dmg * a.cleave) - other.def);
+        if (other.defending) spDmg = Math.ceil(spDmg / 2);
+        const spCover = getCoverInfo(state, "enemy", other);
+        if (spCover.covered) {
+          spDmg = Math.max(1, Math.round(spDmg * (1 - spCover.reduction)));
+        }
         other.hp = Math.max(0, other.hp - spDmg);
         const spKilled = other.hp <= 0;
         result.splash.push({
@@ -560,9 +582,10 @@ export function performSkill(state, attacker, skillId, targetEnemy) {
 
   const target = { kind: "enemy", ref: targetEnemy };
   let opts = {};
-  if (skillId === "shield_bash") opts = { dmgMult: 0.85, accBonus: 0.1 };
+  if (skillId === "shield_bash")
+    opts = { dmgMult: 0.85, accBonus: 0.1, noCleave: true };
   else if (skillId === "harpoon")
-    opts = { dmgMult: 0.85, accBonus: 0.1, ignoreCover: true };
+    opts = { dmgMult: 0.85, accBonus: 0.1, ignoreCover: true, noCleave: true };
   else if (skillId === "snipe")
     opts = {
       dmgMult: 1.05,
@@ -570,10 +593,12 @@ export function performSkill(state, attacker, skillId, targetEnemy) {
       critBonus: 0.2,
       ignoreCover: true,
       ignoreDef: true,
+      noCleave: true,
     };
   else if (skillId === "chain_bolt")
-    opts = { dmgMult: 0.85, ignoreCover: true };
-  else if (skillId === "frost_bolt") opts = { dmgMult: 0.8, accBonus: 0.1 };
+    opts = { dmgMult: 0.85, ignoreCover: true, noCleave: true };
+  else if (skillId === "frost_bolt")
+    opts = { dmgMult: 0.8, accBonus: 0.1, noCleave: true };
 
   const res = performAttack(state, attacker, target, opts);
   if (!res.hit) return res;
@@ -594,6 +619,7 @@ export function performSkill(state, attacker, skillId, targetEnemy) {
         const colDmg = 4 + enemyTier(state);
         targetEnemy.hp = Math.max(0, targetEnemy.hp - colDmg);
         back.hp = Math.max(0, back.hp - colDmg);
+        res.dmg += colDmg;
         res.splash.push({
           uid: back.uid,
           dmg: colDmg,
@@ -611,6 +637,13 @@ export function performSkill(state, attacker, skillId, targetEnemy) {
           text: `💥 Столкновение! ${targetEnemy.name} врезается в ${back.name} (−${colDmg} ОЗ обоим)!`,
           cls: "cl-hit",
         });
+        if (targetEnemy.hp <= 0) {
+          c.log.push({
+            text: `☠️ ${targetEnemy.name} повержен!`,
+            cls: "cl-death",
+          });
+          addLog(state, `☠️ ${targetEnemy.name} повержен!`, "good");
+        }
         if (back.hp <= 0) {
           c.log.push({ text: `☠️ ${back.name} повержен!`, cls: "cl-death" });
           addLog(state, `☠️ ${back.name} повержен!`, "good");
@@ -654,11 +687,12 @@ export function performSkill(state, attacker, skillId, targetEnemy) {
     if (secondary) {
       const a = heroCombatStats(hero);
       const mult = c.biome === "swamp" ? 0.85 : 0.65;
-      const arcDmg = Math.max(
+      let arcDmg = Math.max(
         1,
         Math.round((state.rng.int(a.dmg[0], a.dmg[1]) + a.bonus) * mult) -
           secondary.def,
       );
+      if (secondary.defending) arcDmg = Math.max(1, Math.ceil(arcDmg / 2));
       secondary.hp = Math.max(0, secondary.hp - arcDmg);
       res.splash.push({
         uid: secondary.uid,
@@ -694,7 +728,6 @@ export function executeEnemyTurn(state, enemy) {
     enemy.defending = true;
     const heal = Math.min(enemy.maxHp - enemy.hp, 2 + enemyTier(state));
     enemy.hp += heal;
-    enemy.weakened = false;
     enemy.intent = { type: "done" };
     c.log.push({
       text: `🛡️ ${enemy.name} уходит в оборону${heal > 0 ? ` (+${heal} ОЗ)` : ""}.`,
@@ -714,6 +747,7 @@ export function executeEnemyTurn(state, enemy) {
         { dmgMult: 0.65, accBonus: 0.05 },
       );
       hits.push({ targetId: h.id, ...res });
+      if (enemy.hp <= 0) break;
     }
     enemy.weakened = false;
     enemy.intent = { type: "done" };
@@ -721,11 +755,7 @@ export function executeEnemyTurn(state, enemy) {
   }
 
   const alive = state.party.filter((h) => h.hp > 0);
-  const target =
-    alive.find((h) => h.id === intent.targetId) ||
-    (state.rng.chance(0.6)
-      ? alive.reduce((a, b) => (a.hp <= b.hp ? a : b))
-      : state.rng.pick(alive));
+  const target = alive.find((h) => h.id === intent.targetId) || alive[0];
   const dmgMult = intent.type === "heavy" ? 1.45 : 1.0;
   const res = performAttack(
     state,
@@ -759,9 +789,17 @@ export function combatRewards(state) {
 
   const items = [];
   const tier = enemyTier(state);
-  const gearChance = Math.min(0.85, 0.35 + c.enemies.length * 0.14);
+  const z2 = currentZone(state) === 2;
+  const gearChance = Math.min(
+    0.92,
+    (z2 ? 0.5 : 0.35) + c.enemies.length * 0.14,
+  );
   if (state.rng.chance(gearChance)) {
-    const it = rollLootItem(state.rng, tier, tier >= 3 ? "uncommon" : "common");
+    const it = rollLootItem(
+      state.rng,
+      tier,
+      z2 || tier >= 3 ? "uncommon" : "common",
+    );
     state.stash.push(it);
     items.push(it);
   }

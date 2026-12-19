@@ -8,6 +8,10 @@ export const TERRAINS = {
   forest: { name: "Лес", cost: 1, color: "#2e4c33", deco: "🌲" },
   mountain: { name: "Горы", cost: 2, color: "#66625a", deco: "⛰️" },
   swamp: { name: "Топи", cost: 2, color: "#4c5535", deco: "🍄" },
+  ash: { name: "Пепелище", cost: 1, color: "#4c3e42", deco: "" },
+  deadwood: { name: "Мёртвый лес", cost: 1, color: "#342738", deco: "" },
+  obsidian: { name: "Чёрные скалы", cost: 2, color: "#3d394a", deco: "" },
+  blight: { name: "Чумные топи", cost: 2, color: "#414b29", deco: "" },
   water: { name: "Вода", cost: Infinity, color: "#203a55", deco: "" },
 };
 
@@ -695,18 +699,74 @@ export const ENEMIES = {
     gold: 18,
     tier: 3,
   },
+  ghoul: {
+    name: "Упырь",
+    emoji: "🧟",
+    hp: 22,
+    dmg: [2, 6],
+    bonus: 2,
+    def: 1,
+    acc: 0.76,
+    eva: 0.14,
+    spd: 7,
+    xp: 18,
+    gold: 12,
+    tier: 3,
+  },
+  gargoyle: {
+    name: "Горгулья",
+    emoji: "👿",
+    hp: 26,
+    dmg: [2, 7],
+    bonus: 2,
+    def: 3,
+    acc: 0.74,
+    eva: 0.06,
+    spd: 5,
+    xp: 22,
+    gold: 16,
+    tier: 3,
+  },
+  cultist: {
+    name: "Чернокнижник",
+    emoji: "🧙",
+    hp: 19,
+    dmg: [2, 8],
+    bonus: 3,
+    def: 0,
+    acc: 0.8,
+    eva: 0.14,
+    spd: 6,
+    xp: 21,
+    gold: 18,
+    tier: 3,
+  },
+  death_knight: {
+    name: "Рыцарь смерти",
+    emoji: "🪖",
+    hp: 34,
+    dmg: [3, 8],
+    bonus: 3,
+    def: 2,
+    acc: 0.78,
+    eva: 0.08,
+    spd: 5,
+    xp: 28,
+    gold: 24,
+    tier: 4,
+  },
   lich: {
     name: "Лич-Король",
     emoji: "👑",
-    hp: 60,
+    hp: 65,
     dmg: [2, 9],
     bonus: 4,
     def: 2,
     acc: 0.82,
     eva: 0.1,
     spd: 6,
-    xp: 100,
-    gold: 200,
+    xp: 120,
+    gold: 250,
     tier: 9,
   },
 };
@@ -714,7 +774,8 @@ export const ENEMIES = {
 export const AMBUSH_POOLS = {
   1: ["rat", "wolf", "goblin"],
   2: ["wolf", "spider", "skeleton", "bandit"],
-  3: ["skeleton", "bandit", "wraith", "troll"],
+  3: ["skeleton", "bandit", "ghoul", "cultist", "wraith"],
+  4: ["ghoul", "gargoyle", "cultist", "troll", "death_knight"],
 };
 
 // Кубиковые события (фирменная механика FTK): бросаем `dice` кубов d6,
@@ -824,7 +885,7 @@ export const NIGHT_FLAVOR = [
   "Ночь тиха. Слишком тиха.",
 ];
 
-export const BOSS_WARN_TURN = 30; // на этом ходу Лич обретает полную силу
+export const BOSS_WARN_TURN = 42; // на этом ходу Лич обретает полную силу
 
 // Время суток: 1 ход = 3 часа, старт в 08:00, полные сутки = 8 ходов
 export const TIME_META = {

@@ -810,3 +810,13 @@ kbd {
   color: var(--gold-bright);
   font-weight: 600;
 }
+
+/* ---------- Зона 2: арены и подсказка тайла ---------- */
+.battle-stage.biome-ash      { background: radial-gradient(900px 420px at 50% 45%, #342429 0%, #120d10 75%); }
+.battle-stage.biome-deadwood { background: radial-gradient(900px 420px at 50% 45%, #281e30 0%, #0e0b14 75%); }
+.battle-stage.biome-obsidian { background: radial-gradient(900px 420px at 50% 45%, #2e2938 0%, #100e16 75%); }
+.battle-stage.biome-blight   { background: radial-gradient(900px 420px at 50% 45%, #27301b 0%, #0f130c 75%); }
+
+#tile-tip .tip-zone { font-size: 10.5px; margin: 2px 0; font-weight: 600; }
+#tile-tip .tip-zone.z1 { color: var(--green); }
+#tile-tip .tip-zone.z2 { color: #d69bf0; }

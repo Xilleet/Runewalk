@@ -170,7 +170,9 @@ export class Game {
       revealAround(s);
       this._reachable = null;
       if (this.view) this.view.refresh();
-      if (i + 1 < path.length) {
+      const mustStop =
+        cell.poi === "boss" || (cell.poi === "dungeon" && !cell.used);
+      if (i + 1 < path.length && !mustStop) {
         this.delay(() => step(i + 1), 150);
       } else {
         this.moving = false;
@@ -185,15 +187,28 @@ export class Game {
   handleArrival(cell) {
     const s = this.state;
     const key = hexKey(cell.q, cell.r);
+    if (cell.zone === 2 && !s.enteredZone2) {
+      s.enteredZone2 = true;
+      addLog(
+        s,
+        "🌋 Отряд пересекает границу и ступает в Проклятые земли (Уровень 2). Враги опаснее, но и добыча богаче!",
+        "epic",
+      );
+      this.toast("⚠️ Вы вошли в Проклятые земли (Уровень 2)!");
+    }
     switch (cell.poi) {
       case "town":
         if (!cell.shop) {
-          const tier = Math.min(3, 1 + Math.floor((s.turn - 1) / 8));
+          const z2 = cell.zone === 2;
+          const tier = Math.min(
+            4,
+            1 + Math.floor((s.turn - 1) / 8) + (z2 ? 1 : 0),
+          );
           cell.shop = [
-            rollLootItem(s.rng, tier, "uncommon"),
+            rollLootItem(s.rng, tier, z2 ? "rare" : "uncommon"),
             rollLootItem(s.rng, tier, "rare"),
-            rollLootItem(s.rng, tier, "uncommon"),
-            rollLootItem(s.rng, tier + 1, "uncommon"),
+            rollLootItem(s.rng, tier, z2 ? "rare" : "uncommon"),
+            rollLootItem(s.rng, tier + 1, z2 ? "rare" : "uncommon"),
           ];
         }
         s.phase = "town";
@@ -259,7 +274,7 @@ export class Game {
     s.ap = AP_PER_TURN;
     s.threat++;
     revealAround(s);
-    if (s.turn === 20 || s.turn === 25)
+    if (s.turn === 9 || s.turn === 17)
       addLog(s, "🌑 Тьма сгущается. Враги становятся сильнее…", "bad");
     if (s.turn === BOSS_WARN_TURN - 1)
       addLog(s, "⚠️ Ещё один ход — и Лич-Король обретёт полную силу!", "bad");
@@ -326,12 +341,12 @@ export class Game {
           side: "hero",
           ...result,
         });
-      }, 380);
+      }, 540);
       this.delay(() => {
         if (!s.combat) return;
         c.busy = false;
         this.postAction();
-      }, 920);
+      }, 1050);
     } else if (action === "skill") {
       const { skillId, targetUid } = payload || {};
       const sk = SKILLS[skillId];
@@ -369,12 +384,12 @@ export class Game {
           side: "hero",
           ...result,
         });
-      }, 380);
+      }, 540);
       this.delay(() => {
         if (!s.combat) return;
         c.busy = false;
         this.postAction();
-      }, 920);
+      }, 1050);
     } else if (action === "defend") {
       hero.defending = true;
       c.log.push({
@@ -476,7 +491,6 @@ export class Game {
     }
     if (act.ref.stunned) {
       act.ref.stunned = false;
-      act.ref.weakened = false;
       act.ref.intent = { type: "done" };
       s.combat.log.push({
         text: `💫 ${act.ref.name} оглушён и пропускает ход!`,
@@ -555,6 +569,10 @@ export class Game {
       sfx.lose();
       addLog(s, "💀 Отряд пал. Тьма накрывает королевство…", "bad");
     } else {
+      for (const h of s.party) {
+        h.defending = false;
+        delete h.cds;
+      }
       s.phase = "explore"; // fled
     }
     s.combat = null;
@@ -767,7 +785,11 @@ export class Game {
       localStorage.setItem(SAVE_KEY, serializeState(s));
       this.toast("💾 Поход сохранён.");
     } catch (e) {
-      this.toast("Сохранение недоступно (ограничения браузера/предпросмотра).");
+      this.toast(
+        e.message === "outdated_save"
+          ? "Сохранение от старой версии игры — начните новый поход."
+          : "Сохранение повреждено.",
+      );
     }
   }
 

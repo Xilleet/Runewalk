@@ -161,8 +161,9 @@ export function createView(game) {
       setParticleMode(b === "boss" || b === "dungeon" ? "sparks" : "ash");
     } else {
       const cell = s.map.cells.get(`${s.pos.q},${s.pos.r}`);
-      if (cell?.terrain === "mountain") setParticleMode("snow");
-      else if (s.turn >= 20 || s.bossEmpowered) setParticleMode("ash");
+      if (cell?.zone === 2) setParticleMode("ash");
+      else if (cell?.terrain === "mountain") setParticleMode("snow");
+      else if (s.turn >= 28 || s.bossEmpowered) setParticleMode("ash");
       else if (cell?.terrain === "forest" || cell?.terrain === "swamp")
         setParticleMode("spores");
       else setParticleMode(null);
@@ -286,6 +287,7 @@ export function createView(game) {
     lastCombatRef = null;
     lastGridSig = "";
 
+    if (s.phase !== "town") equipFor = null;
     switch (s.phase) {
       case "event":
         if (!diceAnimating) showModal(eventHtml(s));
@@ -426,6 +428,18 @@ export function createView(game) {
           b: [0.22, 0.26, 0.34],
           strength: 0.22,
         },
+        ash: { a: [0.32, 0.14, 0.16], b: [0.18, 0.12, 0.22], strength: 0.34 },
+        deadwood: {
+          a: [0.22, 0.12, 0.32],
+          b: [0.12, 0.08, 0.22],
+          strength: 0.34,
+        },
+        obsidian: {
+          a: [0.28, 0.12, 0.24],
+          b: [0.14, 0.1, 0.2],
+          strength: 0.36,
+        },
+        blight: { a: [0.2, 0.28, 0.1], b: [0.18, 0.1, 0.26], strength: 0.38 },
       };
       stopBattleShader = mountFogShader(
         els.battleRoot.querySelector(".battle-shader"),
@@ -732,6 +746,10 @@ export function createView(game) {
           if (h.hit) {
             pulseClass(h.targetId, "fx-hit", 400);
             spawnFloat(h.targetId, `−${h.dmg}${h.covered ? " 🧱" : ""}`, "dmg");
+            if (h.thornsDmg) {
+              pulseClass(ev.a, "fx-hit", 380);
+              spawnFloat(ev.a, `−${h.thornsDmg} 🌵`, "dmg");
+            }
           } else {
             spawnFloat(h.targetId, "Промах", "miss");
           }
@@ -779,28 +797,58 @@ export function createView(game) {
         </div>`;
     }
 
-    // результат: 3D-кубики с физикой + итоговая сводка
+    // результат: сначала отыгрываем 3D-бросок (или 2D-анимацию при фоллбэке), и только потом показываем вердикт
     const hero = s.party.find((h) => h.id === pe.heroId);
-    let animate = false;
-    if (!pe._animated) {
-      pe._animated = true;
+    if (!pe._rollState) {
+      pe._rollState = "rolling3d";
       sfx.dice();
-      animate = true;
       diceAnimating = true;
-      roll3dDice(pe.result.rolls.map((r) => r.v)).finally(() => {
-        diceAnimating = false;
-        refresh();
+      roll3dDice(pe.result.rolls.map((r) => r.v)).then((used3d) => {
+        if (s.pendingEvent !== pe) return;
+        if (used3d) {
+          pe._rollState = "done";
+          diceAnimating = false;
+          refresh();
+        } else {
+          pe._rollState = "rolling2d";
+          if (!localModal) showModal(eventHtml(s));
+          setTimeout(
+            () => {
+              if (s.pendingEvent !== pe) return;
+              pe._rollState = "done";
+              diceAnimating = false;
+              refresh();
+            },
+            pe.result.rolls.length * 280 + 450,
+          );
+        }
       });
     }
+
+    const head = `<div class="modal-title">🎲 ${esc(def.title)}</div>
+      <div class="modal-sub">${esc(hero.name)} (${meta.icon} ${hero.stats[def.stat]}) бросает ${def.dice} куба. Успех на ≤ ${pe.result.threshold}, нужно ${def.need}.</div>`;
+
+    if (pe._rollState === "rolling3d") {
+      return `${head}
+        <div class="dice-summary" style="margin:24px 0">🎲 Кости катятся…</div>`;
+    }
+
+    const animate2d = pe._rollState === "rolling2d";
     const dice = pe.result.rolls
       .map(
         (r, i) =>
-          `<span class="die ${r.ok ? "ok" : "fail"}" style="${animate ? `animation-delay:${i * 0.28}s` : "animation:none"}">${DICE_FACES[r.v - 1]}</span>`,
+          `<span class="die ${r.ok ? "ok" : "fail"}" style="${animate2d ? `animation-delay:${i * 0.28}s` : "animation:none"}">${DICE_FACES[r.v - 1]}</span>`,
       )
       .join("");
+
+    if (pe._rollState === "rolling2d") {
+      return `${head}
+        <div class="dice-row">${dice}</div>
+        <div class="dice-summary">🎲 Считаем успехи…</div>`;
+    }
+
     const outcome = pe.passed ? def.successText : def.failText;
-    return `<div class="modal-title">🎲 ${esc(def.title)}</div>
-      <div class="modal-sub">${esc(hero.name)} (${meta.icon} ${hero.stats[def.stat]}) бросает ${def.dice} куба. Успех на ≤ ${pe.result.threshold}, нужно ${def.need}.</div>
+    return `${head}
       <div class="dice-row">${dice}</div>
       <div class="dice-summary ${pe.passed ? "pass" : "fail"}">Успехов: ${pe.result.successes} из ${def.dice} — ${pe.passed ? "УСПЕХ!" : "ПРОВАЛ"}</div>
       <div class="outcome-text">${esc(outcome)}</div>
@@ -1317,6 +1365,13 @@ export function createView(game) {
       const parts = [
         `<div class="tip-title">${cell.poi ? POI_META[cell.poi].emoji + " " + (cell.name || POI_META[cell.poi].name) : t.name}</div>`,
       ];
+      if (cell.terrain !== "water") {
+        parts.push(
+          cell.zone === 2
+            ? `<div class="tip-zone z2">⚠️ Проклятые земли (Ур. 2)</div>`
+            : `<div class="tip-zone z1">Пограничье (Ур. 1)</div>`,
+        );
+      }
       if (cell.poi)
         parts.push(
           `<div class="tip-sub">${POI_META[cell.poi].desc}${cell.used ? " (уже использовано)" : ""}</div>`,
@@ -1427,9 +1482,7 @@ export function createView(game) {
         const idx = Number(el.dataset.lootIdx);
         const entry = lootState.entries[idx];
         if (!entry || entry.equippedTo || entry.keptInBag) break;
-        const stashIdx = s.stash.findIndex(
-          (x) => x === entry.item || (x.uid && x.uid === entry.item.uid),
-        );
+        const stashIdx = s.stash.indexOf(entry.item);
         if (stashIdx === -1) break;
         const hero = s.party.find((h) => h.id === el.dataset.hero);
         if (!hero) break;
@@ -1475,6 +1528,7 @@ export function createView(game) {
         if (view.renderer) view.renderer.centerOnParty();
         break;
       case "combat-target":
+        if (s.combat?.busy) break;
         selectedTarget = el.dataset.uid;
         refresh();
         break;
@@ -1608,7 +1662,10 @@ export function createView(game) {
         openLocal("help", helpHtml());
     } else if (e.code === "Escape") {
       if (localModal) closeLocal();
-      else if (s.phase === "town") game.leaveTown();
+      else if (s.phase === "town") {
+        equipFor = null;
+        game.leaveTown();
+      }
     }
   });
 

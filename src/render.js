@@ -24,6 +24,10 @@ const TILE_HEIGHTS = {
   forest: 11,
   swamp: 6,
   mountain: 24,
+  ash: 9,
+  deadwood: 11,
+  blight: 6,
+  obsidian: 26,
 };
 const POI_HEIGHT_BONUS = { town: 2, dungeon: 4, boss: 10, shrine: 2, lore: 2 };
 const HOVER_LIFT = 7; // подъём тайла под курсором, px
@@ -365,8 +369,9 @@ export class MapRenderer {
     let count = 0;
     for (const cell of order) {
       if (count >= 14) break;
-      if (!cell.seen || (cell.terrain !== "forest" && cell.terrain !== "swamp"))
-        continue;
+      const isZ1Wisp = cell.terrain === "forest" || cell.terrain === "swamp";
+      const isZ2Wisp = cell.terrain === "deadwood" || cell.terrain === "blight";
+      if (!cell.seen || (!isZ1Wisp && !isZ2Wisp)) continue;
       const h = hash2(cell.q, cell.r);
       const wp = hexToPixel(cell.q, cell.r, this.size);
       const fx = wp.x + Math.sin(time / 1300 + h * 40) * this.size * 0.55;
@@ -377,7 +382,9 @@ export class MapRenderer {
         (0.25 + 0.45 * Math.max(0, Math.sin(time / 300 + h * 80))) * nightness;
       ctx.beginPath();
       ctx.arc(sp.x, sp.y, 1.7 * this.zoom, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(190,230,120,${a.toFixed(3)})`;
+      ctx.fillStyle = isZ2Wisp
+        ? `rgba(210,120,255,${a.toFixed(3)})`
+        : `rgba(190,230,120,${a.toFixed(3)})`;
       ctx.fill();
       count++;
     }
@@ -433,7 +440,7 @@ export class MapRenderer {
       ctx.stroke();
     }
 
-    // декор: сосны и горные пики (billboard, не сжимаются наклоном)
+    // декор: сосны, мёртвые рощи, горные и обсидиановые пики
     if (cell.terrain === "forest") {
       this.drawPine(
         sp.x - rs * 0.32 + jitter * rs * 0.12,
@@ -441,13 +448,39 @@ export class MapRenderer {
         rs * 0.95,
       );
       this.drawPine(sp.x + rs * 0.3, sp.y + rs * 0.24, rs * 0.68);
+    } else if (cell.terrain === "deadwood") {
+      this.drawDeadTree(
+        sp.x - rs * 0.28 + jitter * rs * 0.12,
+        sp.y + rs * 0.04,
+        rs * 0.85,
+      );
+      this.drawDeadTree(sp.x + rs * 0.28, sp.y + rs * 0.22, rs * 0.62);
     } else if (cell.terrain === "mountain") {
       this.drawPeak(sp, rs, jitter);
+    } else if (cell.terrain === "obsidian") {
+      this.drawObsidianPeak(sp, rs, jitter);
     } else if (cell.terrain === "swamp") {
       ctx.globalAlpha = 0.9;
       ctx.font = `${Math.round(rs * 0.5)}px serif`;
       ctx.fillText("🍄", sp.x + rs * 0.2, sp.y - rs * 0.12);
       ctx.globalAlpha = 1;
+    } else if (cell.terrain === "blight") {
+      ctx.fillStyle = "rgba(180, 110, 235, 0.75)";
+      ctx.beginPath();
+      ctx.arc(sp.x - rs * 0.18, sp.y - rs * 0.04, rs * 0.11, 0, Math.PI * 2);
+      ctx.arc(sp.x + rs * 0.22, sp.y + rs * 0.1, rs * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (cell.terrain === "ash" && jitter > 0.45) {
+      ctx.fillStyle = "rgba(235, 105, 65, 0.45)";
+      ctx.beginPath();
+      ctx.arc(
+        sp.x + (jitter - 0.7) * rs * 0.7,
+        sp.y,
+        1.8 * this.zoom,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
     }
 
     // точка интереса: тень + emoji-спрайт «стоя» на тайле
@@ -550,6 +583,41 @@ export class MapRenderer {
     ctx.closePath();
     ctx.fillStyle = "#eceef0";
     ctx.fill();
+  }
+
+  drawDeadTree(x, y, h) {
+    const ctx = this.ctx;
+    ctx.strokeStyle = "#221826";
+    ctx.lineWidth = Math.max(1.5, h * 0.08);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y - h * 0.75);
+    ctx.moveTo(x, y - h * 0.48);
+    ctx.lineTo(x - h * 0.26, y - h * 0.72);
+    ctx.moveTo(x, y - h * 0.56);
+    ctx.lineTo(x + h * 0.24, y - h * 0.8);
+    ctx.stroke();
+  }
+
+  drawObsidianPeak(sp, rs, jitter) {
+    const ctx = this.ctx;
+    const px = sp.x + (jitter - 0.5) * rs * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(px, sp.y - rs);
+    ctx.lineTo(px + rs * 0.5, sp.y + rs * 0.15);
+    ctx.lineTo(px - rs * 0.5, sp.y + rs * 0.15);
+    ctx.closePath();
+    ctx.fillStyle = "#2d2838";
+    ctx.fill();
+    ctx.strokeStyle = "#6c4875";
+    ctx.lineWidth = Math.max(1, this.zoom);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(px, sp.y - rs);
+    ctx.lineTo(px + rs * 0.08, sp.y - rs * 0.35);
+    ctx.strokeStyle = "rgba(215, 85, 110, 0.75)";
+    ctx.stroke();
   }
 
   drawPawn(time) {

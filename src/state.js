@@ -4,7 +4,6 @@
 // ============================================================
 
 import { makeRng } from "./rng.js";
-import { generateMap } from "./mapgen.js";
 import { hexesInRadius, hexKey, hexDist } from "./hex.js";
 import {
   CLASSES,
@@ -13,10 +12,15 @@ import {
   ARMORS,
   HOURS_PER_TURN,
   START_HOUR,
+  BOSS_WARN_TURN,
 } from "./data.js";
 import { sfx } from "./sfx.js";
+import { syncLootUid } from "./loot.js";
+import { generateMap, applyZones } from "./mapgen.js";
+import { SAVE_KEY, SAVE_VERSION, MIN_SAVE_VERSION } from "./version.js";
 
-export const SAVE_KEY = "royal-quest-save-v1";
+export { SAVE_KEY };
+
 export const AP_PER_TURN = 4;
 export const VISION_RADIUS = 2;
 
@@ -61,12 +65,12 @@ export function makeHero(classId, rng, idx) {
 
 export function newGameState(seedStr) {
   const rng = makeRng(seedStr);
-  const map = generateMap(rng, 6);
+  const map = generateMap(rng, 9);
   const party = ["warrior", "ranger", "mage"].map((c, i) =>
     makeHero(c, rng, i),
   );
   const state = {
-    version: 1,
+    version: SAVE_VERSION,
     seed: String(seedStr),
     rng,
     map,
@@ -147,7 +151,7 @@ export function welcomeLog(state) {
   );
   addLog(
     state,
-    "Цель: добраться до Цитадели 👑 и сразить Лича-Короля прежде, чем он обретёт полную силу (ход 30).",
+    `Цель: добраться до Цитадели 👑 и сразить Лича-Короля прежде, чем он обретёт полную силу (ход ${BOSS_WARN_TURN}).`,
     "epic",
   );
   addLog(
@@ -173,12 +177,16 @@ export function serializeState(state) {
 
 export function deserializeState(json) {
   const raw = JSON.parse(json);
-  if (!raw || raw.version !== 1 || !Array.isArray(raw.map?.cells))
-    throw new Error("bad save");
+  if (!raw || !Array.isArray(raw.map?.cells)) throw new Error("bad save");
+  if (raw.version < MIN_SAVE_VERSION || raw.version > SAVE_VERSION) {
+    throw new Error("outdated_save");
+  }
+
   const rng = makeRng(raw.rng.seed);
   rng.s = raw.rng.s | 0;
   const state = {
     ...raw,
+    version: SAVE_VERSION,
     rng,
     map: { ...raw.map, cells: new Map(raw.map.cells) },
     combat: null,
@@ -186,10 +194,18 @@ export function deserializeState(json) {
     townKey: null,
     phase: "explore",
   };
+
+  // Миграция v1 -> v2: доразмечаем Зону 2 на старых картах
+  const hasZone2 = [...state.map.cells.values()].some((c) => c.zone === 2);
+  if (!hasZone2 && state.map.start) {
+    applyZones(state.map.cells, state.map.start);
+  }
+
   state.stash = state.stash || [];
   for (const h of state.party) {
     h.defending = false;
     if (h.trinket === undefined) h.trinket = null;
   }
+  syncLootUid(state);
   return state;
 }
