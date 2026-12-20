@@ -68,6 +68,7 @@ export class Game {
     this.view = null; // инъекция: объект из ui.js
     this.timers = new Set();
     this.moving = false;
+    this.fastBattle = false;
     this._reachable = null;
     welcomeLog(this.state);
   }
@@ -80,6 +81,9 @@ export class Game {
     }, ms);
     this.timers.add(id);
     return id;
+  }
+  bDelay(fn, ms) {
+    return this.delay(fn, this.fastBattle ? Math.round(ms * 0.38) : ms);
   }
   clearTimers() {
     for (const id of this.timers) clearTimeout(id);
@@ -316,7 +320,7 @@ export class Game {
 
   scheduleEnemy() {
     const act = activeUnit(this.state);
-    if (act && act.kind === "enemy") this.delay(() => this.enemyStep(), 850);
+    if (act && act.kind === "enemy") this.bDelay(() => this.enemyStep(), 850);
   }
 
   combatAction(action, payload) {
@@ -354,7 +358,7 @@ export class Game {
         hit: result.hit,
         crit: result.crit,
       });
-      this.delay(() => {
+      this.bDelay(() => {
         if (!s.combat) return;
         this.refresh();
         this.fx({
@@ -365,7 +369,7 @@ export class Game {
           ...result,
         });
       }, 380);
-      this.delay(() => {
+      this.bDelay(() => {
         if (!s.combat) return;
         c.busy = false;
         this.postAction();
@@ -382,7 +386,7 @@ export class Game {
         this.refresh();
         this.fx({ type: "defend", t: hero.id, heal: res.healed });
         this.flushTileFx(180);
-        this.delay(() => {
+        this.bDelay(() => {
           if (!s.combat) return;
           c.busy = false;
           this.postAction();
@@ -401,7 +405,7 @@ export class Game {
         hit: result.hit,
         crit: result.crit,
       });
-      this.delay(() => {
+      this.bDelay(() => {
         if (!s.combat) return;
         this.refresh();
         this.fx({
@@ -413,7 +417,7 @@ export class Game {
         });
         this.flushTileFx(200);
       }, 540);
-      this.delay(() => {
+      this.bDelay(() => {
         if (!s.combat) return;
         c.busy = false;
         this.postAction();
@@ -441,7 +445,7 @@ export class Game {
       this.refresh();
       this.fx({ type: "move", t: hero.id });
       this.flushTileFx(180);
-      this.delay(() => {
+      this.bDelay(() => {
         if (!s.combat) return;
         c.busy = false;
         if (!freeMove || hero.hp <= 0 || checkCombatEnd(s)) {
@@ -459,7 +463,7 @@ export class Game {
       c.busy = true;
       this.refresh();
       this.fx({ type: "defend", t: hero.id });
-      this.delay(() => {
+      this.bDelay(() => {
         c.busy = false;
         this.postAction();
       }, 400);
@@ -476,7 +480,26 @@ export class Game {
       c.busy = true;
       this.refresh();
       this.fx({ type: "heal", t: hero.id, amount: heal });
-      this.delay(() => {
+      this.bDelay(() => {
+        c.busy = false;
+        this.postAction();
+      }, 450);
+    } else if (action === "focus_crystal") {
+      if (!s.bag.focus_crystal || hero.focus >= hero.maxFocus) return;
+      s.bag.focus_crystal--;
+      const gain = Math.min(
+        hero.maxFocus - hero.focus,
+        CONSUMABLES.focus_crystal.focus,
+      );
+      hero.focus += gain;
+      c.log.push({
+        text: `💠 ${hero.name} использует кристалл фокуса: +${gain} ⚡.`,
+        cls: "cl-heal",
+      });
+      c.busy = true;
+      this.refresh();
+      this.fx({ type: "focus", t: hero.id, amount: gain });
+      this.bDelay(() => {
         c.busy = false;
         this.postAction();
       }, 450);
@@ -505,7 +528,7 @@ export class Game {
       c.busy = true;
       this.refresh();
       this.fx({ type: "bomb", splash });
-      this.delay(() => {
+      this.bDelay(() => {
         c.busy = false;
         this.postAction();
       }, 550);
@@ -520,7 +543,7 @@ export class Game {
         });
         c.busy = true;
         this.refresh();
-        this.delay(() => {
+        this.bDelay(() => {
           c.busy = false;
           this.postAction();
         }, 450);
@@ -536,7 +559,7 @@ export class Game {
       if (!this.state.combat) return;
       for (const item of queue) this.fx({ type: "tile", ...item });
     };
-    if (delayMs > 0) this.delay(emit, delayMs);
+    if (delayMs > 0) this.bDelay(emit, delayMs);
     else emit();
   }
 
@@ -552,7 +575,7 @@ export class Game {
     this.flushTileFx(80);
     end = checkCombatEnd(s);
     if (end) {
-      this.delay(() => this.finishCombat(end), 550);
+      this.bDelay(() => this.finishCombat(end), 550);
       return;
     }
     this.scheduleEnemy();
@@ -577,7 +600,7 @@ export class Game {
       });
       s.combat.busy = true;
       this.refresh();
-      this.delay(() => {
+      this.bDelay(() => {
         if (s.combat) s.combat.busy = false;
         this.postAction();
       }, 450);
@@ -607,7 +630,7 @@ export class Game {
         ...res,
       });
     }
-    this.delay(() => {
+    this.bDelay(() => {
       if (s.combat) s.combat.busy = false;
       this.postAction();
     }, 550);

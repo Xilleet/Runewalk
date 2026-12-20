@@ -337,3 +337,9 @@ export function hide3dDice() {
   const overlay = document.getElementById("dice3d-overlay");
   if (overlay) overlay.classList.add("dice3d-hidden");
 }
+
+export function skip3dDice() {
+  const overlay = document.getElementById("dice3d-overlay");
+  if (overlay) overlay.classList.add("dice3d-hidden");
+  cleanup3d(true);
+}

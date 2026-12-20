@@ -8,10 +8,11 @@ import { statThreshold, DICE_FACES } from "./dice.js";
 import {
   activeUnit,
   heroCombatStats,
-  calcHitChance,
+  previewHeroAction,
   getCoverInfo,
   getIntentPreview,
   currentZone,
+  enemyTier,
 } from "./combat.js";
 import {
   TERRAINS,
@@ -28,6 +29,7 @@ import {
 } from "./data.js";
 import {
   getItem,
+  effectiveItem,
   itemDesc,
   itemValue,
   slotLabel,
@@ -44,7 +46,7 @@ import {
   animateSlots,
   shakeBattleStage,
 } from "./anim.js";
-import { roll3dDice, hide3dDice } from "./dice3d.js";
+import { roll3dDice, hide3dDice, skip3dDice } from "./dice3d.js";
 import { getTileAt, getTileMods, battlefieldSig } from "./battlefield.js";
 import { hexNeighbors, hexKey } from "./hex.js";
 import {
@@ -84,10 +86,12 @@ export function createView(game) {
   const $ = (id) => document.getElementById(id);
   const els = {
     turn: $("turn-num"),
+    boss: $("boss-stat"),
     ap: $("ap-pips"),
     gold: $("gold-num"),
     threat: $("threat-num"),
     seed: $("seed-label"),
+    zone: $("zone-stat"),
     party: $("party-cards"),
     bag: $("bag-row"),
     log: $("log-list"),
@@ -96,6 +100,7 @@ export function createView(game) {
     shopTip: $("shop-tip"),
     toast: $("toast"),
     tip: $("tile-tip"),
+    poiBtn: $("poi-enter-btn"),
     mapWrap: $("map-wrap"),
     legend: $("map-legend"),
     endTurn: $("btn-end-turn"),
@@ -115,11 +120,16 @@ export function createView(game) {
   let eventFocus = 0;
   let shrineHeroId = null;
   let equipFor = null;
+  let townEquipIdx = null;
   let townTab = "shop";
+  let forgeTab = "upgrade";
+  let forgeHelpOpen = false;
+  let bagTab = "cons";
   let forgeDonorIdx = null;
   let forgeAffixIdx = null;
   let forgeGemIdx = null;
   let localModal = null; // 'help' | 'loot' | 'newgame' | 'potion'
+  let helpTab = "explore";
   let potionItem = null;
   let diceAnimating = false;
   let toastTimer = null;
@@ -140,7 +150,10 @@ export function createView(game) {
     toast,
     battleFx,
     openLoot,
-    openHelp: () => openLocal("help", helpHtml()),
+    openHelp: () => {
+      helpTab = "explore";
+      openLocal("help", helpHtml());
+    },
   };
   const touchesOtherZone = (s, q, r, myZone) =>
     hexNeighbors(q, r).some(([nq, nr]) => {
@@ -217,13 +230,53 @@ export function createView(game) {
       else setParticleMode(null);
     }
 
+    if (els.boss) {
+      const left = Math.max(0, BOSS_WARN_TURN - s.turn);
+      els.boss.className =
+        "stat" +
+        (s.bossEmpowered ? " boss-awake" : left <= 8 ? " boss-warn" : "");
+      els.boss.innerHTML = s.bossEmpowered
+        ? `<span class="stat-label">Лич</span> <b>👑 Пробудился!</b>`
+        : `<span class="stat-label">Лич</span> <b>👑 ${left} х.</b>`;
+    }
+
+    const here = s.map.cells.get(hexKey(s.pos.q, s.pos.r));
+    if (els.zone && here) {
+      const z = here.zone || 1;
+      const zc = ZONES[z] || ZONES[1];
+      els.zone.className = `stat zone-z${z}`;
+      els.zone.innerHTML = `<span class="stat-label">Зона ${z}</span> <b>${esc(zc.name)}</b>`;
+    }
+
+    if (els.time) {
+      const phase = dayPhase(s);
+      const tm = TIME_META[phase];
+      const hh = String(currentHour(s)).padStart(2, "0");
+      const nightTag =
+        phase === "night"
+          ? `<span class="night-badge" title="Ночь: обзор 1 гекс, нежить +2 к урону и +1 к скорости">👁️1 · 💀+</span>`
+          : "";
+      els.time.innerHTML = `${tm.icon} <span class="stat-label">${tm.name}</span> <b>${hh}:00</b>${nightTag}`;
+    }
+
+    if (els.poiBtn) {
+      let poiLabel = "";
+      if (s.phase === "explore" && !game.moving && here) {
+        if (here.poi === "town")
+          poiLabel = `🏰 Войти в ${here.name || "город"}`;
+        else if (here.poi === "shrine" && !here.used)
+          poiLabel = "🗿 Коснуться святилища";
+        else if (here.poi === "lore" && !here.used)
+          poiLabel = "📜 Прочесть камень";
+        else if (here.poi === "dungeon" && !here.used)
+          poiLabel = "💀 Войти в подземелье";
+      }
+      els.poiBtn.textContent = poiLabel;
+      els.poiBtn.classList.toggle("hidden", !poiLabel);
+    }
+
     if (localModal) return; // локальные модалки не перестраиваем
     renderPhaseModal(s);
-    if (els.time) {
-      const tm = TIME_META[dayPhase(s)];
-      const hh = String(currentHour(s)).padStart(2, "0");
-      els.time.innerHTML = `${tm.icon} <span class="stat-label">${tm.name}</span> <b>${hh}:00</b>`;
-    }
   }
 
   function renderParty(s) {
@@ -248,6 +301,16 @@ export function createView(game) {
               `<span class="chip" title="${STAT_META[k].name}">${STAT_META[k].icon}${v}</span>`,
           )
           .join("");
+        const cs = heroCombatStats(h);
+        const minD = Math.max(1, cs.dmg[0] + cs.bonus);
+        const maxD = Math.max(1, cs.dmg[1] + cs.bonus);
+        const combatMini = `<div class="hero-combat-mini">
+          <span title="Базовый урон оружием">⚔️ ${minD}–${maxD}</span>
+          <span title="Защита">🛡️ ${cs.def}</span>
+          <span title="Точность">🎯 ${Math.round(cs.acc * 100)}%</span>
+          <span title="Уклонение">💨 ${Math.round(cs.eva * 100)}%</span>
+          <span title="Шанс крита">💥 ${Math.round(cs.crit * 100)}%</span>
+        </div>`;
         const w = getItem(h.weapon),
           a = getItem(h.armor),
           t = getItem(h.trinket);
@@ -271,6 +334,7 @@ export function createView(game) {
           ${canDashAp ? `<button class="btn small focus-dash" data-action="focus-ap" data-hero="${h.id}" title="Потратить 1 Фокус: +1 ОД на этот ход">+1 ОД</button>` : ""}
         </div>
         <div class="hero-stats">${stats}</div>
+        ${combatMini}
         <div class="hero-equip">
           ${chip(w, "✊ без оружия")}
           ${chip(a, "👕 без доспеха")}
@@ -282,42 +346,95 @@ export function createView(game) {
       .join("");
   }
 
+  function socketPipsHtml(ref) {
+    const item = getItem(ref);
+    if (!item) return "";
+    const total = socketsForItem(item);
+    if (total <= 0) return "";
+    const gems = item.gems || [];
+    const pips = [];
+    for (let i = 0; i < total; i++) {
+      const gid = gems[i];
+      const g = gid ? GEMS[gid] : null;
+      if (g) {
+        const gTip = g.all
+          ? `${g.name}: ${itemDesc({ ...g.all }, false)}`
+          : `${g.name}: ${itemDesc({ ...gemBonusForSlot(gid, item.slot) }, false)}`;
+        pips.push(
+          `<span class="sock-pip filled${g.kind === "weird" ? " weird" : ""}" title="${esc(gTip)}">${g.emoji}</span>`,
+        );
+      } else {
+        pips.push(
+          `<span class="sock-pip empty" title="Пустое гнездо (вставка камня — в Кузнице)">◇</span>`,
+        );
+      }
+    }
+    return `<div class="sock-pips">${pips.join("")}</div>`;
+  }
+
   function renderBag(s) {
-    const cons = Object.entries(CONSUMABLES)
-      .map(([id, item]) => {
+    const gems = s.gems || [];
+    const tabs = `<div class="bag-tabs">
+      <button class="btn small${bagTab === "cons" ? " primary" : ""}" data-action="bag-tab" data-tab="cons" title="Расходники">🧪</button>
+      <button class="btn small${bagTab === "stash" ? " primary" : ""}" data-action="bag-tab" data-tab="stash" title="Вещмешок с трофеями">🎒 ${s.stash.length}</button>
+      <button class="btn small${bagTab === "gems" ? " primary" : ""}" data-action="bag-tab" data-tab="gems" title="Камни инкрустации">💎 ${gems.length}</button>
+    </div>`;
+
+    let body = "";
+    if (bagTab === "cons") {
+      const fieldIds = [
+        "potion",
+        "elixir",
+        "focus_crystal",
+        "tonic",
+        "scroll_map",
+      ];
+      const specialIds = ["bomb", "extractor"];
+      const btnFor = (id, tag = "") => {
+        const item = CONSUMABLES[id];
         const n = s.bag[id] || 0;
         return `<button class="bag-item${n ? "" : " empty"}" data-action="bag-item" data-item="${id}" ${n ? "" : "disabled"}
-        title="${item.name}: ${item.desc}">${item.emoji} ×${n}</button>`;
-      })
-      .join("");
-    const stash = s.stash.length
-      ? s.stash
-          .map((ref, idx) => {
-            const it = getItem(ref);
-            return `<button class="bag-item rarity-${it.rarity || "common"}" data-action="stash-item" data-idx="${idx}"
-            title="${esc(it.name)}: ${esc(itemDesc(it))}">${it.emoji} ${esc(it.name)}</button>`;
-          })
-          .join("")
-      : `<div class="bag-hint">Вещмешок пуст — ищите трофеи в боях и подземельях.</div>`;
-    const gemsHtml = (s.gems || []).length
-      ? s.gems
-          .map((gid) => {
-            const g = GEMS[gid];
-            if (!g) return "";
-            const tip = g.all
-              ? `${g.name} (Странный): ${itemDesc({ ...g.all })}`
-              : `${g.name} — Оружие: ${itemDesc({ ...g.weapon })} | Броня/Рел.: ${itemDesc({ ...g.other })}`;
-            return `<span class="bag-item gem-chip${g.kind === "weird" ? " gem-weird" : ""}" title="${esc(tip)}">${g.emoji} ${esc(g.name)}</span>`;
-          })
-          .join("")
-      : `<div class="bag-hint">Камней пока нет.</div>`;
-    els.bag.innerHTML =
-      cons +
-      `<div class="bag-hint">Расходники: кликните вне боя (бомба — в бою, клещи — в Кузнице).</div>` +
-      `<div class="panel-title" style="width:100%;margin-top:8px">Камни (${(s.gems || []).length})</div>` +
-      gemsHtml +
-      `<div class="panel-title" style="width:100%;margin-top:8px">Трофеи (${s.stash.length})</div>` +
-      stash;
+          title="${item.name}: ${item.desc}">${item.emoji} ×${n}${tag ? ` <span class="bag-tag">${tag}</span>` : ""}</button>`;
+      };
+      body = `<div class="bag-section-lbl">В пути</div>
+        ${fieldIds.map((id) => btnFor(id)).join("")}
+        <div class="bag-section-lbl">Бой и Кузница</div>
+        ${btnFor("bomb", "бой")}${btnFor("extractor", "кузница")}
+        <div class="bag-hint">Кликните по припасу, чтобы применить его.</div>`;
+    } else if (bagTab === "stash") {
+      body = s.stash.length
+        ? s.stash
+            .map((ref, idx) => {
+              const it = getItem(ref);
+              const rm = RARITIES[it.rarity || "common"];
+              return `<button class="bag-item bag-stash-card rarity-${it.rarity || "common"}" data-action="stash-item" data-idx="${idx}"
+                title="${esc(it.name)}: ${esc(itemDesc(it, false))}">
+                <span style="color:${rm.color}">${it.emoji} ${esc(it.name)}</span>
+                ${socketPipsHtml(it)}
+              </button>`;
+            })
+            .join("")
+        : `<div class="bag-hint">Вещмешок пуст — ищите трофеи в боях и подземельях.</div>`;
+    } else {
+      body = gems.length
+        ? gems
+            .map((gid) => {
+              const g = GEMS[gid];
+              if (!g) return "";
+              const sub = g.all
+                ? itemDesc({ ...g.all }, false)
+                : `⚔ ${itemDesc({ ...g.weapon }, false)} · 🛡 ${itemDesc({ ...g.other }, false)}`;
+              return `<div class="bag-item gem-chip bag-stash-card${g.kind === "weird" ? " gem-weird" : ""}">
+                <div>${g.emoji} <b>${esc(g.name)}</b>${g.kind === "weird" ? ` <span class="gem-tag">Странный</span>` : ""}</div>
+                <div class="bag-gem-sub">${esc(sub)}</div>
+              </div>`;
+            })
+            .join("") +
+          `<div class="bag-hint">Камни вставляются в Кузнице городов Зоны 2–3.</div>`
+        : `<div class="bag-hint">Камней пока нет.</div>`;
+    }
+
+    els.bag.innerHTML = tabs + body;
   }
 
   function renderLog(s) {
@@ -363,7 +480,10 @@ export function createView(game) {
 
     if (s.phase !== "town") {
       equipFor = null;
+      townEquipIdx = null;
       townTab = "shop";
+      forgeTab = "upgrade";
+      forgeHelpOpen = false;
       forgeDonorIdx = null;
       forgeAffixIdx = null;
       forgeGemIdx = null;
@@ -408,22 +528,44 @@ export function createView(game) {
       .map(({ u, active }) => {
         const uid = u.kind === "hero" ? u.ref.id : u.ref.uid;
         const role = u.kind === "hero" ? "союзник" : "враг";
+        const numTag = u.ref.num
+          ? `<span class="tl-num">${u.ref.num}</span>`
+          : "";
         return `<div class="tl-slot ${u.kind}${active ? " active" : ""}" data-tl-uid="${uid}" data-hint="Очередь: ${esc(u.ref.name)} (${role})" title="${esc(u.ref.name)}">
-        <span>${u.ref.emoji}</span>
+        <span>${u.ref.emoji}</span>${numTag}
       </div>`;
       })
       .join("");
   }
 
-  function unitCardHtml(u, kind, id, tile) {
+  function unitCardHtml(u, kind, id, tile, col = 0, tier = 1, resist = 0) {
     const tileCls = tile ? ` ${tile.meta.cls}` : "";
+    let tileExtra = "";
+    let tileHintExtra = "";
+    if (tile?.type === "fire") {
+      const rawFire = 3 + tier;
+      const r = Math.min(1, Math.max(0, resist));
+      const fd =
+        r >= 1
+          ? 0
+          : r > 0
+            ? Math.max(1, Math.round(rawFire * (1 - r)))
+            : rawFire;
+      tileExtra = fd > 0 ? `−${fd}` : "🛡️0";
+      tileHintExtra =
+        fd > 0
+          ? ` (нанесёт ${fd} ОЗ в начале хода)`
+          : " (герой невосприимчив к огню)";
+    } else if (tile?.ttl) {
+      tileExtra = String(tile.ttl);
+    }
     const tileHint = tile
-      ? `${tile.meta.emoji} ${tile.meta.name}: ${tile.meta.desc}`
+      ? `${tile.meta.emoji} ${tile.meta.name}: ${tile.meta.desc}${tileHintExtra}`
       : "";
     const tileTag = tile
-      ? `<span class="bu-tile" data-hint="${esc(tileHint)}" title="${esc(tileHint)}">${tile.meta.emoji}${tile.ttl ? `<small>${tile.ttl}</small>` : ""}</span>`
+      ? `<span class="bu-tile" data-hint="${esc(tileHint)}" title="${esc(tileHint)}">${tile.meta.emoji}${tileExtra ? `<small>${tileExtra}</small>` : ""}</span>`
       : "";
-    return `<div class="battle-unit ${kind}${tileCls}" data-uid="${id}" ${kind === "enemy" ? `data-action="combat-target"` : ""}>
+    return `<div class="battle-unit ${kind}${tileCls}" data-uid="${id}" data-lane="${col}" ${kind === "enemy" ? `data-action="combat-target"` : ""}>
       ${kind === "enemy" ? '<div class="bu-chance hidden"></div><div class="bu-intent hidden"></div>' : ""}
       ${tileTag}
       <div class="bu-badges"></div>
@@ -439,8 +581,15 @@ export function createView(game) {
     </div>`;
   }
 
-  function gridHtml(units, side, combat, canMove = false, activeRef = null) {
-    // Для героев: слева задний ряд (1), справа передний (0). Для врагов наоборот: слева передний (0), справа задний (1).
+  function gridHtml(
+    units,
+    side,
+    combat,
+    canMove = false,
+    activeRef = null,
+    tier = 1,
+  ) {
+    // Для героев: слева Тыл (row=1), справа Авангард (row=0). Для врагов наоборот: слева Авангард (0), справа Тыл (1).
     const rowOrder = side === "hero" ? [1, 0] : [0, 1];
     const cells = [];
     for (let col = 0; col < 4; col++) {
@@ -450,8 +599,18 @@ export function createView(game) {
         );
         const tile = getTileAt(combat, side, { grid: { row, col } });
         if (u) {
+          const resist =
+            side === "hero" ? heroCombatStats(u).hazardResist || 0 : 0;
           cells.push(
-            unitCardHtml(u, side, side === "hero" ? u.id : u.uid, tile),
+            unitCardHtml(
+              u,
+              side,
+              side === "hero" ? u.id : u.uid,
+              tile,
+              col,
+              tier,
+              resist,
+            ),
           );
         } else {
           const moveCls = canMove ? " movable" : "";
@@ -483,7 +642,7 @@ export function createView(game) {
           if (tile) {
             const tip = `${tile.meta.emoji} ${tile.meta.name}: ${tile.meta.desc}${coverHint ? ` · ${coverHint}` : canMove ? " (Нажмите, чтобы перейти сюда)" : ""}`;
             cells.push(
-              `<div class="grid-empty has-tile ${tile.meta.cls}${moveCls}"${moveAttrs} data-hint="${esc(tip)}" title="${esc(tip)}">
+              `<div class="grid-empty has-tile ${tile.meta.cls}${moveCls}" data-lane="${col}"${moveAttrs} data-hint="${esc(tip)}" title="${esc(tip)}">
                 <span class="tile-ico">${tile.meta.emoji}</span>
                 <span class="tile-lbl">${esc(tile.meta.name)}${tile.ttl ? ` (${tile.ttl})` : ""}</span>
                 ${coverShort ? `<span class="tile-cover">${esc(coverShort)}</span>` : ""}
@@ -494,7 +653,7 @@ export function createView(game) {
               coverHint ||
               (canMove ? "👣 Переместиться на эту свободную клетку" : "");
             cells.push(
-              `<div class="grid-empty${moveCls}"${moveAttrs}${emptyHint ? ` data-hint="${esc(emptyHint)}" title="${esc(emptyHint)}"` : ""}>
+              `<div class="grid-empty${moveCls}" data-lane="${col}"${moveAttrs}${emptyHint ? ` data-hint="${esc(emptyHint)}" title="${esc(emptyHint)}"` : ""}>
                 ${canMove ? (coverShort ? `<span class="tile-cover">${esc(coverShort)}</span>` : `<span class="tile-move-lbl">👣 Сюда</span>`) : ""}
               </div>`,
             );
@@ -507,6 +666,7 @@ export function createView(game) {
 
   function renderBattle(s) {
     const c = s.combat;
+    const tier = enemyTier(s);
     els.battleRoot.classList.remove("hidden");
 
     if (lastCombatRef !== c) {
@@ -525,18 +685,21 @@ export function createView(game) {
         <canvas class="battle-shader"></canvas>
         <div class="battle-header">
           <div class="battle-title">${title}</div>
-          <div class="battle-round"></div>
+          <div class="battle-round-row">
+            <div class="battle-round"></div>
+            <button class="btn small" data-action="combat-speed" title="Переключить скорость анимаций боя (1× / 2×)"></button>
+          </div>
           <div class="battle-timeline"></div>
         </div>
         <div class="battle-arena">
           <div class="battle-side-wrap">
             <div class="row-labels"><span>Тыл</span><span>Авангард</span></div>
-            <div class="battle-grid heroes">${gridHtml(s.party, "hero", c)}</div>
+            <div class="battle-grid heroes">${gridHtml(s.party, "hero", c, false, null, tier)}</div>
           </div>
           <div class="battle-vs">⚔</div>
           <div class="battle-side-wrap">
             <div class="row-labels"><span>Авангард</span><span>Тыл</span></div>
-            <div class="battle-grid enemies">${gridHtml(c.enemies, "enemy", c)}</div>
+            <div class="battle-grid enemies">${gridHtml(c.enemies, "enemy", c, false, null, tier)}</div>
           </div>
         </div>
         <div class="battle-footer">
@@ -553,6 +716,14 @@ export function createView(game) {
         els.battleRoot.querySelector(".battle-shader"),
         () => BATTLE_PALETTES[biome] || BATTLE_PALETTES.plains,
       );
+    }
+
+    const speedBtn = els.battleRoot.querySelector(
+      '[data-action="combat-speed"]',
+    );
+    if (speedBtn) {
+      speedBtn.className = `btn small${game.fastBattle ? " primary" : ""}`;
+      speedBtn.textContent = game.fastBattle ? "⏩ ×2" : "▶ ×1";
     }
 
     const act = activeUnit(s);
@@ -581,12 +752,15 @@ export function createView(game) {
         c,
         canMoveHero,
         act?.ref || null,
+        tier,
       );
       els.battleRoot.querySelector(".battle-grid.enemies").innerHTML = gridHtml(
         c.enemies,
         "enemy",
         c,
         false,
+        null,
+        tier,
       );
     }
     const aliveEnemies = c.enemies.filter((e) => e.hp > 0);
@@ -596,8 +770,6 @@ export function createView(game) {
     ) {
       selectedTarget = aliveEnemies[0] ? aliveEnemies[0].uid : null;
     }
-
-    const activeStats = heroTurn ? heroCombatStats(act.ref) : null;
 
     for (const h of s.party) {
       const el = els.battleRoot.querySelector(`[data-uid="${h.id}"]`);
@@ -656,7 +828,7 @@ export function createView(game) {
       }
       if (e.weakened) {
         badges.push(
-          '<span class="bu-badge weak" title="Стужа: −40% урона следующей атаки">❄️</span>',
+          '<span class="bu-badge weak" title="Стужа/трясина: −40% урона следующей атаки">❄️−40%</span>',
         );
       }
       el.querySelector(".bu-badges").innerHTML = badges.join("");
@@ -696,19 +868,19 @@ export function createView(game) {
 
       const chanceEl = el.querySelector(".bu-chance");
       if (chanceEl) {
-        if (activeStats && !dead) {
-          const aTile = getTileMods(c, "hero", act.ref);
-          const eTile = getTileMods(c, "enemy", e);
-          const focusAcc = focusMode ? 0.25 : 0;
-          const pct = Math.round(
-            calcHitChance(
-              activeStats.acc + aTile.acc + focusAcc,
-              e.eva + eTile.eva,
-            ) * 100,
-          );
-          chanceEl.textContent = `🎯 ${pct}%`;
+        if (heroTurn && !dead) {
+          const pv = previewHeroAction(s, act.ref, e, null, focusMode);
+          const pct = Math.round(pv.hitChance * 100);
+          const killTag = pv.lethal === "sure" ? " 💀" : "";
+          const dmgRange =
+            pv.minDmg === pv.maxDmg
+              ? `${pv.minDmg}`
+              : `${pv.minDmg}–${pv.maxDmg}`;
+          chanceEl.textContent = `${focusMode ? "⚡" : "🎯"}${pct}% · ⚔️${dmgRange}${killTag}`;
           chanceEl.className =
-            "bu-chance " + (pct >= 75 ? "good" : pct >= 55 ? "mid" : "low");
+            "bu-chance " +
+            (pct >= 75 ? "good" : pct >= 55 ? "mid" : "low") +
+            (focusMode ? " is-focused" : "");
         } else {
           chanceEl.className = "bu-chance hidden";
         }
@@ -737,17 +909,29 @@ export function createView(game) {
       const hMods = getTileMods(c, "hero", h);
       minAtk = Math.max(1, st.dmg[0] + st.bonus + hMods.dmgBonus);
       maxAtk = Math.max(1, st.dmg[1] + st.bonus + hMods.dmgBonus);
+      const critPct = Math.round(Math.min(1, st.crit + hMods.crit) * 100);
       const maxF = h.maxFocus ?? 3;
       const pips =
         "⚡".repeat(heroFocus) +
         `<span class="spent">${"·".repeat(Math.max(0, maxF - heroFocus))}</span>`;
+      const extras = [];
+      if (st.pierce > 0) extras.push(`🗡️${st.pierce}`);
+      if (st.lifesteal > 0) extras.push(`🩸${Math.round(st.lifesteal * 100)}%`);
+      if (st.cleave > 0) extras.push(`🌪️${Math.round(st.cleave * 100)}%`);
+      if (st.ignite > 0)
+        extras.push(`🔥${Math.round(Math.min(1, st.ignite) * 100)}%`);
+      if (st.stun > 0) extras.push(`💫${Math.round(st.stun * 100)}%`);
+      const extraSpan = extras.length
+        ? `<span class="bhb-stat bhb-extras" title="Пробитие / Вампиризм / Рассечение / Поджог / Оглушение">${extras.join(" ")}</span>`
+        : "";
       const tileBadge = hTile
         ? `<span class="bhb-tag ${hTile.meta.cls}" data-hint="${esc(`${hTile.meta.emoji} ${hTile.meta.name}: ${hTile.meta.desc}`)}">${hTile.meta.emoji} ${esc(hTile.meta.name)}</span>`
         : "";
       heroBarEl.innerHTML = `
         <span class="bhb-who">${h.emoji} <b>${esc(h.name)}</b></span>
         <span class="bhb-stat" title="ОЗ">❤️ ${h.hp}/${h.maxHp}</span>
-        <span class="bhb-stat" title="Защита и уклонение">🛡️ ${st.def + hMods.def} · 💨 ${Math.round((st.eva + hMods.eva) * 100)}%</span>
+        <span class="bhb-stat" title="Защита, уклонение и шанс крита">🛡️ ${st.def + hMods.def} · 💨 ${Math.round((st.eva + hMods.eva) * 100)}% · 💥 ${critPct}%</span>
+        ${extraSpan}
         <span class="bhb-stat focus-pips" title="Фокус">${pips}</span>
         ${tileBadge}
       `;
@@ -765,7 +949,7 @@ export function createView(game) {
           ? moveMode
             ? `Выберите свободную клетку (${focusMode ? "⚡ Рывок без траты хода" : "тратит ход"}, Esc — отмена)`
             : focusMode
-              ? `⚡ Фокус включён: +25% точн., +15% крит, +2 пробитие или ⚡ Рывок`
+              ? `⚡ Фокус включён: усилены атака/приёмы или ⚡ Рывок без траты хода`
               : `Выберите цель и действие`
           : `${esc(act ? act.ref.name : "Враг")} готовится к действию…`;
     battleDefaultStatus = status;
@@ -773,10 +957,22 @@ export function createView(game) {
     statusEl.textContent = status;
     statusEl.classList.remove("is-hint");
 
+    const targetObj = selectedTarget
+      ? c.enemies.find((e) => e.uid === selectedTarget && e.hp > 0)
+      : null;
+    const atkPrev =
+      heroTurn && targetObj
+        ? previewHeroAction(s, act.ref, targetObj, null, focusMode)
+        : null;
+
     const potionCount = s.bag.potion || 0;
     const elixirCount = s.bag.elixir || 0;
+    const crystalCount = s.bag.focus_crystal || 0;
     const canHeal = heroTurn && act.ref.hp < act.ref.maxHp;
+    const canCrystal =
+      heroTurn && (act.ref.focus ?? 0) < (act.ref.maxFocus ?? 3);
     const bombs = s.bag.bomb || 0;
+
     const skillBtns =
       act && act.kind === "hero"
         ? (CLASSES[act.ref.classId].skills || [])
@@ -785,15 +981,40 @@ export function createView(game) {
               const cd = (act.ref.cds && act.ref.cds[sid]) || 0;
               const off =
                 !heroTurn || cd > 0 || (sk.needTarget && !selectedTarget);
-              return `<button class="btn skill-btn" data-action="combat-skill" data-skill="${sid}" data-hint="${esc(`${sk.emoji} ${sk.name}: ${sk.desc}`)}" title="${esc(sk.desc)}" ${off ? "disabled" : ""}>${sk.emoji} ${sk.name}${cd > 0 ? ` (${cd})` : ""} <kbd>${idx + 2}</kbd></button>`;
+              const pv = heroTurn
+                ? previewHeroAction(s, act.ref, targetObj, sid, focusMode)
+                : null;
+              let pvTag = "";
+              let pvHint = "";
+              if (pv?.kind === "heal") {
+                pvTag = ` +${pv.heal}`;
+                pvHint = ` (лечение +${pv.heal} ОЗ)`;
+              } else if (pv?.kind === "attack") {
+                const rngStr =
+                  pv.minDmg === pv.maxDmg
+                    ? `${pv.minDmg}`
+                    : `${pv.minDmg}–${pv.maxDmg}`;
+                pvTag = ` ${rngStr}${pv.lethal === "sure" ? "💀" : ""}`;
+                pvHint = ` — по цели: ${rngStr} урона, 🎯 ${Math.round(pv.hitChance * 100)}%, 💥 ${Math.round(pv.critChance * 100)}%${pv.covered ? ` (🧱 −${pv.coverPct}%)` : ""}`;
+              }
+              const armedCls = focusMode && !off ? " focus-armed" : "";
+              return `<button class="btn skill-btn${armedCls}" data-action="combat-skill" data-skill="${sid}" data-hint="${esc(`${sk.emoji} ${sk.name}: ${sk.desc}${pvHint}`)}" title="${esc(sk.desc)}" ${off ? "disabled" : ""}>${sk.emoji} ${sk.name}${cd > 0 ? ` (${cd})` : pvTag} <kbd>${idx + 2}</kbd></button>`;
             })
             .join("")
         : "";
 
-    const atkLabel = minAtk ? `⚔️ Атака ${minAtk}–${maxAtk}` : "⚔️ Атака";
-    const atkHint = `Обычная атака оружием (${minAtk}–${maxAtk} урона до защиты врага)`;
+    let atkLabel = minAtk ? `⚔️ Атака ${minAtk}–${maxAtk}` : "⚔️ Атака";
+    let atkHint = `Обычная атака оружием (${minAtk}–${maxAtk} урона до защиты врага)`;
+    if (atkPrev) {
+      const rngStr =
+        atkPrev.minDmg === atkPrev.maxDmg
+          ? `${atkPrev.minDmg}`
+          : `${atkPrev.minDmg}–${atkPrev.maxDmg}`;
+      atkLabel = `⚔️ Атака ${rngStr}${atkPrev.lethal === "sure" ? " 💀" : ""}`;
+      atkHint = `По «${targetObj.name}»: ${rngStr} урона · 🎯 ${Math.round(atkPrev.hitChance * 100)}% · 💥 ${Math.round(atkPrev.critChance * 100)}% (защ. ${atkPrev.effDef}${atkPrev.covered ? `, 🧱 −${atkPrev.coverPct}%` : ""})`;
+    }
     const focusHint =
-      "Потратить 1 Фокус: +25% точности, +15% крита и +2 пробития для атаки/скилла ИЛИ свободный Рывок";
+      "Потратить 1 Фокус: +25% точности, +15% крита и +2 пробития для атаки/приёма (+4 ОЗ к Оплоту) ИЛИ свободный Рывок";
     const moveHint = focusMode
       ? "Рывок за 1 Фокус: перейти на свободную клетку БЕЗ траты хода!"
       : "Перейти на свободную клетку вашей сетки (тратит ход)";
@@ -803,14 +1024,15 @@ export function createView(game) {
     els.battleRoot.querySelector(".battle-actions").innerHTML = `
       <div class="ba-row ba-main">
         <button class="btn focus-btn${focusMode ? " active" : ""}" data-action="combat-focus-toggle" data-hint="${focusHint}" ${heroTurn && heroFocus > 0 ? "" : "disabled"}>⚡ Фокус (${heroFocus}) <kbd>F</kbd></button>
-        <button class="btn primary" data-action="combat-attack" data-hint="${atkHint}" ${heroTurn && selectedTarget ? "" : "disabled"}>${atkLabel} <kbd>1</kbd></button>
+        <button class="btn primary${focusMode && heroTurn ? " focus-armed" : ""}" data-action="combat-attack" data-hint="${esc(atkHint)}" ${heroTurn && selectedTarget ? "" : "disabled"}>${atkLabel} <kbd>1</kbd></button>
         ${skillBtns}
-        <button class="btn${moveMode ? " primary" : ""}" data-action="combat-move-toggle" data-hint="${moveHint}" ${heroTurn ? "" : "disabled"}>${focusMode ? "⚡ Рывок" : "👣 Шаг"} <kbd>4</kbd></button>
+        <button class="btn${moveMode ? " primary" : ""}${focusMode && heroTurn ? " focus-armed" : ""}" data-action="combat-move-toggle" data-hint="${moveHint}" ${heroTurn ? "" : "disabled"}>${focusMode ? "⚡ Рывок" : "👣 Шаг"} <kbd>4</kbd></button>
         <button class="btn" data-action="combat-defend" data-hint="${defHint}" ${heroTurn ? "" : "disabled"}>🛡️ Защита <kbd>5</kbd></button>
       </div>
       <div class="ba-row ba-util">
         <button class="btn small" data-action="combat-potion" data-item="potion" data-hint="Выпить зелье лечения (+15 ОЗ)" ${canHeal && potionCount > 0 ? "" : "disabled"}>🧪 Зелье (${potionCount})</button>
         ${elixirCount > 0 ? `<button class="btn small" data-action="combat-potion" data-item="elixir" data-hint="Выпить большое зелье (+35 ОЗ)" ${canHeal ? "" : "disabled"}>⚗️ Большое (${elixirCount})</button>` : ""}
+        ${crystalCount > 0 ? `<button class="btn small" data-action="combat-crystal" data-hint="Кристалл фокуса (+2 ⚡ текущему герою)" ${canCrystal ? "" : "disabled"}>💠 Кристалл (${crystalCount})</button>` : ""}
         <button class="btn small" data-action="combat-bomb" data-hint="Бросить алхимическую бомбу (9–14 урона всем врагам, поджигает заросли)" ${heroTurn && bombs > 0 ? "" : "disabled"}>💣 Бомба (${bombs})</button>
         <button class="btn small danger" data-action="combat-flee" data-hint="Попытаться сбежать с поля боя" ${heroTurn && !c.boss ? "" : "disabled"}>🏃 Побег</button>
       </div>
@@ -870,15 +1092,17 @@ export function createView(game) {
     card.appendChild(wrap);
 
     const slots = wrap.querySelectorAll(".ftk-slot");
-    animateSlots(slots);
+    const fast = game.fastBattle;
+    animateSlots(slots, fast);
     outcomes.forEach((cls, i) => {
-      setTimeout(() => sfx.slot(i, cls !== "fail"), i * 105);
+      setTimeout(() => sfx.slot(i, cls !== "fail"), i * (fast ? 45 : 105));
     });
-    setTimeout(() => wrap.remove(), 700);
+    setTimeout(() => wrap.remove(), fast ? 320 : 700);
   }
 
   function battleFx(ev) {
     if (!ev || els.battleRoot.classList.contains("hidden")) return;
+    const hitDelay = game.fastBattle ? 60 : 140;
     if (ev.type === "slots") {
       els.battleRoot.querySelectorAll(".battle-actions button").forEach((b) => {
         b.disabled = true;
@@ -929,7 +1153,7 @@ export function createView(game) {
           sfx.miss();
           spawnFloat(ev.t, "Промах", "miss");
         }
-      }, 140);
+      }, hitDelay);
     } else if (ev.type === "bomb") {
       sfx.bomb();
       shakeBattleStage(els.battleRoot.querySelector(".battle-stage"), true);
@@ -941,6 +1165,10 @@ export function createView(game) {
       sfx.heal();
       pulseClass(ev.t, "fx-heal", 450);
       spawnFloat(ev.t, `+${ev.amount} ОЗ`, "heal");
+    } else if (ev.type === "focus") {
+      sfx.defend();
+      pulseClass(ev.t, "fx-heal", 450);
+      spawnFloat(ev.t, `+${ev.amount} ⚡`, "crit");
     } else if (ev.type === "enemy_aoe") {
       pulseClass(ev.a, "fx-lunge-left", 380);
       setTimeout(() => {
@@ -957,7 +1185,7 @@ export function createView(game) {
             spawnFloat(h.targetId, "Промах", "miss");
           }
         }
-      }, 140);
+      }, hitDelay);
     } else if (ev.type === "defend") {
       sfx.defend();
       pulseClass(ev.t, "fx-heal", 400);
@@ -977,6 +1205,28 @@ export function createView(game) {
     }
   }
 
+  function binomAtLeast(n, p, req) {
+    if (req <= 0) return 1;
+    if (req > n) return 0;
+    let prob = 0;
+    let comb = 1;
+    for (let k = 0; k <= n; k++) {
+      if (k >= req) prob += comb * Math.pow(p, k) * Math.pow(1 - p, n - k);
+      comb = (comb * (n - k)) / (k + 1);
+    }
+    return prob;
+  }
+
+  function skipCurrentDiceRoll() {
+    const pe = game.state.pendingEvent;
+    if (!pe || pe.kind !== "dice" || !pe.result || pe._rollState === "done")
+      return;
+    pe._rollState = "done";
+    diceAnimating = false;
+    skip3dDice();
+    refresh();
+  }
+
   // ---------- кубиковые события и святилища ----------
   function eventHtml(s) {
     const pe = s.pendingEvent;
@@ -992,7 +1242,7 @@ export function createView(game) {
     if (!pe.result) {
       const pickedHero = s.party.find((h) => h.id === eventHeroId && h.hp > 0);
       const maxFocusUse = pickedHero
-        ? Math.min(pickedHero.focus || 0, def.dice)
+        ? Math.min(pickedHero.focus || 0, def.need)
         : 0;
       eventFocus = Math.min(eventFocus, maxFocusUse);
       const cards = s.party
@@ -1008,16 +1258,27 @@ export function createView(game) {
         </button>`;
         })
         .join("");
-      const focusPicker = pickedHero
-        ? `<div class="focus-event-bar">
+
+      let focusPicker = "";
+      if (pickedHero) {
+        const th = statThreshold(pickedHero.stats[def.stat]);
+        const remDice = def.dice - eventFocus;
+        const remNeed = Math.max(0, def.need - eventFocus);
+        const winPct = Math.round(binomAtLeast(remDice, th / 6, remNeed) * 100);
+        const breakdown =
+          remNeed === 0
+            ? `Все ${def.need} успеха гарантированы Фокусом · шанс: <b>100%</b>`
+            : `${eventFocus > 0 ? `Гарантировано ${eventFocus} · нужно ещё ${remNeed} из ${remDice} куб.` : `Нужно ${remNeed} из ${remDice} куб.`} · шанс успеха: <b>${winPct}%</b>`;
+        focusPicker = `<div class="focus-event-bar">
             <span>⚡ Вложить Фокус (гарантирует успехи):</span>
             <div class="focus-stepper">
               <button class="btn small" data-action="event-focus" data-delta="-1" ${eventFocus <= 0 ? "disabled" : ""}>−</button>
               <b>${eventFocus} / ${maxFocusUse}</b>
               <button class="btn small" data-action="event-focus" data-delta="1" ${eventFocus >= maxFocusUse ? "disabled" : ""}>＋</button>
             </div>
-          </div>`
-        : "";
+            <div class="focus-chance">${breakdown}</div>
+          </div>`;
+      }
       return `<div class="modal-title">🎲 ${esc(def.title)}</div>
         <div class="modal-sub">${esc(def.text)}</div>
         <div><span class="stat-req">${meta.icon} Проверка: ${meta.name}</span>
@@ -1036,7 +1297,7 @@ export function createView(game) {
       sfx.dice();
       diceAnimating = true;
       roll3dDice(pe.result.rolls.map((r) => r.v)).then((used3d) => {
-        if (s.pendingEvent !== pe) return;
+        if (s.pendingEvent !== pe || pe._rollState === "done") return;
         if (used3d) {
           pe._rollState = "done";
           diceAnimating = false;
@@ -1046,7 +1307,7 @@ export function createView(game) {
           if (!localModal) showModal(eventHtml(s));
           setTimeout(
             () => {
-              if (s.pendingEvent !== pe) return;
+              if (s.pendingEvent !== pe || pe._rollState === "done") return;
               pe._rollState = "done";
               diceAnimating = false;
               refresh();
@@ -1062,7 +1323,10 @@ export function createView(game) {
 
     if (pe._rollState === "rolling3d") {
       return `${head}
-        <div class="dice-summary" style="margin:24px 0">🎲 Кости катятся…</div>`;
+        <div class="dice-summary" style="margin:24px 0">🎲 Кости катятся…</div>
+        <div class="modal-actions" style="justify-content:center">
+          <button class="btn small" data-action="skip-dice">Пропустить ⏭️ <kbd>␣</kbd></button>
+        </div>`;
     }
 
     const animate2d = pe._rollState === "rolling2d";
@@ -1076,7 +1340,10 @@ export function createView(game) {
     if (pe._rollState === "rolling2d") {
       return `${head}
         <div class="dice-row">${dice}</div>
-        <div class="dice-summary">🎲 Считаем успехи…</div>`;
+        <div class="dice-summary">🎲 Считаем успехи…</div>
+        <div class="modal-actions" style="justify-content:center">
+          <button class="btn small" data-action="skip-dice">Пропустить ⏭️ <kbd>␣</kbd></button>
+        </div>`;
     }
 
     const outcome = pe.passed ? def.successText : def.failText;
@@ -1128,7 +1395,7 @@ export function createView(game) {
       .join("");
   }
 
-  function townPartyHtml(s, pickItem) {
+  function townPartyHtml(s, pickItem, pickAction = "equip-hero") {
     return s.party
       .map((h) => {
         const cls = CLASSES[h.classId];
@@ -1150,12 +1417,12 @@ export function createView(game) {
               <div class="tp-item-name" style="color:${it ? rm.color : "var(--muted)"}">
                 ${it ? `${it.emoji} ${esc(it.name)}` : "— пусто —"}
               </div>
-              ${it ? `<div class="tp-item-desc">${esc(itemDesc(it))}</div>` : ""}
+              ${it ? `<div class="tp-item-desc">${esc(itemDesc(it, false))}</div>${socketPipsHtml(it)}` : ""}
             </div>`;
           })
           .join("");
         const pickAttrs = pickItem
-          ? `data-action="equip-hero" data-hero="${h.id}" title="Нажать, чтобы купить и надеть на ${esc(h.name)}"`
+          ? `data-action="${pickAction}" data-hero="${h.id}" title="Нажать, чтобы надеть на ${esc(h.name)}"`
           : "";
         return `<div class="tp-card${pickItem ? " pickable" : ""}" ${pickAttrs}>
           <div class="tp-head">
@@ -1173,35 +1440,84 @@ export function createView(game) {
       .join("");
   }
 
-  function forgeHtml(s) {
-    const shards = s.shards || 0;
-    const gold = s.gold;
-
-    // 1. Заточка надетого оружия и доспехов
-    const upgCards = [];
-    for (const h of s.party) {
-      for (const slot of ["weapon", "armor"]) {
-        const ref = h[slot];
-        const it = getItem(ref);
-        if (!it || ref === "none") continue;
-        const cost = upgradeCost(ref);
-        const rm = RARITIES[it.rarity || "common"];
-        const canAfford = cost && shards >= cost.shards && gold >= cost.gold;
-        const btn = cost
-          ? `<button class="btn small" data-action="forge-upgrade" data-hero="${h.id}" data-slot="${slot}" ${canAfford ? "" : "disabled"}>⚒️ ${cost.shards}🔩 ${cost.gold}🪙</button>`
-          : `<span class="forge-max">макс.</span>`;
-        upgCards.push(`<div class="shop-item rarity-${it.rarity || "common"}">
-          <span class="si-emoji">${it.emoji}</span>
-          <div>
-            <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
-            <div class="si-sub">${h.emoji} ${esc(h.name)} · ${slot === "weapon" ? "+1–+1 урон" : "+1 защита"} · ${esc(itemDesc(it))}</div>
+  function heroPickCardsHtml(s, item, actionName) {
+    return s.party
+      .map((h) => {
+        const cur = getItem(h[item.slot]);
+        const diffs = compareItems(item, cur);
+        const fitBadge =
+          item.slot === "weapon" && item.stat
+            ? item.stat === CLASSES[h.classId].primary
+              ? `<span class="cmp-fit ok">✓ профиль</span>`
+              : `<span class="cmp-fit warn">не профиль</span>`
+            : "";
+        return `<button class="pick-card" data-action="${actionName}" data-hero="${h.id}">
+          <div class="cmp-hero">
+            <span>${h.emoji} <b>${esc(h.name)}</b></span>
+            ${fitBadge}
           </div>
-          ${btn}
-        </div>`);
+          <div class="pc-sub">сейчас: ${cur ? `${cur.emoji} ${esc(cur.name)}` : "пусто"}</div>
+          <div class="cmp-chips">${formatDiffChips(diffs)}</div>
+        </button>`;
+      })
+      .join("");
+  }
+
+  function townStashHtml(s, hasForge) {
+    if (!s.stash.length) {
+      return `<div class="bag-hint" style="padding:12px 0">Вещмешок пуст — трофеи выпадают из врагов и сундуков.</div>`;
+    }
+
+    let equipBanner = "";
+    if (townEquipIdx !== null) {
+      const it = getItem(s.stash[townEquipIdx]);
+      if (it) {
+        equipBanner = `<div class="town-pick-banner">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+            <b>👕 Кому надеть «${esc(it.name)}»?</b>
+            <button class="btn small" data-action="town-stash-cancel">Отмена</button>
+          </div>
+          <div class="pick-row">${heroPickCardsHtml(s, it, "town-stash-equip")}</div>
+        </div>`;
+      } else {
+        townEquipIdx = null;
       }
     }
 
-    // Проверка актуальности выбранного донора/аффикса
+    const cards = s.stash
+      .map((ref, idx) => {
+        const it = getItem(ref);
+        const rm = RARITIES[it.rarity || "common"];
+        const val = itemValue(it);
+        const sv = salvageValue(ref);
+        const picking = townEquipIdx === idx;
+        return `<div class="shop-item compareable stash-town-card rarity-${it.rarity || "common"}" data-compare-stash="${idx}">
+          <div class="stash-town-head">
+            <span class="si-emoji">${it.emoji}</span>
+            <div style="min-width:0;flex:1">
+              <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
+              <div class="si-sub">${slotLabel(it.slot)} · ${esc(itemDesc(it, false))}</div>
+              ${socketPipsHtml(it)}
+            </div>
+          </div>
+          <div class="stash-town-actions">
+            <button class="btn small${picking ? " primary" : ""}" data-action="town-stash-pick" data-idx="${idx}" title="Надеть на героя">👕 Надеть</button>
+            <button class="btn small" data-action="stash-sell" data-idx="${idx}" title="Продать в лавку">+<span class="price">${val}🪙</span></button>
+            ${hasForge ? `<button class="btn small" data-action="forge-salvage" data-idx="${idx}" title="Разобрать на осколки для Кузницы">♻️ +${sv}🔩</button>` : ""}
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    return `${equipBanner}<div class="shop-grid">${cards}</div>`;
+  }
+
+  function forgeHtml(s) {
+    const shards = s.shards || 0;
+    const gold = s.gold;
+    const gems = s.gems || [];
+    const extractors = s.bag.extractor || 0;
+
     if (
       forgeDonorIdx !== null &&
       !getItem(s.stash[forgeDonorIdx])?.affixes?.[forgeAffixIdx]
@@ -1209,154 +1525,204 @@ export function createView(game) {
       forgeDonorIdx = null;
       forgeAffixIdx = null;
     }
-
-    // 2. Перенос выбранного аффикса
-    let transferBlock = "";
-    if (forgeDonorIdx !== null && forgeAffixIdx !== null) {
-      const donor = getItem(s.stash[forgeDonorIdx]);
-      const af = donor.affixes[forgeAffixIdx];
-      const targets = [];
-      for (const h of s.party) {
-        for (const slot of ["weapon", "armor", "trinket"]) {
-          const ref = h[slot];
-          const it = getItem(ref);
-          if (!it || ref === "none") continue;
-          if (!canTransferAffix(ref, af)) continue;
-          const cost = transferCost(ref);
-          const ok = shards >= cost.shards && gold >= cost.gold;
-          const rm = RARITIES[it.rarity || "common"];
-          targets.push(`<button class="pick-card" data-action="forge-apply-affix" data-hero="${h.id}" data-slot="${slot}" ${ok ? "" : "disabled"}>
-            <div class="pc-name">${h.emoji} ${esc(h.name)} · <span style="color:${rm.color}">${it.emoji} ${esc(it.name)}</span></div>
-            <div class="pc-sub">Аффиксов: ${it.affixes?.length || 0}/${MAX_AFFIXES} · цена: ${cost.shards}🔩 ${cost.gold}🪙</div>
-          </button>`);
-        }
-      }
-      transferBlock = `<div class="modal-section forge-transfer-box">
-        <h3>Перенос аффикса «${esc(af.prefix)}» (${esc(itemDesc(af.bonus))})</h3>
-        <div class="modal-sub" style="margin-bottom:8px">Донор <b>${esc(donor.name)}</b> будет уничтожен. Выберите цель:</div>
-        ${targets.length ? `<div class="pick-row">${targets.join("")}</div>` : `<div class="bag-hint">Нет совместимых предметов без дубликата или со свободным местом (макс. ${MAX_AFFIXES} аффикса).</div>`}
-        <div class="modal-actions" style="margin-top:8px"><button class="btn small" data-action="forge-cancel-affix">Отмена</button></div>
-      </div>`;
-    }
-
-    // 3. Разбор и выбор донора из вещмешка
-    const stashBlock = s.stash.length
-      ? s.stash
-          .map((ref, idx) => {
-            const it = getItem(ref);
-            const rm = RARITIES[it.rarity || "common"];
-            const sv = salvageValue(ref);
-            const afBtns = (it.affixes || [])
-              .map((af, ai) => {
-                const active = forgeDonorIdx === idx && forgeAffixIdx === ai;
-                return `<button class="btn small${active ? " primary" : ""}" data-action="forge-pick-affix" data-idx="${idx}" data-af="${ai}" title="${esc(itemDesc(af.bonus))}">✨ ${esc(af.prefix)}</button>`;
-              })
-              .join("");
-            return `<div class="shop-item forge-stash-item rarity-${it.rarity || "common"}">
-              <span class="si-emoji">${it.emoji}</span>
-              <div style="min-width:0">
-                <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
-                <div class="si-sub">${slotLabel(it.slot)} · ${esc(itemDesc(it))}</div>
-                ${afBtns ? `<div class="forge-af-row">${afBtns}</div>` : ""}
-              </div>
-              <button class="btn small" data-action="forge-salvage" data-idx="${idx}" title="Разобрать предмет на осколки">♻️ +${sv}🔩</button>
-            </div>`;
-          })
-          .join("")
-      : `<div class="bag-hint">Вещмешок пуст — найдите трофеи для разбора или переноса аффиксов.</div>`;
-
-    // 4. Инкрустация камнями
-    const gems = s.gems || [];
     if (forgeGemIdx !== null && !GEMS[gems[forgeGemIdx]]) forgeGemIdx = null;
-    const extractors = s.bag.extractor || 0;
 
-    const gemListHtml = gems.length
-      ? gems
-          .map((gid, gi) => {
-            const g = GEMS[gid];
-            if (!g) return "";
-            const active = forgeGemIdx === gi;
-            const desc = g.all
-              ? itemDesc({ ...g.all })
-              : `⚔ ${itemDesc({ ...g.weapon })} · 🛡 ${itemDesc({ ...g.other })}`;
-            return `<div class="shop-item${g.kind === "weird" ? " gem-weird" : ""}">
-              <span class="si-emoji">${g.emoji}</span>
-              <div style="min-width:0">
-                <div class="si-name">${esc(g.name)}${g.kind === "weird" ? ` <span class="gem-tag">Странный</span>` : ""}</div>
-                <div class="si-sub">${esc(desc)}</div>
-              </div>
-              <button class="btn small${active ? " primary" : ""}" data-action="forge-pick-gem" data-idx="${gi}">${active ? "Выбран" : "Вставить"}</button>
-            </div>`;
-          })
-          .join("")
-      : `<div class="bag-hint">Камней в сумке нет — выбивайте их из врагов и сундуков.</div>`;
+    const subTabs = `<div class="forge-subtabs">
+      <button class="btn small${forgeTab === "upgrade" ? " primary" : ""}" data-action="forge-tab" data-tab="upgrade">⚒️ Заточка</button>
+      <button class="btn small${forgeTab === "affix" ? " primary" : ""}" data-action="forge-tab" data-tab="affix">✨ Аффиксы</button>
+      <button class="btn small${forgeTab === "gems" ? " primary" : ""}" data-action="forge-tab" data-tab="gems">💎 Камни (${gems.length})</button>
+      <button class="btn small forge-help-btn${forgeHelpOpen ? " primary" : ""}" data-action="forge-help-toggle">❓ Правила</button>
+    </div>`;
 
-    let gemTargetBlock = "";
-    if (forgeGemIdx !== null) {
-      const g = GEMS[gems[forgeGemIdx]];
-      const targets = [];
+    const helpDrawer = forgeHelpOpen
+      ? `<div class="forge-help-box">
+          <div class="forge-help-rules" style="border-top:0;margin-top:0;padding-top:0">
+            • <b>Заточка:</b> усиливает надетое оружие (+1–+1 урона) и доспех (+1 защиты) до +3.<br>
+            • <b>Перенос аффиксов:</b> донор уничтожается целиком, переносится только выбранный аффикс (макс. ${MAX_AFFIXES} разных аффикса на цели, цена растёт с каждым уже имеющимся).<br>
+            • <b>Камни:</b> простые дают разный бонус в оружии и броне/реликвии; «Странные» — мощный бонус ценой штрафа в любом слоте. Вынуть целым можно только с 🔧 Клещами ювелира.
+          </div>
+        </div>`
+      : "";
+
+    let body = "";
+
+    if (forgeTab === "upgrade") {
+      const upgCards = [];
+      for (const h of s.party) {
+        for (const slot of ["weapon", "armor"]) {
+          const ref = h[slot];
+          const it = getItem(ref);
+          if (!it || ref === "none") continue;
+          const eff = effectiveItem(ref);
+          const cost = upgradeCost(ref);
+          const rm = RARITIES[it.rarity || "common"];
+          const canAfford = cost && shards >= cost.shards && gold >= cost.gold;
+          const upgPreview =
+            slot === "weapon" && eff?.dmg
+              ? `урон ${eff.dmg[0]}–${eff.dmg[1]} → ${eff.dmg[0] + 1}–${eff.dmg[1] + 1}`
+              : `защита ${eff?.def || 0} → ${(eff?.def || 0) + 1}`;
+          const btn = cost
+            ? `<button class="btn small" data-action="forge-upgrade" data-hero="${h.id}" data-slot="${slot}" ${canAfford ? "" : "disabled"}>⚒️ ${cost.shards}🔩 ${cost.gold}🪙</button>`
+            : `<span class="forge-max">макс.</span>`;
+          upgCards.push(`<div class="shop-item rarity-${it.rarity || "common"}">
+            <span class="si-emoji">${it.emoji}</span>
+            <div style="min-width:0">
+              <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
+              <div class="si-sub">${h.emoji} ${esc(h.name)} · ${cost ? upgPreview : esc(itemDesc(it, false))}</div>
+              ${socketPipsHtml(it)}
+            </div>
+            ${btn}
+          </div>`);
+        }
+      }
+      body = `<div class="forge-guide">Улучшайте надетое оружие и доспехи. Нужные осколки 🔩 добываются разбором лишних вещей во вкладке «🎒 Вещмешок».</div>
+        <div class="shop-grid">${upgCards.join("")}</div>`;
+    } else if (forgeTab === "affix") {
+      if (forgeDonorIdx !== null && forgeAffixIdx !== null) {
+        const donor = getItem(s.stash[forgeDonorIdx]);
+        const af = donor.affixes[forgeAffixIdx];
+        const targets = [];
+        for (const h of s.party) {
+          for (const slot of ["weapon", "armor", "trinket"]) {
+            const ref = h[slot];
+            const it = getItem(ref);
+            if (!it || ref === "none") continue;
+            if (!canTransferAffix(ref, af)) continue;
+            const cost = transferCost(ref);
+            const ok = shards >= cost.shards && gold >= cost.gold;
+            const rm = RARITIES[it.rarity || "common"];
+            targets.push(`<button class="pick-card" data-action="forge-apply-affix" data-hero="${h.id}" data-slot="${slot}" ${ok ? "" : "disabled"}>
+              <div class="pc-name">${h.emoji} ${esc(h.name)} · <span style="color:${rm.color}">${it.emoji} ${esc(it.name)}</span></div>
+              <div class="pc-sub">Аффиксов: ${it.affixes?.length || 0}/${MAX_AFFIXES} · цена: ${cost.shards}🔩 ${cost.gold}🪙</div>
+            </button>`);
+          }
+        }
+        body = `<div class="forge-transfer-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+            <b>Шаг 2: Перенести «${esc(af.prefix)}» (${esc(itemDesc(af.bonus, false))})</b>
+            <button class="btn small" data-action="forge-cancel-affix">← Назад</button>
+          </div>
+          <div class="modal-sub" style="margin-bottom:8px">
+            ⚠️ Донор <b>${esc(donor.name)}</b> будет уничтожен целиком. Выберите предмет цели:
+          </div>
+          ${targets.length ? `<div class="pick-row">${targets.join("")}</div>` : `<div class="bag-hint">Нет совместимых предметов без дубликата или со свободным местом (макс. ${MAX_AFFIXES} аффикса).</div>`}
+        </div>`;
+      } else {
+        const donors = s.stash
+          .map((ref, idx) => ({ it: getItem(ref), idx }))
+          .filter(({ it }) => it?.affixes?.length > 0);
+        const donorHtml = donors.length
+          ? `<div class="shop-grid">${donors
+              .map(({ it, idx }) => {
+                const rm = RARITIES[it.rarity || "common"];
+                const afBtns = it.affixes
+                  .map(
+                    (af, ai) =>
+                      `<button class="btn small" data-action="forge-pick-affix" data-idx="${idx}" data-af="${ai}" title="${esc(itemDesc(af.bonus, false))}">✨ ${esc(af.prefix)}</button>`,
+                  )
+                  .join("");
+                return `<div class="shop-item forge-stash-item rarity-${it.rarity || "common"}">
+                  <span class="si-emoji">${it.emoji}</span>
+                  <div style="min-width:0">
+                    <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
+                    <div class="si-sub">${slotLabel(it.slot)} · ${esc(itemDesc(it, false))}</div>
+                    <div class="forge-af-row">${afBtns}</div>
+                  </div>
+                </div>`;
+              })
+              .join("")}</div>`
+          : `<div class="bag-hint">В вещмешке нет предметов с переносимыми аффиксами.</div>`;
+        body = `<div class="forge-guide">Шаг 1: выберите аффикс на предмете-доноре из вещмешка (донор уничтожится при переносе).</div>
+          ${donorHtml}`;
+      }
+    } else {
+      let gemStep = "";
+      if (forgeGemIdx !== null) {
+        const g = GEMS[gems[forgeGemIdx]];
+        const targets = [];
+        for (const h of s.party) {
+          for (const slot of ["weapon", "armor", "trinket"]) {
+            const ref = h[slot];
+            const it = getItem(ref);
+            if (!it || ref === "none") continue;
+            const sc = socketsForItem(it);
+            const cur = it.gems?.length || 0;
+            if (cur >= sc) continue;
+            const bonus = gemBonusForSlot(g.id, slot);
+            const rm = RARITIES[it.rarity || "common"];
+            targets.push(`<button class="pick-card" data-action="forge-socket-gem" data-hero="${h.id}" data-slot="${slot}">
+              <div class="pc-name">${h.emoji} ${esc(h.name)} · <span style="color:${rm.color}">${it.emoji} ${esc(it.name)}</span></div>
+              <div class="pc-sub">Гнёзда: ${cur}/${sc} · эффект: ${esc(itemDesc({ ...bonus }, false))}</div>
+            </button>`);
+          }
+        }
+        gemStep = `<div class="forge-transfer-box" style="margin-bottom:10px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+            <b>Вставить ${g.emoji} ${esc(g.name)}</b>
+            <button class="btn small" data-action="forge-cancel-gem">← Отмена</button>
+          </div>
+          ${targets.length ? `<div class="pick-row">${targets.join("")}</div>` : `<div class="bag-hint">Нет экипировки со свободными гнёздами (у обычных вещей нет гнёзд).</div>`}
+        </div>`;
+      } else {
+        const gemListHtml = gems.length
+          ? `<div class="shop-grid">${gems
+              .map((gid, gi) => {
+                const g = GEMS[gid];
+                if (!g) return "";
+                const desc = g.all
+                  ? itemDesc({ ...g.all }, false)
+                  : `⚔ ${itemDesc({ ...g.weapon }, false)} · 🛡 ${itemDesc({ ...g.other }, false)}`;
+                return `<div class="shop-item${g.kind === "weird" ? " gem-weird" : ""}">
+                  <span class="si-emoji">${g.emoji}</span>
+                  <div style="min-width:0">
+                    <div class="si-name">${esc(g.name)}${g.kind === "weird" ? ` <span class="gem-tag">Странный</span>` : ""}</div>
+                    <div class="si-sub">${esc(desc)}</div>
+                  </div>
+                  <button class="btn small" data-action="forge-pick-gem" data-idx="${gi}">Вставить</button>
+                </div>`;
+              })
+              .join("")}</div>`
+          : `<div class="bag-hint">Камней в сумке нет — выбивайте их из врагов и сундуков.</div>`;
+        gemStep = gemListHtml;
+      }
+
+      const socketedGearHtml = [];
       for (const h of s.party) {
         for (const slot of ["weapon", "armor", "trinket"]) {
           const ref = h[slot];
           const it = getItem(ref);
-          if (!it || ref === "none") continue;
-          const sc = socketsForItem(it);
-          const cur = it.gems?.length || 0;
-          if (cur >= sc) continue;
-          const bonus = gemBonusForSlot(g.id, slot);
+          if (!it || ref === "none" || !it.gems?.length) continue;
           const rm = RARITIES[it.rarity || "common"];
-          targets.push(`<button class="pick-card" data-action="forge-socket-gem" data-hero="${h.id}" data-slot="${slot}">
-            <div class="pc-name">${h.emoji} ${esc(h.name)} · <span style="color:${rm.color}">${it.emoji} ${esc(it.name)}</span></div>
-            <div class="pc-sub">Гнёзда: ${cur}/${sc} · эффект: ${esc(itemDesc({ ...bonus }))}</div>
-          </button>`);
+          const gemRows = it.gems
+            .map((gid, gsi) => {
+              const g = GEMS[gid];
+              if (!g) return "";
+              return `<div class="socket-pip">
+                <span>${g.emoji} ${esc(g.name)}</span>
+                <button class="btn small danger" data-action="forge-unsocket-break" data-hero="${h.id}" data-slot="${slot}" data-gidx="${gsi}" title="Вынуть и сломать камень (бесплатно)">💥</button>
+                <button class="btn small" data-action="forge-unsocket-keep" data-hero="${h.id}" data-slot="${slot}" data-gidx="${gsi}" ${extractors > 0 ? "" : "disabled"} title="Вынуть целым (тратит 1 🔧 Клещи ювелира)">🔧</button>
+              </div>`;
+            })
+            .join("");
+          socketedGearHtml.push(`<div class="shop-item rarity-${it.rarity || "common"}" style="flex-direction:column;align-items:stretch">
+            <div class="si-name" style="color:${rm.color}">${h.emoji} ${esc(h.name)}: ${it.emoji} ${esc(it.name)}</div>
+            <div class="socket-row">${gemRows}</div>
+          </div>`);
         }
       }
-      gemTargetBlock = `<div class="modal-section forge-transfer-box">
-        <h3>Вставить ${g.emoji} ${esc(g.name)}</h3>
-        ${targets.length ? `<div class="pick-row">${targets.join("")}</div>` : `<div class="bag-hint">Нет экипировки со свободными гнёздами (обычные вещи не имеют гнёзд).</div>`}
-        <div class="modal-actions" style="margin-top:8px"><button class="btn small" data-action="forge-cancel-gem">Отмена</button></div>
-      </div>`;
+
+      body = `<div class="forge-guide">Инкрустация в экипировку героев (бесплатно). Извлечение: 💥 сломать или 🔧 вынуть целым (клещей: <b>${extractors}🔧</b>).</div>
+        ${gemStep}
+        ${socketedGearHtml.length ? `<div class="modal-section"><h3>Вставленные камни</h3><div class="shop-grid">${socketedGearHtml.join("")}</div></div>` : ""}`;
     }
 
-    const socketedGearHtml = [];
-    for (const h of s.party) {
-      for (const slot of ["weapon", "armor", "trinket"]) {
-        const ref = h[slot];
-        const it = getItem(ref);
-        if (!it || ref === "none" || !it.gems?.length) continue;
-        const rm = RARITIES[it.rarity || "common"];
-        const gemRows = it.gems
-          .map((gid, gsi) => {
-            const g = GEMS[gid];
-            if (!g) return "";
-            return `<div class="socket-pip">
-              <span>${g.emoji} ${esc(g.name)}</span>
-              <button class="btn small danger" data-action="forge-unsocket-break" data-hero="${h.id}" data-slot="${slot}" data-gidx="${gsi}" title="Вынуть и сломать камень (бесплатно)">💥</button>
-              <button class="btn small" data-action="forge-unsocket-keep" data-hero="${h.id}" data-slot="${slot}" data-gidx="${gsi}" ${extractors > 0 ? "" : "disabled"} title="Вынуть целым (тратит 1 🔧 Клещи ювелира)">🔧</button>
-            </div>`;
-          })
-          .join("");
-        socketedGearHtml.push(`<div class="shop-item rarity-${it.rarity || "common"}" style="flex-direction:column;align-items:stretch">
-          <div class="si-name" style="color:${rm.color}">${h.emoji} ${esc(h.name)}: ${it.emoji} ${esc(it.name)}</div>
-          <div class="socket-row">${gemRows}</div>
-        </div>`);
-      }
-    }
-
-    return `
-      <div class="modal-section"><h3>Заточка экипировки (до +3)</h3><div class="shop-grid">${upgCards.join("")}</div></div>
-      ${transferBlock}
-      <div class="modal-section"><h3>Разбор и перенос аффиксов (из вещмешка)</h3><div class="shop-grid">${stashBlock}</div></div>
-      <div class="modal-section"><h3>💎 Камни инкрустации (клещи: ${extractors}🔧)</h3><div class="shop-grid">${gemListHtml}</div></div>
-      ${gemTargetBlock}
-      ${socketedGearHtml.length ? `<div class="modal-section"><h3>Вставленные камни (💥 сломать / 🔧 вынуть целым)</h3><div class="shop-grid">${socketedGearHtml.join("")}</div></div>` : ""}
-    `;
+    return subTabs + helpDrawer + body;
   }
 
   function townHtml(s) {
     const cell = s.map.cells.get(s.townKey);
     const hasForge = ZONES[cell?.zone || 1]?.hasForge === true;
-    if (!hasForge) townTab = "shop";
+    if (!hasForge && townTab === "forge") townTab = "shop";
     const gold = s.gold;
     const shards = s.shards || 0;
     const shopItems = [];
@@ -1377,7 +1743,8 @@ export function createView(game) {
         <span class="si-emoji">${item.emoji}</span>
         <div>
           <div class="si-name" style="color:${rMeta.color}">${esc(item.name)}</div>
-          <div class="si-sub">${slotLabel(item.slot)} · ${esc(itemDesc(item))}</div>
+          <div class="si-sub">${slotLabel(item.slot)} · ${esc(itemDesc(item, false))}</div>
+          ${socketPipsHtml(item)}
         </div>
         <button class="btn small" data-action="buy-equip" data-idx="${idx}" ${gold >= item.price ? "" : "disabled"}><span class="price">${item.price}🪙</span></button>
       </div>`);
@@ -1385,57 +1752,41 @@ export function createView(game) {
 
     let equipPick = "";
     let pickItem = null;
+    let pickAction = "equip-hero";
     if (townTab === "shop" && equipFor !== null) {
       pickItem = cell && cell.shop ? getItem(cell.shop[equipFor]) : null;
       if (pickItem) {
-        const cards = s.party
-          .map((h) => {
-            const cur = getItem(h[pickItem.slot]);
-            const diffs = compareItems(pickItem, cur);
-            return `<button class="pick-card" data-action="equip-hero" data-hero="${h.id}">
-            <div class="pc-big">${h.emoji}</div><div class="pc-name">${esc(h.name)}</div>
-            <div class="pc-sub">сейчас: ${cur ? esc(cur.name) : "пусто"}</div>
-            <div class="cmp-chips">${formatDiffChips(diffs)}</div></button>`;
-          })
-          .join("");
-        equipPick = `<div class="modal-section"><h3>Кому надеть «${esc(pickItem.name)}»? (старая вещь уйдёт в сумку)</h3>
-          <div class="pick-row">${cards}</div>
-          <div class="modal-actions"><button class="btn small" data-action="equip-cancel">Отмена</button></div></div>`;
+        equipPick = `<div class="town-pick-banner">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+            <b>🛒 Кому надеть «${esc(pickItem.name)}»?</b>
+            <button class="btn small" data-action="equip-cancel">Отмена</button>
+          </div>
+          <div class="pick-row">${heroPickCardsHtml(s, pickItem, "equip-hero")}</div>
+        </div>`;
       } else {
         equipFor = null;
       }
+    } else if (townTab === "stash" && townEquipIdx !== null) {
+      pickItem = getItem(s.stash[townEquipIdx]);
+      pickAction = "town-stash-equip";
+      if (!pickItem) townEquipIdx = null;
     }
 
-    const sellBlock = s.stash.length
-      ? `<div class="modal-section"><h3>Продать из вещмешка</h3>
-      <div class="shop-grid">${s.stash
-        .map((ref, idx) => {
-          const it = getItem(ref);
-          const val = itemValue(it);
-          const rMeta = RARITIES[it.rarity || "common"];
-          return `<div class="shop-item compareable rarity-${it.rarity || "common"}" data-compare-stash="${idx}">
-          <span class="si-emoji">${it.emoji}</span>
-          <div><div class="si-name" style="color:${rMeta.color}">${esc(it.name)}</div><div class="si-sub">${slotLabel(it.slot)} · ${esc(itemDesc(it))}</div></div>
-          <button class="btn small" data-action="stash-sell" data-idx="${idx}">+<span class="price">${val}🪙</span></button>
-        </div>`;
-        })
-        .join("")}</div></div>`
-      : "";
+    const tabBar = `<div class="town-tabs">
+      <button class="btn small${townTab === "shop" ? " primary" : ""}" data-action="town-tab" data-tab="shop">🛒 Лавка</button>
+      <button class="btn small${townTab === "stash" ? " primary" : ""}" data-action="town-tab" data-tab="stash">🎒 Вещмешок (${s.stash.length})</button>
+      ${hasForge ? `<button class="btn small${townTab === "forge" ? " primary" : ""}" data-action="town-tab" data-tab="forge">⚒️ Кузница</button>` : ""}
+      ${hasForge ? `<span class="town-shards" title="Осколки для заточки и переноса аффиксов">🔩 ${shards}</span>` : ""}
+    </div>`;
 
-    const tabBar = hasForge
-      ? `<div class="town-tabs">
-          <button class="btn small${townTab === "shop" ? " primary" : ""}" data-action="town-tab" data-tab="shop">🛒 Лавка</button>
-          <button class="btn small${townTab === "forge" ? " primary" : ""}" data-action="town-tab" data-tab="forge">⚒️ Кузница</button>
-          <span class="town-shards" title="Осколки для заточки и переноса аффиксов">🔩 ${shards}</span>
-        </div>`
-      : "";
-
-    const body =
-      townTab === "forge"
-        ? forgeHtml(s)
-        : `<div class="modal-section"><h3>Лавка</h3><div class="shop-grid">${shopItems.join("")}</div></div>
-           ${equipPick}
-           ${sellBlock}`;
+    let body = "";
+    if (townTab === "forge") {
+      body = forgeHtml(s);
+    } else if (townTab === "stash") {
+      body = townStashHtml(s, hasForge);
+    } else {
+      body = `${equipPick}<div class="shop-grid">${shopItems.join("")}</div>`;
+    }
 
     const needRest = s.party.some(
       (h) => h.hp > 0 && (h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3)),
@@ -1443,7 +1794,7 @@ export function createView(game) {
     return `<div class="town-layout">
       <div class="town-main">
         <div class="modal-title">🏰 ${esc(cell ? cell.name || "Город" : "Город")}</div>
-        <div class="modal-sub">Золото: <b class="price">${gold}🪙</b>${hasForge ? ` · Осколки: <b class="forge-shards">${shards}🔩</b> · В городе работает Кузница.` : " · Наведите на предмет в лавке для сравнения с экипировкой отряда."}</div>
+        <div class="modal-sub">Золото: <b class="price">${gold}🪙</b>${hasForge ? ` · Осколки: <b class="forge-shards">${shards}🔩</b> · В городе работает Кузница.` : " · Наведите на предмет для сравнения с отрядом."}</div>
         ${tabBar}
         ${body}
         <div class="modal-actions">
@@ -1453,7 +1804,7 @@ export function createView(game) {
       </div>
       <aside class="town-party">
         <div class="panel-title" style="margin-top:0">Отряд и экипировка</div>
-        ${townPartyHtml(s, pickItem)}
+        ${townPartyHtml(s, pickItem, pickAction)}
       </aside>
     </div>`;
   }
@@ -1677,7 +2028,8 @@ export function createView(game) {
             <span class="si-emoji">${it.emoji}</span>
             <div>
               <div class="si-name" style="color:${rm.color}">${esc(it.name)} (${rm.name})</div>
-              <div class="si-sub">${slotLabel(it.slot)} · ${esc(itemDesc(it))}</div>
+              <div class="si-sub">${slotLabel(it.slot)} · ${esc(itemDesc(it, false))}</div>
+              ${socketPipsHtml(it)}
             </div>
             <button class="btn small" data-action="loot-keep" data-loot-idx="${idx}" style="margin-left:auto">🎒 В сумку</button>
           </div>
@@ -1714,18 +2066,61 @@ export function createView(game) {
   }
 
   function helpHtml() {
+    const tabs = [
+      ["explore", "🗺️ Поход и зоны"],
+      ["combat", "⚔️ Бой 2×4 и Фокус"],
+      ["craft", "⚒️ Кузница и камни"],
+      ["controls", "⌨️ Управление"],
+    ];
+    const tabBar = `<div class="help-tabs">${tabs
+      .map(
+        ([id, label]) =>
+          `<button class="btn small${helpTab === id ? " primary" : ""}" data-action="help-tab" data-tab="${id}">${label}</button>`,
+      )
+      .join("")}</div>`;
+
+    let body = "";
+    if (helpTab === "explore") {
+      body = `<ul class="help-list">
+        <li><b>Цель:</b> дойти до Цитадели 👑 (компас на краю карты подскажет направление) и одолеть Лича-Короля. На ходу <b>${BOSS_WARN_TURN}</b> он пробуждается — счётчик виден в шапке.</li>
+        <li><b>Движение:</b> 4 ОД на ход. Равнина/лес — 1 ОД, горы/топи — 2 ОД, вода непроходима. За <b>1 Фокус ⚡</b> можно взять +1 ОД прямо с карточки героя.</li>
+        <li><b>3 зоны мира:</b> Пограничье (Ур. 1) → Осенние земли (Ур. 2, появляются Кузницы) → Проклятые земли (Ур. 3).</li>
+        <li><b>День и ночь:</b> 1 ход = 3 часа. Ночью (20:00–05:00) обзор падает до <b>1 гекса</b>, засады случаются чаще, а нежить получает +2 к урону и +1 к скорости.</li>
+        <li><b>Точки на карте:</b> 🏰 <b>Город</b> (лавка, ночлег, в 2–3 зоне появляется Кузница), 💀 <b>Подземелье</b> (стражи и сундук), 🗿 <b>Святилище</b> (+1 к статам и полный Фокус), 📜 <b>Камень знаний</b> (опыт). Пройденные места отмечены <b>✓</b>.</li>
+        <li><b>Кубики судьбы:</b> 5×d6, порог успеха зависит от характеристики. Фокус ⚡ гарантирует успехи ещё до броска.</li>
+      </ul>`;
+    } else if (helpTab === "combat") {
+      body = `<ul class="help-list">
+        <li><b>Строй 2×4 и прикрытие:</b> боец в <b>Авангарде</b> прикрывает союзника в <b>Тылу</b> той же линии (<b>−35%</b> урона, или <b>−50%</b> в защите / у Рыцаря / с защитой ≥ 2).</li>
+        <li><b>Намерения врагов:</b> над каждым врагом показан его следующий шаг (удар, мощный удар, атака по всем, блок или переход).</li>
+        <li><b>Тактические клетки:</b> 🌿 <b>Заросли</b> (+15% уклонения, горят от Бомбы и Молнии), 🔥 <b>Пожар</b> (урон каждый ход и при входе, тушится Стужей), 🫧 <b>Трясина</b> (−15% укл., +25% от Молнии, ослабляет врага), ⛰️ <b>Уступ</b> (+10% точн., +1 защ.), 🪨 <b>Камни</b> (урон при сдвиге), ✨ <b>Руна</b> (+15% крита, +1 урона).</li>
+        <li><b>Приёмы и сдвиги:</b> Таран толкает врага в тыл (или сталкивает двоих с оглушением), Гарпун вытаскивает цель из тыла, Оплот ставит Рыцаря перед раненым союзником.</li>
+        <li><b>Фокус ⚡ в бою:</b> усиливает атаку/приём (+25% точн., +15% крита, +2 пробития), лечит больше в Оплоте или превращает <b>Шаг</b> в свободный <b>Рывок</b> без траты хода. Восстанавливается ночлегом и святилищами.</li>
+      </ul>`;
+    } else if (helpTab === "craft") {
+      body = `<ul class="help-list">
+        <li><b>Трофеи и редкость:</b> у вещей от Обычной до Легендарной бывает до 2 процедурных аффиксов и от 0 до 4 гнёзд под камни.</li>
+        <li><b>Кузница ⚒️ (города Зоны 2 и 3):</b>
+          <br>— <b>Разбор ♻️:</b> превращает ненужные трофеи из мешка в осколки 🔩.
+          <br>— <b>Заточка:</b> усиливает надетое оружие (+1–+1 урона) и доспех (+1 защиты) до +3.
+          <br>— <b>Перенос аффиксов ✨:</b> переносит 1 выбранный аффикс с вещи-донора (донор уничтожается, на цели не более 3 разных аффиксов).</li>
+        <li><b>Камни инкрустации 💎:</b>
+          <br>— <b>Простые:</b> дают один бонус в оружии и другой в броне/реликвии.
+          <br>— <b>«Странные» (Зона 2–3):</b> мощный эффект ценой штрафа, работает в любом слоте.</li>
+        <li><b>Извлечение камней:</b> вынуть камень можно бесплатно со сломом (💥) или целым при наличии 🔧 <b>Клещей ювелира</b>.</li>
+      </ul>`;
+    } else {
+      body = `<ul class="help-list">
+        <li><b>Карта:</b> клик — путь до гекса; кнопка внизу карты — войти в город или активировать текущую клетку; перетаскивание — панорама; колесо — масштаб; <b>⌖</b> — к отряду.</li>
+        <li><b>Бой:</b> клик по врагу — выбрать цель (повторный клик — быстрая атака), <kbd>Tab</kbd> — сменить цель, <kbd>1</kbd> — атака, <kbd>2</kbd> <kbd>3</kbd> — приёмы, <kbd>4</kbd> — шаг/рывок, <kbd>5</kbd> — защита, <kbd>F</kbd> — Фокус, <kbd>Esc</kbd> — отмена.</li>
+        <li><b>Общее:</b> <kbd>Space</kbd> — конец хода (или пропуск броска кубиков), <kbd>H</kbd> — эта справка, <kbd>Esc</kbd> — закрыть окно.</li>
+        <li><b>Сохранение:</b> кнопка 💾 доступна во время путешествия (хранится в браузере).</li>
+      </ul>`;
+    }
+
     return `<div class="modal-title">📖 Правила похода</div>
-      <ul class="help-list">
-        <li><b>Цель:</b> дойти до Цитадели 👑 на краю карты и победить Лича-Короля. На ходу ${BOSS_WARN_TURN} он пробуждается и становится сильнее — не мешкайте!</li>
-        <li><b>Движение:</b> у отряда 4 очка движения (ОД) на ход. Равнина/лес — 1 ОД, горы/топи — 2 ОД. Кликайте по подсвеченным гексам; пробел или кнопка — конец хода.</li>
-        <li><b>Туман войны:</b> видно на 2 гекса вокруг отряда. Разведанное запоминается.</li>
-        <li><b>Кубики судьбы:</b> случайные испытания решаются броском 5×d6. Характеристика героя задаёт порог успеха на каждом кубе; нужно большинство — 3+ успеха.</li>
-        <li><b>Бой:</b> очерёдность по скорости. Атака, защита (урон ÷2), зелье или побег. Павшие герои встают после победы; если пал весь отряд — конец.</li>
-        <li><b>Города 🏰:</b> зелья, оружие, доспехи и ночлег. <b>Подземелья 💀:</b> стражи и сундук. <b>Святилища 🗿:</b> +1 к характеристике. <b>Камни знаний 📜:</b> опыт.</li>
-        <li><b>Угроза 💀:</b> растёт каждый ход — засады чаще, враги злее (ярус 1→3).</li>
-        <li><b>Карта:</b> перетаскивание — панорама, колесо — масштаб, ⌖ — к отряду. H — эта справка.</li>
-        <li><b>Сохранение:</b> 💾 в любой момент путешествия (localStorage браузера).</li>
-      </ul>
+      ${tabBar}
+      ${body}
       <div class="modal-actions"><button class="btn primary" data-action="close-local">В путь!</button></div>`;
   }
 
@@ -1769,23 +2164,69 @@ export function createView(game) {
     const item = getItem(s.stash[idx]);
     if (!item) return "";
     const rMeta = RARITIES[item.rarity || "common"];
+
     const cards = s.party
       .map((h) => {
         const cur = getItem(h[item.slot]);
-        return `<button class="pick-card" data-action="stash-equip" data-idx="${idx}" data-hero="${h.id}">
-        <div class="pc-big">${h.emoji}</div>
-        <div class="pc-name">${esc(h.name)}</div>
-        <div class="pc-sub">сейчас: ${cur ? `${cur.emoji} ${esc(cur.name)} (${esc(itemDesc(cur))})` : "пусто"}</div>
+
+        // Сравниваем найденный предмет с текущей экипировкой героя
+        const diffs = compareItems(item, cur);
+
+        // Для оружия показываем, подходит ли оно под основной стат класса
+        const fitBadge =
+          item.slot === "weapon" && item.stat
+            ? item.stat === CLASSES[h.classId].primary
+              ? `<span class="cmp-fit ok">✓ профиль</span>`
+              : `<span class="cmp-fit warn">не профиль</span>`
+            : "";
+
+        return `<button class="pick-card loot-hero-pick"
+        data-action="stash-equip"
+        data-idx="${idx}"
+        data-hero="${h.id}">
+
+        <div class="cmp-hero">
+          <span>${h.emoji} <b>${esc(h.name)}</b></span>
+          ${fitBadge}
+        </div>
+
+        <div class="pc-sub">
+          Сейчас: ${cur ? `${cur.emoji} ${esc(cur.name)}` : "пусто"}
+        </div>
+
+        <div class="cmp-chips">
+          ${formatDiffChips(diffs)}
+        </div>
+
+        <div class="loot-pick-cta">👕 Надеть</div>
       </button>`;
       })
       .join("");
-    return `<div class="modal-title" style="color:${rMeta.color}">${item.emoji} ${esc(item.name)}</div>
-      <div class="modal-sub">${rMeta.name} · ${slotLabel(item.slot)}<br>${esc(itemDesc(item))}</div>
-      <div class="modal-section"><h3>Надеть на героя</h3><div class="pick-row">${cards}</div></div>
-      <div class="modal-actions">
-        <button class="btn danger" data-action="stash-drop" data-idx="${idx}">Выбросить</button>
-        <button class="btn" data-action="close-local">Закрыть</button>
-      </div>`;
+
+    return `<div class="modal-title" style="color:${rMeta.color}">
+      ${item.emoji} ${esc(item.name)}
+    </div>
+
+    <div class="modal-sub">
+      ${rMeta.name} · ${slotLabel(item.slot)}
+      <br>
+      ${esc(itemDesc(item, false))}
+      ${socketPipsHtml(item)}
+    </div>
+
+    <div class="modal-section">
+      <h3>Сравнение с экипировкой героев</h3>
+      <div class="pick-row">${cards}</div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn danger"
+        data-action="stash-drop"
+        data-idx="${idx}">Выбросить</button>
+
+      <button class="btn"
+        data-action="close-local">Закрыть</button>
+    </div>`;
   }
 
   // ---------- подсказка карты ----------
@@ -1862,7 +2303,10 @@ export function createView(game) {
     eventFocus = 0;
     shrineHeroId = null;
     equipFor = null;
+    townEquipIdx = null;
     townTab = "shop";
+    forgeTab = "upgrade";
+    forgeHelpOpen = false;
     forgeDonorIdx = null;
     forgeAffixIdx = null;
     forgeGemIdx = null;
@@ -1906,11 +2350,22 @@ export function createView(game) {
       .forEach((node) => node.classList.toggle("tl-hover", on));
   };
 
+  const setLaneHighlight = (cell, on) => {
+    const lane = cell?.dataset?.lane;
+    const grid = cell?.closest?.(".battle-grid");
+    if (lane === undefined || !grid) return;
+    grid
+      .querySelectorAll(`[data-lane="${lane}"]`)
+      .forEach((node) => node.classList.toggle("lane-hover", on));
+  };
+
   els.battleRoot.addEventListener("mouseover", (e) => {
     const tlNode = e.target.closest("[data-tl-uid], .battle-unit[data-uid]");
     if (tlNode) {
       setTlHighlight(tlNode.dataset.tlUid || tlNode.dataset.uid, true);
     }
+    const laneNode = e.target.closest("[data-lane]");
+    if (laneNode) setLaneHighlight(laneNode, true);
     const hinted = e.target.closest("[data-hint]");
     const statusEl = els.battleRoot.querySelector(".battle-status");
     if (!statusEl || !hinted?.dataset.hint) return;
@@ -1925,6 +2380,11 @@ export function createView(game) {
     );
     if (fromTl && fromTl !== toTl) {
       setTlHighlight(fromTl.dataset.tlUid || fromTl.dataset.uid, false);
+    }
+    const fromLane = e.target.closest("[data-lane]");
+    const toLane = e.relatedTarget?.closest?.("[data-lane]");
+    if (fromLane && fromLane !== toLane) {
+      setLaneHighlight(fromLane, false);
     }
     const fromHint = e.target.closest("[data-hint]");
     const toHint = e.relatedTarget?.closest?.("[data-hint]");
@@ -1974,14 +2434,32 @@ export function createView(game) {
         if (els.bagToggle) els.bagToggle.textContent = collapsed ? "▸" : "▾";
         break;
       }
+      case "bag-tab":
+        bagTab = el.dataset.tab || "cons";
+        renderBag(s);
+        break;
       case "save":
         game.save();
         break;
       case "load":
         game.load();
         break;
+      case "enter-here":
+        game.tryMoveTo(s.pos.q, s.pos.r);
+        break;
+      case "skip-dice":
+        skipCurrentDiceRoll();
+        break;
       case "help":
-        localModal === "help" ? closeLocal() : openLocal("help", helpHtml());
+        if (localModal === "help") closeLocal();
+        else {
+          helpTab = "explore";
+          openLocal("help", helpHtml());
+        }
+        break;
+      case "help-tab":
+        helpTab = el.dataset.tab || "explore";
+        showModal(helpHtml());
         break;
       case "new-game":
         openLocal("newgame", newGameHtml());
@@ -2097,6 +2575,10 @@ export function createView(game) {
         focusMode = false;
         game.combatAction("defend");
         break;
+      case "combat-speed":
+        game.fastBattle = !game.fastBattle;
+        refresh();
+        break;
       case "combat-potion":
         moveMode = false;
         focusMode = false;
@@ -2104,6 +2586,11 @@ export function createView(game) {
           "potion",
           el.dataset.item || ((s.bag.potion || 0) > 0 ? "potion" : "elixir"),
         );
+        break;
+      case "combat-crystal":
+        moveMode = false;
+        focusMode = false;
+        game.combatAction("focus_crystal");
         break;
       case "combat-flee":
         moveMode = false;
@@ -2165,12 +2652,45 @@ export function createView(game) {
         hideModal();
         break;
       case "town-tab":
-        townTab = el.dataset.tab === "forge" ? "forge" : "shop";
+        townTab = ["shop", "stash", "forge"].includes(el.dataset.tab)
+          ? el.dataset.tab
+          : "shop";
         equipFor = null;
+        townEquipIdx = null;
         forgeDonorIdx = null;
         forgeAffixIdx = null;
         forgeGemIdx = null;
         hideShopTip();
+        refresh();
+        break;
+      case "town-stash-pick":
+        townEquipIdx =
+          townEquipIdx === Number(el.dataset.idx)
+            ? null
+            : Number(el.dataset.idx);
+        refresh();
+        break;
+      case "town-stash-cancel":
+        townEquipIdx = null;
+        refresh();
+        break;
+      case "town-stash-equip": {
+        const idx = townEquipIdx;
+        townEquipIdx = null;
+        if (idx !== null) game.equipFromStash(idx, el.dataset.hero);
+        break;
+      }
+      case "forge-tab":
+        forgeTab = ["upgrade", "affix", "gems"].includes(el.dataset.tab)
+          ? el.dataset.tab
+          : "upgrade";
+        forgeDonorIdx = null;
+        forgeAffixIdx = null;
+        forgeGemIdx = null;
+        refresh();
+        break;
+      case "forge-help-toggle":
+        forgeHelpOpen = !forgeHelpOpen;
         refresh();
         break;
       case "forge-pick-gem":
@@ -2259,6 +2779,7 @@ export function createView(game) {
         break;
       case "leave-town":
         equipFor = null;
+        townEquipIdx = null;
         game.leaveTown();
         break;
       case "bag-item": {
@@ -2388,13 +2909,23 @@ export function createView(game) {
       return;
     }
 
+    if (s.phase === "event" && diceAnimating && !localModal) {
+      if (e.code === "Space" || e.code === "Enter") {
+        e.preventDefault();
+        skipCurrentDiceRoll();
+      }
+      return;
+    }
+
     if (e.code === "Space") {
       e.preventDefault();
       if (!localModal && s.phase === "explore") game.endTurn();
     } else if (e.code === "KeyH") {
       if (localModal === "help") closeLocal();
-      else if (!localModal && s.phase === "explore")
+      else if (!localModal && s.phase === "explore") {
+        helpTab = "explore";
         openLocal("help", helpHtml());
+      }
     } else if (e.code === "Escape") {
       if (localModal) closeLocal();
       else if (s.phase === "town") {

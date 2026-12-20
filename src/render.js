@@ -303,6 +303,87 @@ export class MapRenderer {
     if (!pawnDrawn) this.drawPawn(time);
 
     this.drawTimeOfDay(time, order);
+    this.drawBossCompass(time);
+  }
+
+  drawBossCompass(time) {
+    const s = this.game.state;
+    const boss = s.map?.boss;
+    if (!boss || s.phase === "over" || s.phase === "won") return;
+    const bossCell = s.map.cells.get(hexKey(boss.q, boss.r));
+    const bwp = hexToPixel(boss.q, boss.r, this.size);
+    const bsp = this.proj(
+      bwp.x,
+      bwp.y,
+      bossCell ? this.tileElev(bossCell) : 18,
+    );
+
+    const minX = 48,
+      maxX = this.w - 48,
+      minY = 44,
+      maxY = this.h - 62;
+    const onScreen =
+      bossCell?.seen &&
+      bsp.x >= minX &&
+      bsp.x <= maxX &&
+      bsp.y >= minY &&
+      bsp.y <= maxY;
+    if (onScreen) return;
+
+    const boxCx = (minX + maxX) / 2;
+    const boxCy = (minY + maxY) / 2;
+    const halfW = Math.max(20, (maxX - minX) / 2);
+    const halfH = Math.max(20, (maxY - minY) / 2);
+    const rx = bsp.x - boxCx;
+    const ry = bsp.y - boxCy;
+    const scale = Math.min(
+      Math.abs(rx) > 0.001 ? halfW / Math.abs(rx) : Infinity,
+      Math.abs(ry) > 0.001 ? halfH / Math.abs(ry) : Infinity,
+    );
+    const ix = boxCx + rx * scale;
+    const iy = boxCy + ry * scale;
+    const ang = Math.atan2(ry, rx);
+    const dist = hexDist(s.pos.q, s.pos.r, boss.q, boss.r);
+    const pulse = 0.5 + 0.5 * Math.sin(time / 420);
+
+    const ctx = this.ctx;
+    ctx.save();
+
+    // Направляющая стрелка на внешней кромке
+    const tipX = ix + Math.cos(ang) * 24;
+    const tipY = iy + Math.sin(ang) * 24;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(ix + Math.cos(ang + 0.42) * 15, iy + Math.sin(ang + 0.42) * 15);
+    ctx.lineTo(ix + Math.cos(ang - 0.42) * 15, iy + Math.sin(ang - 0.42) * 15);
+    ctx.closePath();
+    ctx.fillStyle = s.bossEmpowered
+      ? `rgba(220, 82, 74, ${0.75 + pulse * 0.25})`
+      : `rgba(242, 201, 107, ${0.75 + pulse * 0.25})`;
+    ctx.fill();
+
+    // Круглая плашка с короной
+    ctx.beginPath();
+    ctx.arc(ix, iy, 16, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(16, 20, 30, 0.9)";
+    ctx.fill();
+    ctx.strokeStyle = s.bossEmpowered ? "#c65b52" : "#d4a94e";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "15px serif";
+    ctx.fillText("👑", ix, iy + 0.5);
+
+    // Расстояние в гексах от отряда
+    ctx.font = "bold 10px sans-serif";
+    ctx.fillStyle = "rgba(12, 16, 24, 0.88)";
+    ctx.fillRect(ix - 17, iy + 14, 34, 13);
+    ctx.fillStyle = s.bossEmpowered ? "#ff9b93" : "#f2c96b";
+    ctx.fillText(`${dist} г.`, ix, iy + 20.5);
+
+    ctx.restore();
   }
 
   // ---------- время суток: тонировка, факелы, светлячки ----------
@@ -546,6 +627,22 @@ export class MapRenderer {
         ctx.fillText(meta.emoji, sp.x, sp.y - rs * 0.42);
       }
       ctx.globalAlpha = 1;
+
+      if (cell.used) {
+        const bx = sp.x + rs * 0.34;
+        const by = sp.y - rs * 0.72;
+        const br = Math.max(5, rs * 0.22);
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(18, 28, 20, 0.92)";
+        ctx.fill();
+        ctx.strokeStyle = "#79a862";
+        ctx.lineWidth = Math.max(1, 1.3 * this.zoom);
+        ctx.stroke();
+        ctx.fillStyle = "#9fe07f";
+        ctx.font = `bold ${Math.round(br * 1.35)}px sans-serif`;
+        ctx.fillText("✓", bx, by + 0.5);
+      }
     }
 
     // достижимость

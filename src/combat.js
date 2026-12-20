@@ -321,15 +321,24 @@ export function getIntentPreview(state, enemy) {
 export function startCombat(state, enemyIds, opts = {}) {
   const tier = enemyTier(state);
   const night = isNight(state);
-  const enemies = enemyIds.map((id) =>
-    makeEnemy(
+  const idCounts = {};
+  for (const id of enemyIds) idCounts[id] = (idCounts[id] || 0) + 1;
+  const idSeen = {};
+  const enemies = enemyIds.map((id) => {
+    const e = makeEnemy(
       id,
       state.rng,
       tier,
       !!opts.boss && id === "lich" && state.bossEmpowered,
       night,
-    ),
-  );
+    );
+    if (idCounts[id] > 1) {
+      idSeen[id] = (idSeen[id] || 0) + 1;
+      e.num = idSeen[id];
+      e.name = `${e.name} #${e.num}`;
+    }
+    return e;
+  });
   for (const h of state.party) {
     h.cds = {};
     h.defending = false;
@@ -481,6 +490,108 @@ export function heroCombatStats(h) {
     focusGain: sum("focusGain"),
     focusBonus: sum("focusBonus"),
     spdBonus: sum("spdBonus"),
+  };
+}
+
+export function previewHeroAction(
+  state,
+  hero,
+  targetEnemy,
+  skillId = null,
+  focused = false,
+) {
+  const c = state.combat;
+  if (!c || !hero) return null;
+  if (skillId === "bulwark") {
+    return {
+      kind: "heal",
+      heal: 3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0),
+    };
+  }
+  if (!targetEnemy || targetEnemy.hp <= 0) return null;
+
+  const a = heroCombatStats(hero);
+  const aTile = getTileMods(c, "hero", hero);
+  const dTile = getTileMods(c, "enemy", targetEnemy);
+
+  let dmgMult = 1;
+  let accBonus = 0;
+  let critBonus = 0;
+  let ignoreCover = false;
+  let ignoreDef = false;
+
+  if (skillId === "shield_bash") {
+    dmgMult = 0.85;
+    accBonus = 0.1;
+  } else if (skillId === "harpoon") {
+    dmgMult = 0.85;
+    accBonus = 0.1;
+    ignoreCover = true;
+  } else if (skillId === "snipe") {
+    dmgMult = 1.05;
+    accBonus = 0.15;
+    critBonus = 0.2;
+    ignoreCover = true;
+    ignoreDef = true;
+  } else if (skillId === "chain_bolt") {
+    dmgMult = 0.85;
+    ignoreCover = true;
+  } else if (skillId === "frost_bolt") {
+    dmgMult = 0.8;
+    accBonus = 0.1;
+  }
+
+  const pierceBonus = focused ? 2 : 0;
+  if (focused) {
+    accBonus += 0.25;
+    critBonus += 0.15;
+  }
+
+  const hitChance = calcHitChance(
+    a.acc + aTile.acc + accBonus,
+    targetEnemy.eva + dTile.eva,
+  );
+  const critChance = Math.min(1, Math.max(0, a.crit + aTile.crit + critBonus));
+  const effDef = ignoreDef
+    ? 0
+    : Math.max(
+        0,
+        targetEnemy.def + dTile.def - ((a.pierce || 0) + pierceBonus),
+      );
+  const cover = ignoreCover
+    ? { covered: false, reduction: 0 }
+    : getCoverInfo(state, "enemy", targetEnemy);
+
+  const calcDmg = (baseVal) => {
+    let dmg = Math.max(
+      1,
+      Math.round((baseVal + a.bonus + aTile.dmgBonus) * dmgMult) - effDef,
+    );
+    if (targetEnemy.defending) dmg = Math.ceil(dmg / 2);
+    if (cover.covered)
+      dmg = Math.max(1, Math.round(dmg * (1 - cover.reduction)));
+    return dmg;
+  };
+
+  const minDmg = calcDmg(a.dmg[0]);
+  const maxDmg = calcDmg(a.dmg[1]);
+  const lethal =
+    minDmg >= targetEnemy.hp
+      ? "sure"
+      : maxDmg >= targetEnemy.hp
+        ? "maybe"
+        : "no";
+
+  return {
+    kind: "attack",
+    minDmg,
+    maxDmg,
+    hitChance,
+    critChance,
+    covered: cover.covered,
+    coverPct: cover.covered ? Math.round(cover.reduction * 100) : 0,
+    effDef,
+    lethal,
   };
 }
 

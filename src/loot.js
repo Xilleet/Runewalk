@@ -287,7 +287,7 @@ export function swapEquip(hero, newRef) {
   return oldRef;
 }
 
-export function itemDesc(ref) {
+export function itemDesc(ref, includeSockets = true) {
   const item = effectiveItem(ref);
   if (!item) return "";
   const fmt = (v, sfx = "") => (v > 0 ? "+" : "−") + Math.abs(v) + sfx;
@@ -338,7 +338,7 @@ export function itemDesc(ref) {
   if (item.spdBonus) parts.push(`${fmt(item.spdBonus)} скорость`);
 
   const sc = socketsForItem(item);
-  if (sc > 0) {
+  if (includeSockets && sc > 0) {
     const filled = (item.gems || []).map((id) => GEMS[id]?.emoji || "◆");
     const empty = Array(Math.max(0, sc - filled.length)).fill("◇");
     parts.push(`гнёзда: ${[...filled, ...empty].join("")}`);

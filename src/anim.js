@@ -40,13 +40,13 @@ export function animateStagger(targets, fromY = 18) {
   }
 }
 
-export function animateSlots(targets) {
+export function animateSlots(targets, fast = false) {
   try {
     animate(targets, {
       opacity: [0, 1],
       scale: [0.4, 1],
-      duration: 170,
-      delay: stagger(105),
+      duration: fast ? 85 : 170,
+      delay: stagger(fast ? 45 : 105),
       ease: "outBack",
     });
   } catch {

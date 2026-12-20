@@ -13,9 +13,11 @@
   <div class="brand">👑 <span>Королевский поход</span></div>
   <div class="top-stats">
     <div class="stat" title="Текущий ход"><span class="stat-label">Ход</span> <b id="turn-num">1</b></div>
+    <div class="stat" id="boss-stat" title="До пробуждения Лича-Короля: после пробуждения финальный босс становится гораздо опаснее"></div>
     <div class="stat" title="Очки движения на этот ход"><span class="stat-label">Движение</span> <span id="ap-pips"></span></div>
     <div class="stat" title="Золото отряда"><span class="stat-label">Золото</span> <b id="gold-num" class="gold">0</b></div>
-    <div class="stat" id="time-stat" title="Время суток: ночью видимость меньше, засады чаще, нежить сильнее"></div>
+    <div class="stat" id="zone-stat" title="Текущий регион королевства"></div>
+    <div class="stat" id="time-stat" title="Время суток: ночью видимость падает до 1 гекса, засады чаще, нежить сильнее"></div>
     <div class="stat" title="Угроза растёт каждый ход: враги становятся сильнее"><span class="stat-label">Угроза</span> <b id="threat-num" class="threat">0</b>&nbsp;💀</div>
     <div class="stat seed" title="Сид генерации мира"><span class="stat-label">Сид</span> <span id="seed-label"></span></div>
   </div>
@@ -46,6 +48,7 @@
       <div id="bag-row"></div>
     </div>
     <div id="tile-tip" class="hidden"></div>
+    <button id="poi-enter-btn" class="btn primary hidden" data-action="enter-here"></button>
     <div id="map-legend"></div>
     <div id="map-controls">
       <button class="btn icon" data-action="zoom-in" title="Приблизить">＋</button>
