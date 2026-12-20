@@ -4,7 +4,7 @@
 // ============================================================
 
 import { makeRng } from "./rng.js";
-import { hexesInRadius, hexKey, hexDist } from "./hex.js";
+import { hexKey, hexDist } from "./hex.js";
 import {
   CLASSES,
   HERO_NAMES,
@@ -91,6 +91,7 @@ export function newGameState(seedStr) {
       tonic: 0,
       scroll_map: 0,
       focus_crystal: 1,
+      extractor: 0,
     },
     stash: [],
     phase: "explore", // explore | combat | event | town | over | won
@@ -137,12 +138,14 @@ export function gainXp(state, hero, amount) {
     hero.stats[primary]++;
     const others = Object.keys(hero.stats).filter((s) => s !== primary);
     hero.stats[state.rng.pick(others)]++;
+    const wasDown = hero.hp <= 0;
     const hpGain = 4 + Math.floor(hero.stats.vit / 3);
     hero.maxHp += hpGain;
+    // «Второе дыхание»: левел-ап восстанавливает 40% макс. ОЗ, в т.ч. поднимая павшего
     hero.hp = Math.min(hero.maxHp, hero.hp + Math.floor(hero.maxHp * 0.4));
     addLog(
       state,
-      `⭐ ${hero.name} достигает уровня ${hero.level}! (+${hpGain} макс. ОЗ, характеристики выросли)`,
+      `⭐ ${hero.name} достигает уровня ${hero.level}! (+${hpGain} макс. ОЗ, характеристики выросли${wasDown ? ", второе дыхание — снова в строю" : ""})`,
       "epic",
     );
   }

@@ -4,8 +4,7 @@
 // делегирование кликов по data-action.
 // ============================================================
 
-import { statThreshold } from "./dice.js";
-import { DICE_FACES } from "./dice.js";
+import { statThreshold, DICE_FACES } from "./dice.js";
 import {
   activeUnit,
   heroCombatStats,
@@ -200,7 +199,11 @@ export function createView(game) {
     music.play(desiredTrack());
     if (s.phase === "combat") {
       const b = s.combat?.biome;
-      setParticleMode(b === "boss" || b === "dungeon" ? "sparks" : "ash");
+      if (b === "boss" || b === "dungeon") setParticleMode("sparks");
+      else if (b === "mountain") setParticleMode("snow");
+      else if (b === "forest" || b === "swamp") setParticleMode("spores");
+      else if (b && b.startsWith("autumn_")) setParticleMode("leaves");
+      else setParticleMode("ash");
     } else {
       const cell = s.map.cells.get(`${s.pos.q},${s.pos.r}`);
       if (cell?.zone === 3) setParticleMode("ash");
@@ -1485,7 +1488,7 @@ export function createView(game) {
            ${sellBlock}`;
 
     const needRest = s.party.some(
-      (h) => h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3),
+      (h) => h.hp > 0 && (h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3)),
     );
     return `<div class="town-layout">
       <div class="town-main">

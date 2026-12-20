@@ -20,8 +20,6 @@ import {
 import {
   TERRAINS,
   CONSUMABLES,
-  WEAPONS,
-  ARMORS,
   NIGHT_FLAVOR,
   BOSS_WARN_TURN,
   SKILLS,
@@ -256,15 +254,16 @@ export class Game {
         s.pendingEvent = { kind: "shrine", cellKey: key };
         s.phase = "event";
         return;
-      case "lore":
+      case "lore": {
         if (cell.used) {
           this.toast("Письмена на камне уже прочитаны.");
           return;
         }
         cell.used = true;
-        loreStone(s);
-        this.toast("📜 Камень знаний: +8 опыта каждому.");
+        const { xp } = loreStone(s);
+        this.toast(`📜 Камень знаний: +${xp} опыта каждому.`);
         return;
+      }
       default: {
         const ev = pickArrivalEvent(s);
         if (!ev) return;
@@ -936,19 +935,20 @@ export class Game {
     const s = this.state;
     const cost = 15;
     if (s.phase !== "town" || s.gold < cost) return;
-    if (s.party.every((h) => h.hp >= h.maxHp && h.focus >= h.maxFocus)) {
-      this.toast("Отряд уже полон сил и Фокуса.");
+    const living = s.party.filter((h) => h.hp > 0);
+    if (living.every((h) => h.hp >= h.maxHp && h.focus >= h.maxFocus)) {
+      this.toast("Живые герои уже полны сил и Фокуса.");
       return;
     }
     s.gold -= cost;
-    for (const h of s.party) {
+    for (const h of living) {
       h.hp = h.maxHp;
       h.focus = h.maxFocus;
     }
     sfx.heal();
     addLog(
       s,
-      `🛏️ Ночлег на постоялом дворе: ОЗ и Фокус полностью восстановлены (−${cost} золота).`,
+      `🛏️ Ночлег на постоялом дворе: ОЗ и Фокус живых героев восстановлены (−${cost} золота).`,
       "good",
     );
     this.refresh();
@@ -1027,11 +1027,7 @@ export class Game {
       localStorage.setItem(SAVE_KEY, serializeState(s));
       this.toast("💾 Поход сохранён.");
     } catch (e) {
-      this.toast(
-        e.message === "outdated_save"
-          ? "Сохранение от старой версии игры — начните новый поход."
-          : "Сохранение повреждено.",
-      );
+      this.toast("Не удалось сохранить поход (хранилище недоступно).");
     }
   }
 
@@ -1054,7 +1050,11 @@ export class Game {
       if (this.view) this.view.afterStateSwap();
       this.refresh();
     } catch (e) {
-      this.toast("Сохранение повреждено.");
+      this.toast(
+        e?.message === "outdated_save"
+          ? "Сохранение от старой версии игры — начните новый поход."
+          : "Сохранение повреждено.",
+      );
     }
   }
 

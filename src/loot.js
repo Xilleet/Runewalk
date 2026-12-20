@@ -135,11 +135,12 @@ export function rollLootItem(rng, tier = 1, minRarity = "common", zone = 1) {
     const u = rng.pick(uPool);
     return {
       ...u,
+      dmg: u.dmg ? [...u.dmg] : undefined,
       stats: u.stats ? { ...u.stats } : undefined,
       sockets: SOCKETS_BY_RARITY.legendary,
       gems: [],
       affixes: [],
-      uid: "it" + ++lootUid,
+      uid: nextLootUid(),
     };
   }
 
@@ -167,7 +168,7 @@ export function rollLootItem(rng, tier = 1, minRarity = "common", zone = 1) {
 
   const [baseId, base] = rng.pick(weightedBases);
   const item = {
-    uid: "it" + ++lootUid,
+    uid: nextLootUid(),
     baseId,
     slot,
     rarity,

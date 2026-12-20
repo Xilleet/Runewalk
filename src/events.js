@@ -38,7 +38,7 @@ export function applyEventOutcome(state, def, passed) {
       parts.push(`+${s.gold} золота`);
     }
     if (s.xp) {
-      for (const h of state.party) if (h.hp > 0) gainXp(state, h, s.xp);
+      for (const h of state.party) gainXp(state, h, s.xp);
       parts.push(`+${s.xp} опыта`);
     }
     if (s.item) {

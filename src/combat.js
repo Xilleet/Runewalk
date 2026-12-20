@@ -55,7 +55,7 @@ export function makeEnemy(id, rng, tier, empowered = false, night = false) {
     emoji: t.emoji,
     hp,
     maxHp: hp,
-    dmg: t.dmg,
+    dmg: [...t.dmg],
     bonus:
       t.bonus +
       (tier - 1) +

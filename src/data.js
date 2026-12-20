@@ -610,21 +610,25 @@ export const AFFIXES = [
   {
     prefix: "Могучий",
     suffix: "титана",
+    slots: ["weapon", "armor", "trinket"],
     bonus: { stats: { str: 1 }, dmgBonus: 1 },
   },
   {
     prefix: "Стремительный",
     suffix: "ветра",
+    slots: ["weapon", "armor", "trinket"],
     bonus: { stats: { agi: 1 }, eva: 0.03 },
   },
   {
     prefix: "Мудрый",
     suffix: "арканы",
+    slots: ["weapon", "armor", "trinket"],
     bonus: { stats: { int: 1 }, crit: 0.04 },
   },
   {
     prefix: "Закалённый",
     suffix: "скалы",
+    slots: ["weapon", "armor", "trinket"],
     bonus: { stats: { vit: 1 }, hpBonus: 4 },
   },
   {
@@ -1113,13 +1117,6 @@ export const ENEMIES = {
     gold: 250,
     tier: 9,
   },
-};
-
-export const AMBUSH_POOLS = {
-  1: ["rat", "wolf", "goblin"],
-  2: ["wolf", "spider", "skeleton", "bandit"],
-  3: ["boar", "crow", "stag", "leshy", "bog_witch", "reaver"],
-  4: ["ghoul", "gargoyle", "cultist", "wraith", "troll", "death_knight"],
 };
 
 export const ZONE_POOLS = {

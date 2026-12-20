@@ -7,6 +7,7 @@ const { tsParticles, loadBasic } = window;
 let ready = false;
 let currentMode = null;
 let container = null;
+let reqId = 0;
 
 const PRESETS = {
   snow: {
@@ -108,23 +109,34 @@ const PRESETS = {
 
 export async function setParticleMode(mode) {
   if (mode === currentMode) return;
-  currentMode = mode;
+  const myReq = ++reqId;
   try {
     if (!tsParticles || !loadBasic) return;
     if (!ready) {
       await loadBasic(tsParticles);
       ready = true;
     }
+    if (myReq !== reqId) return;
     if (container) {
       container.destroy();
       container = null;
     }
-    if (!mode || !PRESETS[mode]) return;
-    container = await tsParticles.load({
+    if (!mode || !PRESETS[mode]) {
+      currentMode = mode;
+      return;
+    }
+    const next = await tsParticles.load({
       id: "particles-layer",
       options: PRESETS[mode],
     });
+    if (myReq !== reqId) {
+      next?.destroy();
+      return;
+    }
+    container = next;
+    currentMode = mode;
   } catch {
-    /* если CDN недоступен — игра спокойно работает без частиц */
+    if (myReq === reqId) currentMode = null;
+    /* если библиотека недоступна — игра спокойно работает без частиц */
   }
 }

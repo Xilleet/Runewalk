@@ -150,7 +150,7 @@ export function rollGem(rng, zone = 1, boostWeird = false) {
           ? 0.55
           : 0.42
         : 0;
-  if (weird.length && rng.chance(weirdChance)) {
+  if (weird.length && weirdChance > 0 && rng.chance(weirdChance)) {
     return rng.pick(weird).id;
   }
   return rng.pick(simple).id;
