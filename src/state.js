@@ -8,12 +8,12 @@ import { hexKey, hexDist } from "./hex.js";
 import {
   CLASSES,
   HERO_NAMES,
-  WEAPONS,
-  ARMORS,
   HOURS_PER_TURN,
   START_HOUR,
   BOSS_WARN_TURN,
   BASE_MAX_FOCUS,
+  AP_PER_TURN,
+  VISION_RADIUS,
 } from "./data.js";
 import { sfx } from "./sfx.js";
 import { syncLootUid } from "./loot.js";
@@ -22,8 +22,7 @@ import { SAVE_KEY, SAVE_VERSION, MIN_SAVE_VERSION } from "./version.js";
 
 export { SAVE_KEY };
 
-export const AP_PER_TURN = 4;
-export const VISION_RADIUS = 2;
+export { AP_PER_TURN, VISION_RADIUS };
 
 export function currentHour(state) {
   return (START_HOUR + (state.turn - 1) * HOURS_PER_TURN) % 24;
@@ -100,6 +99,7 @@ export function newGameState(seedStr) {
     townKey: null,
     threat: 0,
     bossEmpowered: false,
+    enteredZones: new Set(),
     log: [],
     stats: { kills: 0, steps: 0, events: 0 },
   };
@@ -181,6 +181,7 @@ export function welcomeLog(state) {
 export function serializeState(state) {
   return JSON.stringify({
     ...state,
+    enteredZones: [...(state.enteredZones || [])],
     rng: { seed: state.rng.seed, s: state.rng.s },
     map: { ...state.map, cells: [...state.map.cells.entries()] },
     combat: null,
@@ -217,6 +218,10 @@ export function deserializeState(json) {
   state.stash = state.stash || [];
   if (state.shards === undefined) state.shards = 0;
   if (!Array.isArray(state.gems)) state.gems = [];
+  const entered = new Set(state.enteredZones || []);
+  if (raw.enteredZone2) entered.add(2);
+  if (raw.enteredZone3) entered.add(3);
+  state.enteredZones = entered;
   for (const h of state.party) {
     h.defending = false;
     if (h.trinket === undefined) h.trinket = null;

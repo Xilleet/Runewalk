@@ -5,21 +5,7 @@
 // ============================================================
 
 import { hexesInRadius, hexKey, hexNeighbors, hexDist } from "./hex.js";
-import { TOWN_NAMES } from "./data.js";
-
-export const ZONE2_TERRAIN = {
-  plains: "autumn_plains",
-  forest: "autumn_forest",
-  mountain: "autumn_mountain",
-  swamp: "autumn_swamp",
-};
-
-export const ZONE3_TERRAIN = {
-  plains: "ash",
-  forest: "deadwood",
-  mountain: "obsidian",
-  swamp: "blight",
-};
+import { ZONES, TOWN_NAMES } from "./data.js";
 
 export function applyZones(cells, start) {
   let maxD = -1;
@@ -32,15 +18,10 @@ export function applyZones(cells, start) {
   const z2Max = Math.max(z1Max + 4, Math.floor(maxD * 0.68));
   for (const c of cells.values()) {
     const ds = hexDist(c.q, c.r, start.q, start.r);
-    if (ds <= z1Max) {
-      c.zone = 1;
-    } else if (ds <= z2Max) {
-      c.zone = 2;
-      if (ZONE2_TERRAIN[c.terrain]) c.terrain = ZONE2_TERRAIN[c.terrain];
-    } else {
-      c.zone = 3;
-      if (ZONE3_TERRAIN[c.terrain]) c.terrain = ZONE3_TERRAIN[c.terrain];
-    }
+    const zone = ds <= z1Max ? 1 : ds <= z2Max ? 2 : 3;
+    c.zone = zone;
+    const terrainMap = ZONES[zone]?.terrainMap;
+    if (terrainMap && terrainMap[c.terrain]) c.terrain = terrainMap[c.terrain];
   }
   return maxD;
 }
@@ -134,8 +115,9 @@ export function generateMap(rng, radius = 12) {
   // Делим карту на Зону 1 (угол старта) и Зону 2 (остальная территория к Цитадели)
   applyZones(cells, start);
 
-  boss.terrain =
-    boss.zone === 3 ? "ash" : boss.zone === 2 ? "autumn_plains" : "plains";
+  const poiTerrainOf = (zone) => ZONES[zone]?.poiTerrain || "plains";
+
+  boss.terrain = poiTerrainOf(boss.zone);
   boss.poi = "boss";
 
   const taken = [start, boss];
@@ -150,8 +132,7 @@ export function generateMap(rng, radius = 12) {
       if (!cand.length) cand = land.filter((c) => !c.poi && zoneFilter(c));
       if (!cand.length) return;
       const c = rng.pick(cand);
-      c.terrain =
-        c.zone === 3 ? "ash" : c.zone === 2 ? "autumn_plains" : "plains";
+      c.terrain = poiTerrainOf(c.zone);
       c.poi = poi;
       if (nameFn) c.name = nameFn(i);
       taken.push(c);

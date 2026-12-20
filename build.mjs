@@ -3,6 +3,10 @@
 // ES-модули склеиваются в один inline-скрипт (import/export
 // убираются), CSS и vendor-библиотеки инлайнятся. Файл
 // открывается двойным кликом, без сервера. Запуск: node build.mjs
+//
+// Порядок модулей строится АВТОМАТИЧЕСКИ по графу импортов
+// (топологическая сортировка, DFS от main.js): новые файлы в
+// src/ (включая src/content/*) подхватываются без правки списка.
 // ============================================================
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
@@ -11,47 +15,37 @@ import { fileURLToPath } from "node:url";
 
 const root = dirname(fileURLToPath(import.meta.url));
 
-// Порядок = топологический порядок зависимостей (все модули из src/)
-const order = [
-  "version",
-  "rng",
-  "hex",
-  "data",
-  "sockets",
-  "loot",
-  "mapgen",
-  "sfx",
-  "music",
-  "anim",
-  "dice3d",
-  "shaderOverlay",
-  "particles",
-  "state",
-  "dice",
-  "battlefield",
-  "forge",
-  "combat",
-  "events",
-  "game",
-  "render",
-  "ui",
-  "main",
-];
+// ---------- 1. Все модули src/ (рекурсивно, включая подпапки) ----------
+function listModules(dir, prefix = "") {
+  const out = [];
+  for (const ent of readdirSync(dir, { withFileTypes: true })) {
+    if (ent.isDirectory()) {
+      out.push(...listModules(join(dir, ent.name), prefix + ent.name + "/"));
+    } else if (ent.name.endsWith(".js")) {
+      out.push(prefix + ent.name.slice(0, -3));
+    }
+  }
+  return out;
+}
+const modules = listModules(join(root, "src")).sort();
+const readFileOf = (name) =>
+  readFileSync(join(root, "src", `${name}.js`), "utf8");
 
-const actualFiles = readdirSync(join(root, "src"))
-  .filter((f) => f.endsWith(".js"))
-  .map((f) => f.slice(0, -3));
-const missing = actualFiles.filter((f) => !order.includes(f));
-if (missing.length) {
-  throw new Error(
-    `В build.mjs не включены модули из src/: ${missing.join(", ")}`,
-  );
+// Разрешение относительного спецификатора: "./x.js" | "../y.js".
+// Возвращает имя модуля в src/ либо путь vendor-файла.
+function resolveSpec(module, spec) {
+  const base = posix.dirname(posix.join("src", module));
+  const target = posix.normalize(posix.join(base, spec));
+  if (target.startsWith("src/") && target.endsWith(".js")) {
+    return { mod: target.slice(4, -3) };
+  }
+  return { vendor: target };
 }
 
 const vendorImports = new Map(); // "vendor/..." -> { ns: Set, named: Set }
 
 function recordVendorImport(spec, clause) {
-  const key = posix.normalize(posix.join("src", spec)); // "../vendor/x.js" -> "vendor/x.js"
+  const key = spec;
   if (!vendorImports.has(key)) {
     vendorImports.set(key, { ns: new Set(), named: new Set() });
   }
@@ -71,18 +65,93 @@ function recordVendorImport(spec, clause) {
   }
 }
 
+// ---------- 2. Граф импортов ----------
+const deps = new Map();
+const addDep = (module, spec) => {
+  const r = resolveSpec(module, spec);
+  if (r.mod) {
+    if (!modules.includes(r.mod))
+      throw new Error(
+        `src/${module}.js импортирует "${spec}", а файла src/${r.mod}.js нет`,
+      );
+    if (!deps.has(module)) deps.set(module, []);
+    if (!deps.get(module).includes(r.mod)) deps.get(module).push(r.mod);
+  }
+  return r;
+};
+
+const IMPORT_SCAN_RE =
+  /^import\s+(?:[^;'"]*?\s+from\s*)?(['"])(\.[^'"]+)\1\s*;|^export\s*(?:\*\s*from|\{[^}]*\}\s*from)\s+(['"])(\.[^'"]+)\3\s*;/gm;
+
+for (const name of modules) {
+  const src = readFileOf(name);
+  let m;
+  const seen = new Set();
+  IMPORT_SCAN_RE.lastIndex = 0;
+  while ((m = IMPORT_SCAN_RE.exec(src))) {
+    const spec = m[2] || m[4];
+    if (seen.has(spec)) continue;
+    seen.add(spec);
+    addDep(name, spec);
+  }
+}
+
+// ---------- 3. Топологический порядок (DFS от точки входа) ----------
+const ENTRY = "main";
+if (!modules.includes(ENTRY)) throw new Error("src/main.js не найден");
+const order = [];
+const mark = new Map();
+const stack = [];
+function visit(name) {
+  const st = mark.get(name);
+  if (st === 2) return;
+  if (st === 1) {
+    throw new Error(`Циклический импорт: ${stack.concat(name).join(" → ")}`);
+  }
+  mark.set(name, 1);
+  stack.push(name);
+  for (const d of deps.get(name) ?? []) visit(d);
+  stack.pop();
+  mark.set(name, 2);
+  order.push(name);
+}
+visit(ENTRY);
+const leftovers = modules.filter((m) => !order.includes(m));
+for (const m of leftovers) visit(m); // недостижимые от main — в конец
+if (leftovers.length) {
+  console.warn(
+    `⚠ Модули, не достижимые из main.js (добавлены в конец): ${leftovers.join(", ")}`,
+  );
+}
+
+// ---------- 4. Склейка: убираем import/export ----------
 let jsBody = "";
 for (const name of order) {
-  let src = readFileSync(join(root, "src", name + ".js"), "utf8");
+  let src = readFileOf(name);
+
+  const record = (spec, clause) => {
+    const r = resolveSpec(name, spec);
+    if (r.vendor) recordVendorImport(r.vendor, clause ?? "");
+  };
 
   src = src.replace(
-    /^import\s+([^;]*?)\s*from\s*(['"])([^'"]+)\2\s*;\s*$/gm,
+    /^import\s+([^;]*?)\s*from\s+(['"])([^'"]+)\2\s*;\s*$/gm,
     (_, clause, __, spec) => {
-      if (spec.startsWith("../vendor/")) recordVendorImport(spec, clause);
+      if (spec.startsWith(".")) record(spec, clause);
       return "";
     },
   );
-  src = src.replace(/^import\s+(['"])\.\/[^'"]+\1\s*;\s*$/gm, "");
+
+  src = src.replace(/^import\s+(['"])(\.[^'"]+)\1\s*;\s*$/gm, (_, __, spec) => {
+    record(spec, "");
+    return "";
+  });
+
+  src = src.replace(
+    /^export\s*(?:\{[^}]*\}|\*)\s*from\s+(['"])([^'"]+)\1\s*;\s*$/gm,
+    "",
+  );
+
   src = src.replace(
     /^export\s+(?=(?:async\s+function|function|class|const|let|var)\b)/gm,
     "",
@@ -92,6 +161,7 @@ for (const name of order) {
   jsBody += `\n// ===== src/${name}.js =====\n` + src;
 }
 
+// ---------- 5. Vendor-модули: importmap из data:-URL ----------
 // Рекурсивно подтягиваем транзитивные относительные импорты внутри vendor/
 // (например, three.module.min.js -> ./three.core.min.js)
 const VENDOR_FROM_RE =
@@ -142,6 +212,7 @@ for (const [key, { ns, named }] of vendorImports.entries()) {
 
 const js = (importLines.length ? importLines.join("\n") + "\n" : "") + jsBody;
 
+// ---------- 6. Сборка dist/game.html ----------
 const css = readFileSync(join(root, "css", "style.css"), "utf8");
 let html = readFileSync(join(root, "index.html"), "utf8");
 
@@ -173,5 +244,5 @@ html = html.replace(
 mkdirSync(join(root, "dist"), { recursive: true });
 writeFileSync(join(root, "dist", "game.html"), html);
 console.log(
-  `✔ dist/game.html собран (${(html.length / 1024).toFixed(1)} КБ, vendor-модулей: ${visited.size}) — открывается двойным кликом, без сервера.`,
+  `✔ dist/game.html собран (${(html.length / 1024).toFixed(1)} КБ, модулей: ${order.length}, vendor-модулей: ${visited.size}) — открывается двойным кликом, без сервера.`,
 );

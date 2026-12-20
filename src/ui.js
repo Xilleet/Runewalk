@@ -23,6 +23,8 @@ import {
   TIME_META,
   RARITIES,
   SKILLS,
+  ZONES,
+  BATTLE_PALETTES,
 } from "./data.js";
 import {
   getItem,
@@ -146,14 +148,13 @@ export function createView(game) {
       return n && n.terrain !== "water" && n.zone !== myZone;
     });
 
-  const zoneExploreTrack = (zone) =>
-    zone === 3 ? "explore2" : zone === 2 ? "explore_autumn" : "explore";
+  const zoneExploreTrack = (zone) => ZONES[zone]?.music.explore || "explore";
 
   const desiredTrack = () => {
     const s = game.state;
     if (s.phase === "combat") {
       if (s.combat?.boss) return "boss";
-      return currentZone(s) === 2 ? "combat_autumn" : "combat";
+      return ZONES[currentZone(s)]?.music.combat || "combat";
     }
     const cell = s.map.cells.get(hexKey(s.pos.q, s.pos.r));
     if (s.phase === "town") {
@@ -206,8 +207,9 @@ export function createView(game) {
       else setParticleMode("ash");
     } else {
       const cell = s.map.cells.get(`${s.pos.q},${s.pos.r}`);
-      if (cell?.zone === 3) setParticleMode("ash");
-      else if (cell?.zone === 2) setParticleMode("leaves");
+      // Частицы на карте: приоритет — конфиг зоны, дальше — ландшафт/угроза.
+      const zoneParticles = ZONES[cell?.zone || 1]?.mapParticles;
+      if (zoneParticles) setParticleMode(zoneParticles);
       else if (cell?.terrain === "mountain") setParticleMode("snow");
       else if (s.turn >= 28 || s.bossEmpowered) setParticleMode("ash");
       else if (cell?.terrain === "forest" || cell?.terrain === "swamp")
@@ -547,61 +549,9 @@ export function createView(game) {
         </div>
       </div>`;
 
-      const palette = {
-        boss: { a: [0.45, 0.08, 0.14], b: [0.22, 0.05, 0.25], strength: 0.45 },
-        dungeon: {
-          a: [0.2, 0.12, 0.32],
-          b: [0.12, 0.08, 0.22],
-          strength: 0.35,
-        },
-        swamp: { a: [0.16, 0.28, 0.12], b: [0.1, 0.2, 0.12], strength: 0.34 },
-        forest: { a: [0.1, 0.26, 0.18], b: [0.14, 0.32, 0.22], strength: 0.26 },
-        mountain: {
-          a: [0.24, 0.28, 0.34],
-          b: [0.16, 0.2, 0.28],
-          strength: 0.24,
-        },
-        plains: {
-          a: [0.16, 0.24, 0.36],
-          b: [0.22, 0.26, 0.34],
-          strength: 0.22,
-        },
-        autumn_plains: {
-          a: [0.36, 0.24, 0.12],
-          b: [0.28, 0.18, 0.1],
-          strength: 0.24,
-        },
-        autumn_forest: {
-          a: [0.36, 0.16, 0.1],
-          b: [0.24, 0.1, 0.08],
-          strength: 0.28,
-        },
-        autumn_mountain: {
-          a: [0.34, 0.22, 0.16],
-          b: [0.22, 0.14, 0.12],
-          strength: 0.26,
-        },
-        autumn_swamp: {
-          a: [0.32, 0.24, 0.1],
-          b: [0.2, 0.16, 0.08],
-          strength: 0.32,
-        },
-        ash: { a: [0.32, 0.14, 0.16], b: [0.18, 0.12, 0.22], strength: 0.34 },
-        deadwood: {
-          a: [0.22, 0.12, 0.32],
-          b: [0.12, 0.08, 0.22],
-          strength: 0.34,
-        },
-        obsidian: {
-          a: [0.28, 0.12, 0.24],
-          b: [0.14, 0.1, 0.2],
-          strength: 0.36,
-        },
-        blight: { a: [0.2, 0.28, 0.1], b: [0.18, 0.1, 0.26], strength: 0.38 },
-      };
       stopBattleShader = mountFogShader(
         els.battleRoot.querySelector(".battle-shader"),
-        () => palette[biome] || palette.plains,
+        () => BATTLE_PALETTES[biome] || BATTLE_PALETTES.plains,
       );
     }
 
@@ -1405,7 +1355,7 @@ export function createView(game) {
 
   function townHtml(s) {
     const cell = s.map.cells.get(s.townKey);
-    const hasForge = (cell?.zone || 1) >= 2;
+    const hasForge = ZONES[cell?.zone || 1]?.hasForge === true;
     if (!hasForge) townTab = "shop";
     const gold = s.gold;
     const shards = s.shards || 0;
@@ -1864,13 +1814,11 @@ export function createView(game) {
         `<div class="tip-title">${cell.poi ? POI_META[cell.poi].emoji + " " + (cell.name || POI_META[cell.poi].name) : t.name}</div>`,
       ];
       if (cell.terrain !== "water") {
-        parts.push(
-          cell.zone === 3
-            ? `<div class="tip-zone z3">⚠️ Проклятые земли (Ур. 3)</div>`
-            : cell.zone === 2
-              ? `<div class="tip-zone z2">🍂 Осенние земли (Ур. 2)</div>`
-              : `<div class="tip-zone z1">Пограничье (Ур. 1)</div>`,
-        );
+        const zc = ZONES[cell.zone || 1];
+        if (zc?.tip)
+          parts.push(
+            `<div class="tip-zone ${zc.tip.cls}">${zc.tip.label}</div>`,
+          );
       }
       if (cell.poi)
         parts.push(

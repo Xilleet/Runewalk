@@ -5,7 +5,8 @@
 
 import {
   ENEMIES,
-  ZONE_POOLS,
+  ZONES,
+  BAL,
   NIGHT_UNDEAD_BONUS,
   CONSUMABLES,
   SKILLS,
@@ -25,8 +26,6 @@ import {
   extinguishTileAt,
 } from "./battlefield.js";
 
-const UNDEAD = new Set(["skeleton", "wraith", "lich", "ghoul", "death_knight"]);
-
 let uidCounter = 0;
 
 export function currentZone(state) {
@@ -36,17 +35,18 @@ export function currentZone(state) {
 
 export function enemyTier(state) {
   const base = Math.min(3, 1 + Math.floor((state.turn - 1) / 8));
-  const z = currentZone(state);
-  if (z === 3) return Math.min(4, Math.max(3, base + 1));
-  if (z === 2) return Math.min(3, Math.max(2, base));
-  return Math.min(2, base);
+  const cfg = ZONES[currentZone(state)] || ZONES[1];
+  return Math.min(
+    cfg.tier.max,
+    Math.max(cfg.tier.min, base + (cfg.tier.bonus || 0)),
+  );
 }
 
 export function makeEnemy(id, rng, tier, empowered = false, night = false) {
   const t = ENEMIES[id];
-  const scale = 1 + 0.18 * (tier - 1);
-  const m = empowered ? 1.5 : 1;
-  const nightBuff = night && UNDEAD.has(id);
+  const scale = 1 + BAL.enemyScalePerTier * (tier - 1);
+  const m = empowered ? BAL.empoweredMult : 1;
+  const nightBuff = night && t.undead === true;
   const hp = Math.round(t.hp * scale * m);
   return {
     uid: "e" + ++uidCounter,
@@ -64,7 +64,7 @@ export function makeEnemy(id, rng, tier, empowered = false, night = false) {
     def: t.def + (empowered ? 1 : 0),
     acc: t.acc,
     eva: t.eva,
-    speed: t.spd + (nightBuff ? 1 : 0),
+    speed: t.spd + (nightBuff ? BAL.nightUndeadSpd : 0),
     xp: Math.round(t.xp * scale),
     gold: Math.round(t.gold * scale),
     defending: false,
@@ -72,43 +72,22 @@ export function makeEnemy(id, rng, tier, empowered = false, night = false) {
 }
 
 export function pickAmbush(state) {
-  const z = currentZone(state);
+  const cfg = ZONES[currentZone(state)] || ZONES[1];
   const tier = enemyTier(state);
-  const zPool = ZONE_POOLS[z] || ZONE_POOLS[1];
-  const isLate =
-    (z === 1 && tier >= 2) || (z === 2 && tier >= 3) || (z === 3 && tier >= 4);
-  const pool = isLate ? zPool.late : zPool.early;
-  const count =
-    z === 1 && tier === 1
-      ? state.rng.int(1, 2)
-      : z === 3
-        ? state.rng.int(2, 3)
-        : 2;
-  return Array.from({ length: count }, () => state.rng.pick(pool));
+  const isLate = tier >= cfg.ambush.lateTier;
+  const pool = isLate ? cfg.pools.late : cfg.pools.early;
+  const [lo, hi] = isLate ? cfg.ambush.lateCount : cfg.ambush.earlyCount;
+  return Array.from({ length: state.rng.int(lo, hi) }, () =>
+    state.rng.pick(pool),
+  );
 }
 
 export function dungeonGuardians(state) {
-  const z = currentZone(state);
-  const zPool = ZONE_POOLS[z] || ZONE_POOLS[1];
-  const count = z === 3 ? 3 : z === 2 ? state.rng.int(2, 3) : 2;
-  return Array.from({ length: count }, () => state.rng.pick(zPool.dungeon));
+  const cfg = ZONES[currentZone(state)] || ZONES[1];
+  const [lo, hi] = cfg.dungeonCount;
+  const count = state.rng.int(lo, hi);
+  return Array.from({ length: count }, () => state.rng.pick(cfg.pools.dungeon));
 }
-
-const FRONT_ENEMIES = new Set([
-  "rat",
-  "wolf",
-  "goblin",
-  "skeleton",
-  "bandit",
-  "boar",
-  "stag",
-  "leshy",
-  "reaver",
-  "troll",
-  "ghoul",
-  "gargoyle",
-  "death_knight",
-]);
 
 export function calcHitChance(acc, eva) {
   return Math.min(0.95, Math.max(0.25, acc - eva));
@@ -122,7 +101,7 @@ function assignGridPositions(units, side, rng) {
         ? u.classId === "warrior"
           ? rng.chance(0.85)
           : rng.chance(0.15)
-        : FRONT_ENEMIES.has(u.id)
+        : ENEMIES[u.id]?.front === true
           ? rng.chance(0.82)
           : rng.chance(0.15);
 
@@ -158,7 +137,11 @@ export function getCoverInfo(state, side, unit) {
   const frontDef = side === "hero" ? heroCombatStats(front).def : front.def;
   const strong =
     front.defending || frontDef >= 2 || front.classId === "warrior";
-  return { covered: true, reduction: strong ? 0.5 : 0.35, guardian: front };
+  return {
+    covered: true,
+    reduction: strong ? BAL.coverStrong : BAL.coverWeak,
+    guardian: front,
+  };
 }
 
 function moveUnitToCell(allUnits, unit, newRow, newCol) {
@@ -184,7 +167,7 @@ function scoreEnemyCell(state, enemy, row, col) {
     else if (t.type === "bush") score += 14;
   }
 
-  const isFront = FRONT_ENEMIES.has(enemy.id);
+  const isFront = ENEMIES[enemy.id]?.front === true;
   const partnerRow = row === 0 ? 1 : 0;
   const partner = c.enemies.find(
     (e) =>
@@ -257,39 +240,18 @@ function rollEnemyIntent(state, enemy) {
   }
 
   let type = "attack";
-  const r = rng.next();
-  if (enemy.id === "lich") {
-    type = r < 0.35 ? "aoe" : r < 0.62 ? "heavy" : "attack";
-  } else if (enemy.id === "wraith") {
-    type = r < 0.28 ? "aoe" : r < 0.45 ? "heavy" : "attack";
-  } else if (enemy.id === "troll") {
-    type = r < 0.32 ? "heavy" : r < 0.46 ? "guard" : "attack";
-  } else if (
-    enemy.id === "goblin" ||
-    enemy.id === "skeleton" ||
-    enemy.id === "bandit"
-  ) {
-    type = r < 0.16 ? "guard" : r < 0.32 ? "heavy" : "attack";
-  } else if (enemy.id === "spider" || enemy.id === "ghoul") {
-    type = r < 0.26 ? "heavy" : "attack";
-  } else if (enemy.id === "gargoyle") {
-    type = r < 0.3 ? "guard" : r < 0.55 ? "heavy" : "attack";
-  } else if (enemy.id === "cultist") {
-    type = r < 0.35 ? "aoe" : r < 0.6 ? "heavy" : "attack";
-  } else if (enemy.id === "boar") {
-    type = r < 0.4 ? "heavy" : "attack";
-  } else if (enemy.id === "crow") {
-    type = r < 0.25 ? "aoe" : r < 0.4 ? "heavy" : "attack";
-  } else if (enemy.id === "stag") {
-    type = r < 0.3 ? "heavy" : r < 0.45 ? "guard" : "attack";
-  } else if (enemy.id === "leshy") {
-    type = r < 0.38 ? "guard" : r < 0.68 ? "heavy" : "attack";
-  } else if (enemy.id === "bog_witch") {
-    type = r < 0.35 ? "aoe" : r < 0.6 ? "heavy" : "attack";
-  } else if (enemy.id === "reaver") {
-    type = r < 0.32 ? "heavy" : r < 0.52 ? "guard" : "attack";
-  } else if (enemy.id === "death_knight") {
-    type = r < 0.35 ? "heavy" : r < 0.5 ? "guard" : "attack";
+  // Интенты — в карточке врага (content/enemies.js: intents);
+  // ключи в порядке убывания приоритета, остаток — обычная атака.
+  const intents = ENEMIES[enemy.id]?.intents;
+  if (intents) {
+    let r = rng.next();
+    for (const [k, p] of Object.entries(intents)) {
+      if (r < p) {
+        type = k;
+        break;
+      }
+      r -= p;
+    }
   }
 
   let target = null;
@@ -315,15 +277,15 @@ export function getIntentPreview(state, enemy) {
     return { type: "move", label };
   }
 
-  const weak = enemy.weakened ? 0.6 : 1.0;
+  const weak = enemy.weakened ? BAL.weakenedMult : 1.0;
   if (intent.type === "aoe") {
     const min = Math.max(
       1,
-      Math.round((enemy.dmg[0] + enemy.bonus) * 0.65 * weak),
+      Math.round((enemy.dmg[0] + enemy.bonus) * BAL.aoeMult * weak),
     );
     const max = Math.max(
       1,
-      Math.round((enemy.dmg[1] + enemy.bonus) * 0.65 * weak),
+      Math.round((enemy.dmg[1] + enemy.bonus) * BAL.aoeMult * weak),
     );
     return { type: "aoe", min, max };
   }
@@ -335,7 +297,7 @@ export function getIntentPreview(state, enemy) {
 
   const eTile = getTileMods(state.combat, "enemy", enemy);
   const tTile = getTileMods(state.combat, "hero", target);
-  const mult = intent.type === "heavy" ? 1.45 : 1.0;
+  const mult = intent.type === "heavy" ? BAL.heavyMult : 1.0;
   const d = heroCombatStats(target);
   const cover = getCoverInfo(state, "hero", target);
   const calc = (raw) => {
@@ -401,7 +363,7 @@ export function startCombat(state, enemyIds, opts = {}) {
     `⚔️ Бой! ${enemies.map((e) => e.name).join(", ")} преграждают путь.`,
     "combat",
   );
-  if (night && enemyIds.some((id) => UNDEAD.has(id))) {
+  if (night && enemyIds.some((id) => ENEMIES[id]?.undead === true)) {
     state.combat.log.push({
       text: "🌙 Ночь питает нежить: она быстрее и бьёт больнее.",
       cls: "cl-death",
@@ -534,7 +496,7 @@ export function performAttack(state, attacker, target, opts = {}) {
           acc: attacker.ref.acc,
           eva: attacker.ref.eva,
           def: attacker.ref.def,
-          crit: 0.06,
+          crit: BAL.enemyBaseCrit,
           pierce: 0,
           lifesteal: 0,
           stun: 0,
@@ -578,10 +540,10 @@ export function performAttack(state, attacker, target, opts = {}) {
         (opts.dmgMult || 1),
     );
     if (attacker.kind === "enemy" && attacker.ref.weakened) {
-      dmg = Math.max(1, Math.round(dmg * 0.6));
+      dmg = Math.max(1, Math.round(dmg * BAL.weakenedMult));
     }
     result.crit = rng.chance(a.crit + aTile.crit + (opts.critBonus || 0));
-    if (result.crit) dmg = Math.round(dmg * 1.7);
+    if (result.crit) dmg = Math.round(dmg * BAL.critMult);
     const effDef = opts.ignoreDef
       ? 0
       : Math.max(
@@ -1055,7 +1017,7 @@ export function executeEnemyTurn(state, enemy) {
         state,
         { kind: "enemy", ref: enemy },
         { kind: "hero", ref: h },
-        { dmgMult: 0.65, accBonus: 0.05 },
+        { dmgMult: BAL.aoeMult, accBonus: 0.05 },
       );
       hits.push({ targetId: h.id, ...res });
       if (enemy.hp <= 0) break;
@@ -1067,7 +1029,7 @@ export function executeEnemyTurn(state, enemy) {
 
   const alive = state.party.filter((h) => h.hp > 0);
   const target = alive.find((h) => h.id === intent.targetId) || alive[0];
-  const dmgMult = intent.type === "heavy" ? 1.45 : 1.0;
+  const dmgMult = intent.type === "heavy" ? BAL.heavyMult : 1.0;
   const res = performAttack(
     state,
     { kind: "enemy", ref: enemy },
@@ -1109,8 +1071,9 @@ export function combatRewards(state) {
   const tier = enemyTier(state);
   const z = currentZone(state);
   const gearChance = Math.min(
-    0.92,
-    (z === 3 ? 0.58 : z === 2 ? 0.45 : 0.35) + c.enemies.length * 0.14,
+    BAL.gearDrop.cap,
+    (BAL.gearDrop[z] ?? BAL.gearDrop[1]) +
+      c.enemies.length * BAL.gearDrop.perEnemy,
   );
   if (state.rng.chance(gearChance)) {
     const it = rollLootItem(
@@ -1124,7 +1087,7 @@ export function combatRewards(state) {
   }
 
   let gem = null;
-  const gemChance = z === 3 ? 0.35 : z === 2 ? 0.25 : 0.15;
+  const gemChance = BAL.gemDrop[z] ?? BAL.gemDrop[1];
   if (state.rng.chance(gemChance)) {
     gem = rollGem(state.rng, z, c.enemies.length >= 3);
     state.gems = state.gems || [];

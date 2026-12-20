@@ -1,75 +1,15 @@
 // ============================================================
 // battlefield.js — тактические свойства клеток боевой сетки 2×4,
 // привязка к биомам и стихийные взаимодействия (огонь, трясина, камни).
+// Контент (TILE_META, BIOME_POOLS, SAFE_HERO_TILES) — в content/;
+// здесь только поведение клеток в бою.
 // ============================================================
 
 import { addLog } from "./state.js";
+import { TILE_META, BIOME_POOLS, SAFE_HERO_TILES } from "./data.js";
 
-export const TILE_META = {
-  bush: {
-    name: "Заросли",
-    emoji: "🌿",
-    cls: "tile-bush",
-    eva: 0.15,
-    desc: "+15% уклонения. Вспыхивает от Бомбы и Молнии.",
-  },
-  fire: {
-    name: "Пожар",
-    emoji: "🔥",
-    cls: "tile-fire",
-    desc: "Урон огнём в начале хода и при сдвиге сюда. Тушится Стужей.",
-  },
-  mire: {
-    name: "Трясина",
-    emoji: "🫧",
-    cls: "tile-mire",
-    eva: -0.15,
-    lightningMult: 1.25,
-    desc: "−15% уклонения, +25% урона от Молнии; сдвиг сюда ослабляет врага.",
-  },
-  highground: {
-    name: "Уступ",
-    emoji: "⛰️",
-    cls: "tile-high",
-    acc: 0.1,
-    def: 1,
-    desc: "+10% точности и +1 защиты стоящему на клетке.",
-  },
-  shards: {
-    name: "Острые камни",
-    emoji: "🪨",
-    cls: "tile-shards",
-    eva: -0.05,
-    desc: "−5% уклонения. При сдвиге сюда наносит доп. урон.",
-  },
-  rune: {
-    name: "Древняя руна",
-    emoji: "✨",
-    cls: "tile-rune",
-    crit: 0.15,
-    dmgBonus: 1,
-    desc: "+15% крита и +1 к урону (действует и на врагов).",
-  },
-};
-
-const BIOME_POOLS = {
-  plains: ["bush", "highground"],
-  forest: ["bush", "bush", "highground"],
-  swamp: ["mire", "mire", "bush"],
-  mountain: ["highground", "shards", "shards"],
-  autumn_plains: ["bush", "highground"],
-  autumn_forest: ["bush", "bush", "shards"],
-  autumn_mountain: ["highground", "shards", "shards"],
-  autumn_swamp: ["mire", "mire", "bush"],
-  ash: ["fire", "shards", "bush"],
-  deadwood: ["bush", "mire", "shards"],
-  obsidian: ["shards", "highground", "fire"],
-  blight: ["mire", "mire", "fire"],
-  dungeon: ["rune", "shards", "mire"],
-  boss: ["rune", "fire", "shards"],
-};
-
-const SAFE_HERO_TILES = new Set(["bush", "highground", "rune"]);
+// Реэкспорт для прежних потребителей (валидатор и др.).
+export { TILE_META };
 
 export const tileKey = (row, col) => `${row},${col}`;
 

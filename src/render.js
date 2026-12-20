@@ -7,7 +7,7 @@
 // ============================================================
 
 import { hexKey, hexToPixel, hexDist } from "./hex.js";
-import { TERRAINS, POI_META } from "./data.js";
+import { TERRAINS, POI_META, TILE_HEIGHTS, POI_HEIGHT_BONUS } from "./data.js";
 import { dayPhase, visionRadius } from "./state.js";
 
 const TINT_TARGETS = {
@@ -18,22 +18,7 @@ const TINT_TARGETS = {
 };
 
 const TILT = 0.62; // сжатие Y = наклон камеры (1 = вид сверху, 0.5 = сильнее наклон)
-const TILE_HEIGHTS = {
-  water: 2,
-  plains: 9,
-  forest: 11,
-  swamp: 6,
-  mountain: 24,
-  autumn_plains: 9,
-  autumn_forest: 11,
-  autumn_swamp: 6,
-  autumn_mountain: 24,
-  ash: 9,
-  deadwood: 11,
-  blight: 6,
-  obsidian: 26,
-};
-const POI_HEIGHT_BONUS = { town: 2, dungeon: 4, boss: 10, shrine: 2, lore: 2 };
+// Высоты тайлов и POI — в content/terrains.js (TILE_HEIGHTS, POI_HEIGHT_BONUS).
 const HOVER_LIFT = 7; // подъём тайла под курсором, px
 
 function hash2(q, r) {

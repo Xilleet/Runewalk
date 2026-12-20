@@ -1,0 +1,280 @@
+// ============================================================
+// validate.js — контент-валидатор (дешёвая замена тестам).
+// Ловит самый частый класс ошибок при добавлении контента —
+// опечатки в id/полях: битые ссылки, неизвестные ключи бонусов,
+// недостижимые minZone и т.п.
+//
+// Запуск: страница с ?debug=1 — отчёт в консоль; либо в любой
+// момент из консоли браузера: window.__validate().
+// Возвращает массив строк-ошибок (пустой = всё цело).
+// ============================================================
+
+import {
+  ENEMIES,
+  ZONES,
+  WEAPONS,
+  ARMORS,
+  TRINKETS,
+  GEMS,
+  AFFIXES,
+  UNIQUES,
+  RARITIES,
+  CONSUMABLES,
+  CLASSES,
+  SKILLS,
+  DICE_EVENTS,
+  TERRAINS,
+  TILE_HEIGHTS,
+  BATTLE_PALETTES,
+  BIOME_POOLS,
+  TILE_META,
+  SAFE_HERO_TILES,
+  BAL,
+} from "./content/index.js";
+
+const STATS = ["str", "agi", "int", "vit"];
+const SLOTS = ["weapon", "armor", "trinket"];
+const RARITY_IDS = Object.keys(RARITIES);
+// Ключи бонусов, которые реально суммируются в combat.js (heroCombatStats)
+// и loot.js (mergeBonus). Неизвестный ключ = молчаливая копейка-ошибка.
+const BONUS_KEYS = new Set([
+  "dmgBonus",
+  "acc",
+  "eva",
+  "def",
+  "crit",
+  "pierce",
+  "lifesteal",
+  "stun",
+  "cleave",
+  "thorns",
+  "goldBonus",
+  "regen",
+  "ignite",
+  "knockback",
+  "hazardResist",
+  "focusGain",
+  "focusBonus",
+  "spdBonus",
+  "hpBonus",
+  "stats",
+]);
+const INTENT_TYPES = new Set(["aoe", "heavy", "guard"]);
+const CONSUMABLE_KINDS = new Set([
+  "heal",
+  "bomb",
+  "ap",
+  "vision",
+  "focus",
+  "tool",
+]);
+const MAX_ZONE = Math.max(...Object.keys(ZONES).map(Number));
+
+export function validateContent() {
+  const errs = [];
+  const E = (msg) => errs.push(msg);
+  const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+  const isPair = (v) =>
+    Array.isArray(v) &&
+    v.length === 2 &&
+    v.every(isNum) &&
+    v[0] <= v[1];
+  const checkBonus = (label, bonus) => {
+    for (const [k, v] of Object.entries(bonus || {})) {
+      if (!BONUS_KEYS.has(k)) E(`${label}: неизвестный ключ бонуса "${k}"`);
+      if (k === "stats") {
+        for (const [sk, sv] of Object.entries(v))
+          if (!STATS.includes(sk) || !isNum(sv))
+            E(`${label}: stats.${sk} не «характеристика: число»`);
+      } else if (!isNum(v)) {
+        E(`${label}: бонус "${k}" не число`);
+      }
+    }
+  };
+  const checkZoneNum = (label, z) =>
+    (z != null && z > MAX_ZONE && E(`${label}: minZone=${z} > ${MAX_ZONE} — никогда не выпадет`), z);
+
+  // --- 1. Пулы зон ссылаются на существующих врагов ---
+  for (const [z, cfg] of Object.entries(ZONES)) {
+    for (const [poolName, pool] of Object.entries(cfg.pools || {})) {
+      if (!Array.isArray(pool) || !pool.length) {
+        E(`ZONES[${z}].pools.${poolName}: пустой пул`);
+        continue;
+      }
+      for (const e of pool)
+        if (!ENEMIES[e]) E(`ZONES[${z}].pools.${poolName}: неизвестный враг "${e}"`);
+    }
+    if (!cfg.ambush?.lateTier) E(`ZONES[${z}]: нет ambush.lateTier`);
+    if (!Array.isArray(cfg.dungeonCount)) E(`ZONES[${z}]: нет dungeonCount`);
+    if (!cfg.tier?.min || !cfg.tier?.max)
+      E(`ZONES[${z}]: нет tier.min/max`);
+    if (!cfg.fog?.day || !cfg.fog?.dusk || !cfg.fog?.night)
+      E(`ZONES[${z}]: нет fog.day/dusk/night — туман карты сломается`);
+    if (!cfg.music?.explore || !cfg.music?.combat)
+      E(`ZONES[${z}]: нет music.explore/combat — треки не сменятся`);
+    // Ландшафтные ссылки зоны
+    for (const [base, t] of Object.entries(cfg.terrainMap || {})) {
+      if (!TERRAINS[base])
+        E(`ZONES[${z}].terrainMap: базового ландшафта "${base}" нет`);
+      if (!TERRAINS[t])
+        E(`ZONES[${z}].terrainMap: целевого ландшафта "${t}" нет`);
+    }
+    if (cfg.poiTerrain && !TERRAINS[cfg.poiTerrain])
+      E(`ZONES[${z}].poiTerrain "${cfg.poiTerrain}" не найден в TERRAINS`);
+  }
+
+  // --- 2. Карточки врагов и их поведение ---
+  for (const [id, t] of Object.entries(ENEMIES)) {
+    const L = `ENEMIES.${id}`;
+    if (!isPair(t.dmg)) E(`${L}: dmg не пара [min,max]`);
+    if (!isNum(t.hp) || t.hp <= 0) E(`${L}: hp не положительное число`);
+    if (!isNum(t.xp) || !isNum(t.gold)) E(`${L}: xp/gold не числа`);
+    for (const [k, p] of Object.entries(t.intents || {})) {
+      if (!INTENT_TYPES.has(k))
+        E(`${L}: неизвестный интент "${k}" (aoe|heavy|guard)`);
+      if (!isNum(p) || p < 0 || p > 1) E(`${L}: intents.${k} не вероятность 0..1`);
+    }
+    const total = Object.values(t.intents || {}).reduce((s, p) => s + p, 0);
+    if (total > 1 + 1e-9)
+      E(`${L}: сумма intents=${total.toFixed(2)} > 1 — обычная атака никогда не выпадет`);
+  }
+
+  // --- 3. Классы: стартовая экипировка и скиллы существуют ---
+  for (const [cid, c] of Object.entries(CLASSES)) {
+    const L = `CLASSES.${cid}`;
+    if (!WEAPONS[c.weapon]) E(`${L}: оружия "${c.weapon}" нет`);
+    if (!ARMORS[c.armor]) E(`${L}: доспеха "${c.armor}" нет`);
+    for (const s of c.skills ?? [])
+      if (!SKILLS[s]) E(`${L}: скилл "${s}" не найден`);
+    for (const [sk, sv] of Object.entries(c.stats ?? {}))
+      if (!STATS.includes(sk) || !isNum(sv))
+        E(`${L}: stats.${sk} не «характеристика: число»`);
+  }
+  for (const [sid, sk] of Object.entries(SKILLS)) {
+    if (!isNum(sk.cd) || sk.cd < 0) E(`SKILLS.${sid}: cd не неотрицательное число`);
+    if (typeof sk.needTarget !== "boolean")
+      E(`SKILLS.${sid}: needTarget не boolean`);
+  }
+
+  // --- 4. Предметы: оружие/доспехи/реликвии/уники ---
+  for (const [id, w] of Object.entries(WEAPONS)) {
+    const L = `WEAPONS.${id}`;
+    if (!isPair(w.dmg)) E(`${L}: dmg не пара [min,max]`);
+    if (!STATS.includes(w.stat)) E(`${L}: stat "${w.stat}" не из str/agi/int/vit`);
+    if (!RARITY_IDS.includes(w.rarity)) E(`${L}: неизвестная редкость "${w.rarity}"`);
+    checkZoneNum(L, w.minZone);
+    checkBonus(L, Object.fromEntries(Object.entries(w).filter(([k]) => !["slot","rarity","minZone","name","emoji","dmg","stat","price"].includes(k))));
+  }
+  for (const [id, a] of Object.entries(ARMORS)) {
+    const L = `ARMORS.${id}`;
+    if (!isNum(a.def)) E(`${L}: def не число`);
+    if (!RARITY_IDS.includes(a.rarity)) E(`${L}: неизвестная редкость "${a.rarity}"`);
+    checkZoneNum(L, a.minZone);
+    checkBonus(L, Object.fromEntries(Object.entries(a).filter(([k]) => !["slot","rarity","minZone","name","emoji","def","price"].includes(k))));
+  }
+  for (const [id, t] of Object.entries(TRINKETS)) {
+    const L = `TRINKETS.${id}`;
+    if (!t.bonus) E(`${L}: нет поля bonus`);
+    else checkBonus(L, t.bonus);
+    checkZoneNum(L, t.minZone);
+  }
+  for (const [i, u] of UNIQUES.entries()) {
+    const L = `UNIQUES[${i}] «${u.name}»`;
+    if (!SLOTS.includes(u.slot)) E(`${L}: slot "${u.slot}" не из weapon/armor/trinket`);
+    if (u.slot === "weapon" && !isPair(u.dmg)) E(`${L}: dmg не пара [min,max]`);
+    if (u.slot === "weapon" && !STATS.includes(u.stat))
+      E(`${L}: stat "${u.stat}" не из str/agi/int/vit`);
+    if (!RARITY_IDS.includes(u.rarity)) E(`${L}: неизвестная редкость "${u.rarity}"`);
+    checkZoneNum(L, u.minZone);
+  }
+
+  // --- 5. Аффиксы ---
+  for (const a of AFFIXES) {
+    const L = `AFFIX «${a.prefix}»`;
+    if (!Array.isArray(a.slots) || !a.slots.length)
+      E(`${L}: обязательное поле slots пусто — аффикс выпадет только на тринкетах`);
+    else
+      for (const s of a.slots)
+        if (!SLOTS.includes(s)) E(`${L}: слот "${s}" не из weapon/armor/trinket`);
+    checkZoneNum(L, a.minZone);
+    checkBonus(L, a.bonus);
+  }
+
+  // --- 6. Камни ---
+  for (const [id, g] of Object.entries(GEMS)) {
+    const L = `GEMS.${id}`;
+    if (g.kind === "simple") {
+      if (!g.weapon || !Object.keys(g.weapon).length)
+        E(`${L} (simple): нет эффектов weapon — в оружии камень пуст`);
+      if (!g.other || !Object.keys(g.other).length)
+        E(`${L} (simple): нет эффектов other — в броне/реликвии камень пуст`);
+      checkBonus(`${L}.weapon`, g.weapon);
+      checkBonus(`${L}.other`, g.other);
+    } else if (g.kind === "weird") {
+      if (!g.all) E(`${L} (weird): нет эффектов all`);
+      else checkBonus(`${L}.all`, g.all);
+    } else {
+      E(`${L}: kind "${g.kind}" не simple|weird`);
+    }
+    checkZoneNum(L, g.minZone);
+  }
+
+  // --- 7. Расходники ---
+  for (const [id, c] of Object.entries(CONSUMABLES)) {
+    const L = `CONSUMABLES.${id}`;
+    if (!CONSUMABLE_KINDS.has(c.kind))
+      E(`${L}: неизвестный kind "${c.kind}" — game.js его не применит`);
+    if (c.kind === "heal" && !isNum(c.heal)) E(`${L} (heal): heal не число`);
+    if (c.kind === "bomb" && !isPair(c.dmg)) E(`${L} (bomb): dmg не пара [min,max]`);
+    if (c.kind === "ap" && !isNum(c.ap)) E(`${L} (ap): ap не число`);
+    if (c.kind === "vision" && !isNum(c.radius)) E(`${L} (vision): radius не число`);
+    if (c.kind === "focus" && !isNum(c.focus)) E(`${L} (focus): focus не число`);
+    if (!isNum(c.price)) E(`${L}: price не число`);
+  }
+
+  // --- 8. Кубиковые события ---
+  for (const ev of DICE_EVENTS) {
+    const L = `DICE_EVENTS «${ev.id}»`;
+    if (!STATS.includes(ev.stat)) E(`${L}: stat "${ev.stat}" не из str/agi/int/vit`);
+    if (!isNum(ev.dice) || ev.dice < 1) E(`${L}: dice не положительное число`);
+    if (!isNum(ev.need) || ev.need < 1) E(`${L}: need не положительное число`);
+    if (ev.dice < ev.need) E(`${L}: need=${ev.need} > dice=${ev.dice} — событие непроходимо`);
+    if (ev.success?.item && !CONSUMABLES[ev.success.item])
+      E(`${L}: success.item "${ev.success.item}" нет в CONSUMABLES`);
+    for (const [k, v] of Object.entries(ev.success || {}))
+      if (!["gold", "xp", "item"].includes(k))
+        E(`${L}: success.${k} не поддерживается (gold|xp|item)`);
+      else if (k !== "item" && !isNum(v))
+        E(`${L}: success.${k} не число`);
+    for (const [k, v] of Object.entries(ev.fail || {}))
+      if (!["gold", "hpEach"].includes(k) || !isNum(v))
+        E(`${L}: fail.${k} не поддерживается или не число (gold|hpEach)`);
+  }
+
+  // --- 9. Баланс: ссылки босс-пати и городов ---
+  for (const id of BAL.bossParty ?? [])
+    if (!ENEMIES[id]) E(`BAL.bossParty: неизвестный враг "${id}"`);
+  for (const z of Object.keys(BAL.townTierBonus ?? {}))
+    if (!ZONES[z]) E(`BAL.townTierBonus: зоны "${z}" нет в ZONES`);
+  for (const [z, p] of Object.entries(BAL.gearDrop ?? {}))
+    if (isNum(z) && Number(z) > MAX_ZONE)
+      E(`BAL.gearDrop.${z}: зоны не существует — шанс недостижим`);
+
+  // --- 10. Рендер: высоты, палитры и пулы боевых клеток ---
+  for (const t of Object.keys(TERRAINS))
+    if (!TILE_HEIGHTS[t]) E(`TILE_HEIGHTS: у ландшафта "${t}" нет высоты`);
+  for (const b of Object.keys(BATTLE_PALETTES))
+    if (!TERRAINS[b] && b !== "boss" && b !== "dungeon")
+      E(`BATTLE_PALETTES: биом "${b}" не ландшафт и не boss/dungeon`);
+  for (const [b, pool] of Object.entries(BIOME_POOLS)) {
+    if (!TERRAINS[b] && b !== "boss" && b !== "dungeon")
+      E(`BIOME_POOLS: биом "${b}" не ландшафт и не boss/dungeon`);
+    for (const tile of pool)
+      if (!TILE_META[tile])
+        E(`BIOME_POOLS.${b}: типа клетки "${tile}" нет в TILE_META`);
+  }
+  for (const t of SAFE_HERO_TILES)
+    if (!TILE_META[t]) E(`SAFE_HERO_TILES: типа клетки "${t}" нет в TILE_META`);
+
+  return errs;
+}

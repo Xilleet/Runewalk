@@ -23,6 +23,8 @@ import {
   NIGHT_FLAVOR,
   BOSS_WARN_TURN,
   SKILLS,
+  ZONES,
+  BAL,
 } from "./data.js";
 import { hexKey, hexNeighbors, hexDist } from "./hex.js";
 import {
@@ -195,22 +197,11 @@ export class Game {
   handleArrival(cell) {
     const s = this.state;
     const key = hexKey(cell.q, cell.r);
-    if (cell.zone === 2 && !s.enteredZone2) {
-      s.enteredZone2 = true;
-      addLog(
-        s,
-        "🍂 Отряд ступает в Осенние земли (Уровень 2). Багровая листва кружит над тропами, враги крепче, а добыча богаче!",
-        "epic",
-      );
-      this.toast("🍂 Вы вошли в Осенние земли (Уровень 2)!");
-    } else if (cell.zone === 3 && !s.enteredZone3) {
-      s.enteredZone3 = true;
-      addLog(
-        s,
-        "🌋 Отряд пересекает чёрную границу и входит в Проклятые земли (Уровень 3). Цитадель Лича близко!",
-        "epic",
-      );
-      this.toast("⚠️ Вы вошли в Проклятые земли (Уровень 3)!");
+    const zc = ZONES[cell.zone || 1];
+    if (zc?.entry && !s.enteredZones.has(cell.zone)) {
+      s.enteredZones.add(cell.zone);
+      addLog(s, zc.entry.log, zc.entry.cls || "epic");
+      this.toast(zc.entry.toast);
     }
     switch (cell.poi) {
       case "town":
@@ -218,7 +209,7 @@ export class Game {
           const z = cell.zone || 1;
           const tier = Math.min(
             4,
-            1 + Math.floor((s.turn - 1) / 8) + (z === 3 ? 2 : z === 2 ? 1 : 0),
+            1 + Math.floor((s.turn - 1) / 8) + (BAL.townTierBonus[z] || 0),
           );
           cell.shop = [
             rollLootItem(s.rng, tier, z >= 2 ? "rare" : "uncommon", z),
@@ -244,7 +235,7 @@ export class Game {
           "👑 Врата Цитадели распахиваются. Лич-Король поднимается с трона…",
           "epic",
         );
-        this.beginCombat(["skeleton", "skeleton", "lich"], { boss: true });
+        this.beginCombat(BAL.bossParty, { boss: true });
         return;
       case "shrine":
         if (cell.used) {
@@ -800,7 +791,9 @@ export class Game {
   hasForge() {
     const s = this.state;
     const cell = s.map.cells.get(s.townKey);
-    return s.phase === "town" && !!cell && (cell.zone || 1) >= 2;
+    return (
+      s.phase === "town" && !!cell && ZONES[cell.zone || 1]?.hasForge === true
+    );
   }
 
   salvageStashItem(stashIdx) {
