@@ -71,7 +71,7 @@ export const ENEMIES = {
     xp: 9,
     gold: 5,
     tier: 2,
-    skills: { heavy: 0.26 },
+    skills: { pull: 0.35, heavy: 0.2 },
   },
   skeleton: {
     name: "Скелет",
@@ -104,7 +104,8 @@ export const ENEMIES = {
     gold: 14,
     tier: 2,
     front: true,
-    skills: { guard: 0.16, heavy: 0.16 },
+    pierce: 1,
+    skills: { snipe: 0.32, guard: 0.16, heavy: 0.16 },
   },
   wraith: {
     name: "Призрак",
@@ -120,7 +121,7 @@ export const ENEMIES = {
     gold: 15,
     tier: 3,
     undead: true,
-    skills: { aoe: 0.28, heavy: 0.17 },
+    skills: { drain_focus: 0.35, curse: 0.2, aoe: 0.18 },
   },
   troll: {
     name: "Пещерный тролль",
@@ -136,7 +137,8 @@ export const ENEMIES = {
     gold: 18,
     tier: 3,
     front: true,
-    skills: { heavy: 0.32, guard: 0.14 },
+    regen: 3,
+    skills: { stun: 0.28, push: 0.26, guard: 0.14 },
   },
   ghoul: {
     name: "Упырь",
@@ -153,7 +155,8 @@ export const ENEMIES = {
     tier: 3,
     front: true,
     undead: true,
-    skills: { heavy: 0.26 },
+    lifesteal: 0.35,
+    skills: { heavy: 0.28, snipe: 0.2 },
   },
   gargoyle: {
     name: "Горгулья",
@@ -169,7 +172,8 @@ export const ENEMIES = {
     gold: 16,
     tier: 3,
     front: true,
-    skills: { guard: 0.3, heavy: 0.25 },
+    thorns: 2,
+    skills: { guard: 0.32, heavy: 0.24 },
   },
   cultist: {
     name: "Чернокнижник",
@@ -184,7 +188,7 @@ export const ENEMIES = {
     xp: 21,
     gold: 18,
     tier: 3,
-    skills: { aoe: 0.35, heavy: 0.25 },
+    skills: { ignite: 0.35, curse: 0.25, aoe: 0.2 },
   },
   boar: {
     name: "Дикий вепрь",
@@ -200,7 +204,7 @@ export const ENEMIES = {
     gold: 8,
     tier: 2,
     front: true,
-    skills: { heavy: 0.4 },
+    skills: { push: 0.38, heavy: 0.2 },
   },
   crow: {
     name: "Ворон-падальщик",
@@ -215,7 +219,7 @@ export const ENEMIES = {
     xp: 12,
     gold: 9,
     tier: 2,
-    skills: { aoe: 0.25, heavy: 0.15 },
+    skills: { snipe: 0.3, aoe: 0.2, heavy: 0.15 },
   },
   stag: {
     name: "Рогатый страж",
@@ -231,7 +235,7 @@ export const ENEMIES = {
     gold: 10,
     tier: 2,
     front: true,
-    skills: { heavy: 0.3, guard: 0.15 },
+    skills: { push: 0.28, guard: 0.18, heavy: 0.18 },
   },
   leshy: {
     name: "Осенний леший",
@@ -247,7 +251,8 @@ export const ENEMIES = {
     gold: 15,
     tier: 3,
     front: true,
-    skills: { guard: 0.38, heavy: 0.3 },
+    regen: 2,
+    skills: { pull: 0.32, guard: 0.28, heavy: 0.15 },
   },
   bog_witch: {
     name: "Болотная ведьма",
@@ -262,7 +267,7 @@ export const ENEMIES = {
     xp: 17,
     gold: 16,
     tier: 3,
-    skills: { aoe: 0.35, heavy: 0.25 },
+    skills: { curse: 0.34, ignite: 0.28, aoe: 0.18 },
   },
   reaver: {
     name: "Мятежный латник",
@@ -278,7 +283,7 @@ export const ENEMIES = {
     gold: 20,
     tier: 3,
     front: true,
-    skills: { heavy: 0.32, guard: 0.2 },
+    skills: { line: 0.34, heavy: 0.22, guard: 0.15 },
   },
   death_knight: {
     name: "Рыцарь смерти",
@@ -295,7 +300,9 @@ export const ENEMIES = {
     tier: 4,
     front: true,
     undead: true,
-    skills: { heavy: 0.35, guard: 0.15 },
+    lifesteal: 0.25,
+    pierce: 2,
+    skills: { line: 0.28, heavy: 0.26, guard: 0.15 },
   },
   lich: {
     name: "Лич-Король",
@@ -312,6 +319,6 @@ export const ENEMIES = {
     tier: 9,
     undead: true,
     boss: true,
-    skills: { aoe: 0.35, heavy: 0.27 },
+    skills: { summon: 0.28, ignite: 0.22, drain_focus: 0.18, aoe: 0.18 },
   },
 };

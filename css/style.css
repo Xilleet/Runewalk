@@ -596,9 +596,21 @@ kbd {
 }
 .bu-intent.heavy { background: #2c1215; border-color: #a8423b; color: #ff8e85; }
 .bu-intent.aoe   { background: #25132e; border-color: #7d4ca3; color: #dcb8ff; }
-.bu-intent.guard { background: #13202d; border-color: #46698c; color: #9bc8f5; }
-.bu-intent.stun  { background: #241f10; border-color: #8a6a25; color: var(--gold-bright); }
-.bu-badge.weak   { color: #9ed8ff; border-color: #447294; }
+.bu-intent.guard  { background: #13202d; border-color: #46698c; color: #9bc8f5; }
+.bu-intent.stun   { background: #241f10; border-color: #8a6a25; color: var(--gold-bright); }
+.bu-intent.ignite { background: #331712; border-color: #c9582e; color: #ffab7d; }
+.bu-intent.curse  { background: #142230; border-color: #447294; color: #9ed8ff; }
+.bu-intent.summon { background: #241530; border-color: #8659b5; color: #ddbaff; }
+.bu-badge.weak    { color: #9ed8ff; border-color: #447294; }
+.bu-badge.stun    { color: var(--gold-bright); border-color: #8a6a25; }
+.bu-badge.passive { color: #d8c8ad; border-color: #5c5342; }
+.battle-unit.danger-lane:not(.dead),
+.battle-unit.danger-target:not(.dead),
+.grid-empty.danger-lane {
+  outline: 2px dashed rgba(224, 88, 80, 0.85);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 14px rgba(224, 88, 80, 0.28);
+}
 .btn.skill-btn   { border-color: #4b5d82; background: linear-gradient(180deg, #27324a, #1d2538); }
 .bu-chance.good { color: #8fe070; border-color: #4c733d; }
 .bu-chance.mid  { color: var(--gold-bright); border-color: #705b24; }

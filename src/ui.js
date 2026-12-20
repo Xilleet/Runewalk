@@ -34,6 +34,7 @@ import {
   SKILLS,
   ZONES,
   BATTLE_PALETTES,
+  ENEMIES,
 } from "./data.js";
 import {
   getItem,
@@ -847,7 +848,8 @@ export function createView(game) {
     }
 
     const act = activeUnit(s);
-    const heroTurn = act && act.kind === "hero" && !c.over && !c.busy;
+    const heroTurn =
+      act && act.kind === "hero" && !act.ref.stunned && !c.over && !c.busy;
     if (!heroTurn) {
       moveMode = false;
       focusMode = false;
@@ -855,6 +857,15 @@ export function createView(game) {
       focusMode = false;
     }
     const canMoveHero = !!(heroTurn && moveMode);
+    if (c.busy || c.over) {
+      els.battleRoot
+        .querySelectorAll(
+          ".battle-grid.heroes .danger-lane, .battle-grid.heroes .danger-target",
+        )
+        .forEach((node) => {
+          node.classList.remove("danger-lane", "danger-target");
+        });
+    }
 
     const heroSideUnits = [...s.party, ...(c.allies || [])];
     const gridSig =
@@ -913,6 +924,14 @@ export function createView(game) {
       const badges = [];
       if (h.defending)
         badges.push('<span class="bu-badge" title="Защита: урон ÷2">🛡️</span>');
+      if (h.weakened)
+        badges.push(
+          '<span class="bu-badge weak" title="Порча: −40% урона следующей атаки">❄️−40%</span>',
+        );
+      if (h.stunned)
+        badges.push(
+          '<span class="bu-badge stun" title="Оглушён: пропустит следующий ход">💫</span>',
+        );
       if (cover.covered) {
         const pct = Math.round(cover.reduction * 100);
         badges.push(
@@ -947,8 +966,30 @@ export function createView(game) {
         delete el.dataset.hint;
       }
 
+      const eMeta = ENEMIES[e.id];
       const badges = [];
       if (e.defending) badges.push('<span class="bu-badge">🛡️</span>');
+      if (eMeta?.thorns) {
+        badges.push(
+          `<span class="bu-badge passive" title="Шипы: возвращает ${eMeta.thorns} урона при попадании">🌵${eMeta.thorns}</span>`,
+        );
+      }
+      if (eMeta?.lifesteal) {
+        const pct = Math.round(eMeta.lifesteal * 100);
+        badges.push(
+          `<span class="bu-badge passive" title="Вампиризм: лечится на ${pct}% от урона">🩸</span>`,
+        );
+      }
+      if (eMeta?.pierce) {
+        badges.push(
+          `<span class="bu-badge passive" title="Пробитие брони: ${eMeta.pierce}">🗡️${eMeta.pierce}</span>`,
+        );
+      }
+      if (eMeta?.regen) {
+        badges.push(
+          `<span class="bu-badge passive" title="Регенерация: +${eMeta.regen} ОЗ в начале хода">💚${eMeta.regen}</span>`,
+        );
+      }
       if (cover.covered) {
         const pct = Math.round(cover.reduction * 100);
         badges.push(
@@ -963,8 +1004,14 @@ export function createView(game) {
       el.querySelector(".bu-badges").innerHTML = badges.join("");
 
       const intentEl = el.querySelector(".bu-intent");
+      delete el.dataset.targetLane;
+      delete el.dataset.targetUid;
+      delete el.dataset.targetAll;
       if (intentEl) {
         const prev = !dead ? getIntentPreview(s, e) : null;
+        if (prev?.target) {
+          el.dataset.targetUid = prev.target.uid || prev.target.id;
+        }
         if (!prev) {
           intentEl.className = "bu-intent hidden";
         } else if (prev.type === "stunned") {
@@ -975,18 +1022,56 @@ export function createView(game) {
           intentEl.className = "bu-intent guard";
           intentEl.textContent = "🛡️ Блок";
           intentEl.title = "Уйдёт в оборону и восстановит немного ОЗ";
+        } else if (prev.type === "summon") {
+          intentEl.className = "bu-intent summon";
+          intentEl.textContent = "🪦 Призовёт";
+          intentEl.title = "Призовёт скелета в свободную клетку";
         } else if (prev.type === "move") {
           intentEl.className = "bu-intent move";
           intentEl.textContent = prev.label;
           intentEl.title = "В свой ход сменит клетку на боевой сетке";
         } else if (prev.type === "aoe") {
+          el.dataset.targetAll = "1";
           intentEl.className = "bu-intent aoe";
           intentEl.textContent = `☠️ ${prev.min}–${prev.max} всем`;
           intentEl.title = `Массовая атака по всему отряду (~${prev.min}–${prev.max} ОЗ)`;
+        } else if (prev.type === "line") {
+          el.dataset.targetLane = String(prev.col);
+          intentEl.className = "bu-intent aoe";
+          intentEl.textContent = `⚡ ${prev.min}–${prev.max} [л.${prev.col + 1}]`;
+          intentEl.title = `Удар по линии ${prev.col + 1} (Авангард и Тыл, сквозь прикрытие): ~${prev.min}–${prev.max} ОЗ`;
         } else if (prev.type === "heavy") {
           intentEl.className = "bu-intent heavy";
           intentEl.textContent = `💥 ${prev.min}–${prev.max} → ${prev.target.emoji}`;
           intentEl.title = `Мощный удар по ${prev.target.name}: ${prev.min}–${prev.max} ОЗ`;
+        } else if (prev.type === "push") {
+          intentEl.className = "bu-intent heavy";
+          intentEl.textContent = `🔨 ${prev.min}–${prev.max} → ${prev.target.emoji}`;
+          intentEl.title = `Таран по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): отбросит в тыл или столкнёт с союзником сзади`;
+        } else if (prev.type === "pull") {
+          intentEl.className = "bu-intent move";
+          intentEl.textContent = `🪝 ${prev.min}–${prev.max} → ${prev.target.emoji}`;
+          intentEl.title = `Вытянет ${prev.target.name} из тыла в авангард сквозь прикрытие (${prev.min}–${prev.max} ОЗ)`;
+        } else if (prev.type === "snipe") {
+          intentEl.className = "bu-intent heavy";
+          intentEl.textContent = `🗡️ ${prev.min}–${prev.max} → ${prev.target.emoji}`;
+          intentEl.title = `Удар в обход прикрытия по ${prev.target.name}: ${prev.min}–${prev.max} ОЗ`;
+        } else if (prev.type === "ignite") {
+          intentEl.className = "bu-intent ignite";
+          intentEl.textContent = `🔥 ${prev.min}–${prev.max} → ${prev.target.emoji}`;
+          intentEl.title = `Поджог по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): воспламенит клетку под целью`;
+        } else if (prev.type === "curse") {
+          intentEl.className = "bu-intent curse";
+          intentEl.textContent = `❄️ ${prev.min}–${prev.max} → ${prev.target.emoji}`;
+          intentEl.title = `Порча по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): ослабит следующую атаку на 40%`;
+        } else if (prev.type === "drain_focus") {
+          intentEl.className = "bu-intent aoe";
+          intentEl.textContent = `🌀 ${prev.min}–${prev.max} −⚡ → ${prev.target.emoji}`;
+          intentEl.title = `Похищение ясности по ${prev.target.name} (${prev.min}–${prev.max} ОЗ, сквозь прикрытие): сожжёт 1 ⚡ Фокуса`;
+        } else if (prev.type === "stun") {
+          intentEl.className = "bu-intent stun";
+          intentEl.textContent = `💫 ${prev.min}–${prev.max} → ${prev.target.emoji}`;
+          intentEl.title = `Оглушающий удар по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): 55% шанс оглушить на 1 ход`;
         } else {
           intentEl.className = "bu-intent atk";
           intentEl.textContent = `⚔️ ${prev.min}–${prev.max} → ${prev.target.emoji}`;
@@ -1080,7 +1165,9 @@ export function createView(game) {
             : focusMode
               ? `⚡ Фокус включён: усилены атака/приёмы или ⚡ Рывок без траты хода`
               : `Выберите цель и действие`
-          : `${esc(act ? act.ref.name : "Враг")} готовится к действию…`;
+          : act?.kind === "hero" && act.ref.stunned
+            ? `💫 ${esc(act.ref.name)} оглушён и пропускает ход…`
+            : `${esc(act ? act.ref.name : "Враг")} готовится к действию…`;
     battleDefaultStatus = status;
     const statusEl = els.battleRoot.querySelector(".battle-status");
     statusEl.textContent = status;
@@ -1278,6 +1365,8 @@ export function createView(game) {
           );
           if (ev.healed) spawnFloat(ev.a, `+${ev.healed} ОЗ`, "heal");
           if (ev.focusGained) spawnFloat(ev.a, `+${ev.focusGained} ⚡`, "crit");
+          if (ev.focusDrained)
+            spawnFloat(ev.t, `−${ev.focusDrained} ⚡`, "dmg");
           if (ev.stunned) spawnFloat(ev.t, "💫 Оглушён!", "crit");
           if (ev.thornsDmg) {
             pulseClass(ev.a, "fx-hit", 380);
@@ -1334,6 +1423,10 @@ export function createView(game) {
       sfx.defend();
       pulseClass(ev.t, "fx-heal", 400);
       spawnFloat(ev.t, ev.heal > 0 ? `🛡️ +${ev.heal} ОЗ` : "🛡️ Защита", "heal");
+    } else if (ev.type === "hero_stun") {
+      sfx.miss();
+      pulseClass(ev.t, "fx-hit", 380);
+      spawnFloat(ev.t, "💫 Оглушён!", "crit");
     } else if (ev.type === "move") {
       sfx.step();
       pulseClass(ev.t, "fx-move", 340);
@@ -2844,6 +2937,27 @@ export function createView(game) {
     }
     const laneNode = e.target.closest("[data-lane]");
     if (laneNode) setLaneHighlight(laneNode, true);
+    const enemyLine = e.target.closest("[data-target-lane]");
+    if (enemyLine) {
+      els.battleRoot
+        .querySelectorAll(
+          `.battle-grid.heroes [data-lane="${enemyLine.dataset.targetLane}"]`,
+        )
+        .forEach((node) => node.classList.add("danger-lane"));
+    }
+    const enemySingle = e.target.closest("[data-target-uid]");
+    if (enemySingle) {
+      const targetNode = els.battleRoot.querySelector(
+        `.battle-grid.heroes .battle-unit[data-uid="${enemySingle.dataset.targetUid}"]:not(.dead)`,
+      );
+      if (targetNode) targetNode.classList.add("danger-target");
+    }
+    const enemyAll = e.target.closest("[data-target-all]");
+    if (enemyAll) {
+      els.battleRoot
+        .querySelectorAll(".battle-grid.heroes .battle-unit:not(.dead)")
+        .forEach((node) => node.classList.add("danger-target"));
+    }
     const hinted = e.target.closest("[data-hint]");
     const statusEl = els.battleRoot.querySelector(".battle-status");
     if (!statusEl || !hinted?.dataset.hint) return;
@@ -2863,6 +2977,27 @@ export function createView(game) {
     const toLane = e.relatedTarget?.closest?.("[data-lane]");
     if (fromLane && fromLane !== toLane) {
       setLaneHighlight(fromLane, false);
+    }
+    const fromLine = e.target.closest("[data-target-lane]");
+    const toLine = e.relatedTarget?.closest?.("[data-target-lane]");
+    if (fromLine && fromLine !== toLine) {
+      els.battleRoot
+        .querySelectorAll(".battle-grid.heroes .danger-lane")
+        .forEach((node) => node.classList.remove("danger-lane"));
+    }
+    const fromSingle = e.target.closest("[data-target-uid]");
+    const toSingle = e.relatedTarget?.closest?.("[data-target-uid]");
+    if (fromSingle && fromSingle !== toSingle) {
+      els.battleRoot
+        .querySelectorAll(".battle-grid.heroes .danger-target")
+        .forEach((node) => node.classList.remove("danger-target"));
+    }
+    const fromAll = e.target.closest("[data-target-all]");
+    const toAll = e.relatedTarget?.closest?.("[data-target-all]");
+    if (fromAll && fromAll !== toAll) {
+      els.battleRoot
+        .querySelectorAll(".battle-grid.heroes .danger-target")
+        .forEach((node) => node.classList.remove("danger-target"));
     }
     const fromHint = e.target.closest("[data-hint]");
     const toHint = e.relatedTarget?.closest?.("[data-hint]");
@@ -3384,7 +3519,8 @@ export function createView(game) {
         !c.over &&
         !c.busy &&
         act &&
-        act.kind === "hero"
+        act.kind === "hero" &&
+        !act.ref.stunned
       );
       if (e.code === "Escape") {
         if (moveMode) {

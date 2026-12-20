@@ -216,6 +216,19 @@ function pickEnemyMoveDest(state, enemy) {
   return best;
 }
 
+const ENEMY_INTENT_MODS = {
+  attack: { mult: 1.0, ignoreCover: false },
+  heavy: { mult: BAL.heavyMult, ignoreCover: false },
+  push: { mult: 0.85, ignoreCover: false },
+  pull: { mult: 0.75, ignoreCover: true },
+  snipe: { mult: 0.9, ignoreCover: true },
+  line: { mult: 0.8, ignoreCover: true },
+  ignite: { mult: 0.7, ignoreCover: false },
+  curse: { mult: 0.75, ignoreCover: false },
+  drain_focus: { mult: 0.7, ignoreCover: true },
+  stun: { mult: 0.85, ignoreCover: false },
+};
+
 export function rollEnemyIntent(state, enemy) {
   if (enemy.hp <= 0) return { type: "done" };
   if (enemy.stunned) return { type: "stunned" };
@@ -259,17 +272,58 @@ export function rollEnemyIntent(state, enemy) {
     }
   }
 
-  const aliveAllies = (state.combat?.allies || []).filter((a) => a.hp > 0);
-  let target = null;
-  if (type === "attack" || type === "heavy") {
-    if (aliveAllies.length && rng.chance(0.7)) {
-      target = rng.pick(aliveAllies);
-    } else if (rng.chance(0.6)) {
-      target = alive.reduce((a, b) => (a.hp <= b.hp ? a : b));
-    } else {
-      target = rng.pick(alive);
-    }
+  const c = state.combat;
+  const aliveEnemies = (c?.enemies || []).filter((e) => e.hp > 0);
+  if (type === "summon" && aliveEnemies.length >= 4) type = "attack";
+
+  if (type === "guard" || type === "aoe" || type === "summon") {
+    return { type, targetId: null };
   }
+
+  const aliveAllies = (c?.allies || []).filter((a) => a.hp > 0);
+  const allHeroSide = [...alive, ...aliveAllies];
+
+  if (type === "line") {
+    const colCounts = new Map();
+    for (const u of allHeroSide) {
+      if (!u.grid) continue;
+      colCounts.set(u.grid.col, (colCounts.get(u.grid.col) || 0) + 1);
+    }
+    const cols = [...colCounts.entries()].sort((a, b) => b[1] - a[1]);
+    const topCount = cols[0]?.[1] || 0;
+    const bestCols = cols.filter(([, n]) => n === topCount).map(([col]) => col);
+    const targetCol = bestCols.length ? rng.pick(bestCols) : 0;
+    return { type, targetCol, targetId: null };
+  }
+
+  let target = null;
+  if (type === "drain_focus") {
+    const focused = alive.filter((h) => (h.focus || 0) > 0);
+    target = focused.length ? rng.pick(focused) : rng.pick(alive);
+  } else if (type === "push") {
+    const front = allHeroSide.filter((u) => u.grid?.row === 0);
+    target = front.length ? rng.pick(front) : rng.pick(allHeroSide);
+  } else if (type === "pull") {
+    const back = allHeroSide.filter((u) => u.grid?.row === 1);
+    target = back.length ? rng.pick(back) : rng.pick(allHeroSide);
+  } else if (type === "snipe") {
+    const back = alive.filter((h) => h.grid?.row === 1);
+    target = back.length
+      ? rng.pick(back)
+      : alive.reduce((a, b) => (a.hp <= b.hp ? a : b));
+  } else if (type === "ignite") {
+    const notBurning = allHeroSide.filter(
+      (u) => getTileAt(c, "hero", u)?.type !== "fire",
+    );
+    target = notBurning.length ? rng.pick(notBurning) : rng.pick(allHeroSide);
+  } else if (aliveAllies.length && rng.chance(0.7)) {
+    target = rng.pick(aliveAllies);
+  } else if (rng.chance(0.6)) {
+    target = alive.reduce((a, b) => (a.hp <= b.hp ? a : b));
+  } else {
+    target = rng.pick(alive);
+  }
+
   return { type, targetId: target ? target.uid || target.id : null };
 }
 
@@ -291,6 +345,7 @@ export function getIntentPreview(state, enemy) {
   if (!intent || intent.type === "done") return null;
   if (enemy.stunned || intent.type === "stunned") return { type: "stunned" };
   if (intent.type === "guard") return { type: "guard" };
+  if (intent.type === "summon") return { type: "summon" };
   if (intent.type === "move") {
     const label = intent.fromFire
       ? "🔥 Уйдёт с огня"
@@ -301,30 +356,55 @@ export function getIntentPreview(state, enemy) {
   }
 
   const weak = enemy.weakened ? BAL.weakenedMult : 1.0;
+  const eTile = getTileMods(state.combat, "enemy", enemy);
+
   if (intent.type === "aoe") {
     const min = Math.max(
       1,
-      Math.round((enemy.dmg[0] + enemy.bonus) * BAL.aoeMult * weak),
+      Math.round(
+        (enemy.dmg[0] + enemy.bonus + eTile.dmgBonus) * BAL.aoeMult * weak,
+      ),
     );
     const max = Math.max(
       1,
-      Math.round((enemy.dmg[1] + enemy.bonus) * BAL.aoeMult * weak),
+      Math.round(
+        (enemy.dmg[1] + enemy.bonus + eTile.dmgBonus) * BAL.aoeMult * weak,
+      ),
     );
     return { type: "aoe", min, max };
+  }
+
+  const mod = ENEMY_INTENT_MODS[intent.type] || ENEMY_INTENT_MODS.attack;
+  if (intent.type === "line") {
+    const min = Math.max(
+      1,
+      Math.round(
+        (enemy.dmg[0] + enemy.bonus + eTile.dmgBonus) * mod.mult * weak,
+      ),
+    );
+    const max = Math.max(
+      1,
+      Math.round(
+        (enemy.dmg[1] + enemy.bonus + eTile.dmgBonus) * mod.mult * weak,
+      ),
+    );
+    return { type: "line", min, max, col: intent.targetCol ?? 0 };
   }
 
   const target = findHeroSideTarget(state, intent.targetId);
   if (!target) return null;
 
-  const eTile = getTileMods(state.combat, "enemy", enemy);
+  const pierce = ENEMIES[enemy.id]?.pierce || 0;
   const tTile = getTileMods(state.combat, "hero", target);
-  const mult = intent.type === "heavy" ? BAL.heavyMult : 1.0;
   const d = target.summon ? { def: target.def } : heroCombatStats(target);
-  const cover = getCoverInfo(state, "hero", target);
+  const effDef = Math.max(0, d.def + tTile.def - pierce);
+  const cover = mod.ignoreCover
+    ? { covered: false, reduction: 0 }
+    : getCoverInfo(state, "hero", target);
   const calc = (raw) => {
     let val = Math.max(
       1,
-      Math.round((raw + eTile.dmgBonus) * mult * weak) - (d.def + tTile.def),
+      Math.round((raw + eTile.dmgBonus) * mod.mult * weak) - effDef,
     );
     if (target.defending) val = Math.ceil(val / 2);
     if (cover.covered)
@@ -363,6 +443,8 @@ export function startCombat(state, enemyIds, opts = {}) {
   for (const h of state.party) {
     h.cds = {};
     h.defending = false;
+    h.weakened = false;
+    h.stunned = false;
   }
   state.combat = {
     enemies,
@@ -421,6 +503,16 @@ function startUnitTurn(state, u) {
   if (u.kind === "hero" && u.ref.cds) {
     for (const k of Object.keys(u.ref.cds)) {
       if (u.ref.cds[k] > 0) u.ref.cds[k]--;
+    }
+  } else if (u.kind === "enemy" && u.ref.hp > 0) {
+    const eRegen = ENEMIES[u.ref.id]?.regen || 0;
+    if (eRegen > 0 && u.ref.hp < u.ref.maxHp) {
+      const healed = Math.min(u.ref.maxHp - u.ref.hp, eRegen);
+      u.ref.hp += healed;
+      state.combat?.log.push({
+        text: `💚 ${u.ref.name} восстанавливает +${healed} ОЗ.`,
+        cls: "cl-hit",
+      });
     }
   }
   const resist =
@@ -618,10 +710,12 @@ export function previewHeroAction(
     ? { covered: false, reduction: 0 }
     : getCoverInfo(state, "enemy", targetEnemy);
 
+  const weakMult = hero.weakened ? BAL.weakenedMult : 1.0;
   const calcDmg = (baseVal) => {
     let dmg = Math.max(
       1,
-      Math.round((baseVal + a.bonus + aTile.dmgBonus) * dmgMult) - effDef,
+      Math.round((baseVal + a.bonus + aTile.dmgBonus) * dmgMult * weakMult) -
+        effDef,
     );
     if (targetEnemy.defending) dmg = Math.ceil(dmg / 2);
     if (cover.covered)
@@ -654,6 +748,8 @@ export function previewHeroAction(
 export function performAttack(state, attacker, target, opts = {}) {
   const rng = state.rng;
   const c = state.combat;
+  const aMeta = attacker.kind === "enemy" ? ENEMIES[attacker.ref.id] : null;
+  const dMeta = target.kind === "enemy" ? ENEMIES[target.ref.id] : null;
   const a =
     attacker.kind === "hero"
       ? heroCombatStats(attacker.ref)
@@ -664,8 +760,8 @@ export function performAttack(state, attacker, target, opts = {}) {
           eva: attacker.ref.eva,
           def: attacker.ref.def,
           crit: BAL.enemyBaseCrit,
-          pierce: 0,
-          lifesteal: 0,
+          pierce: aMeta?.pierce || 0,
+          lifesteal: aMeta?.lifesteal || 0,
           stun: 0,
           cleave: 0,
         };
@@ -675,7 +771,7 @@ export function performAttack(state, attacker, target, opts = {}) {
       : {
           def: target.ref.def,
           eva: target.ref.eva,
-          thorns: 0,
+          thorns: dMeta?.thorns || 0,
         };
 
   const aTile = getTileMods(c, attacker.kind, attacker.ref);
@@ -706,7 +802,7 @@ export function performAttack(state, attacker, target, opts = {}) {
       (rng.int(a.dmg[0], a.dmg[1]) + a.bonus + aTile.dmgBonus) *
         (opts.dmgMult || 1),
     );
-    if (attacker.kind === "enemy" && attacker.ref.weakened) {
+    if (attacker.ref.weakened) {
       dmg = Math.max(1, Math.round(dmg * BAL.weakenedMult));
     }
     result.crit = rng.chance(a.crit + aTile.crit + (opts.critBonus || 0));
@@ -877,14 +973,8 @@ export function performAttack(state, attacker, target, opts = {}) {
     }
   }
 
-  // Шипы на броне героя
-  if (
-    hit &&
-    attacker.kind === "enemy" &&
-    target.kind === "hero" &&
-    d.thorns > 0 &&
-    attacker.ref.hp > 0
-  ) {
+  // Шипы на броне героя или каменном панцире врага
+  if (hit && d.thorns > 0 && attacker.ref.hp > 0) {
     attacker.ref.hp = Math.max(0, attacker.ref.hp - d.thorns);
     result.thornsDmg = d.thorns;
     c.log.push({
@@ -892,10 +982,19 @@ export function performAttack(state, attacker, target, opts = {}) {
       cls: "cl-hit",
     });
     if (attacker.ref.hp <= 0) {
-      const death = `☠️ ${aName} погибает о шипы!`;
+      const isHeroAttacker = attacker.kind === "hero";
+      const death = isHeroAttacker
+        ? `💔 ${aName} теряет сознание от шипов!`
+        : `☠️ ${aName} погибает о шипы!`;
       c.log.push({ text: death, cls: "cl-death" });
-      addLog(state, death, "good");
+      if (attacker.kind !== "ally") {
+        addLog(state, death, isHeroAttacker ? "bad" : "good");
+      }
     }
+  }
+
+  if (attacker.kind === "hero" || attacker.kind === "ally") {
+    attacker.ref.weakened = false;
   }
 
   if (c.log.length > 30) c.log.shift();
@@ -1445,6 +1544,49 @@ export function executeEnemyTurn(state, enemy) {
     return { action: "guard", heal };
   }
 
+  if (intent.type === "summon") {
+    const aliveEnemies = c.enemies.filter((e) => e.hp > 0);
+    const occupied = new Set(
+      c.enemies.filter((e) => e.grid).map((e) => `${e.grid.row},${e.grid.col}`),
+    );
+    let freeCell = null;
+    for (const row of [0, 1]) {
+      const cols = state.rng.shuffle([0, 1, 2, 3]);
+      for (const col of cols) {
+        if (occupied.has(`${row},${col}`)) continue;
+        const tile = getTileAt(c, "enemy", { grid: { row, col } });
+        if (tile?.type === "fire") continue;
+        freeCell = { row, col };
+        break;
+      }
+      if (freeCell) break;
+    }
+    if (aliveEnemies.length < 4 && freeCell) {
+      const minion = makeEnemy(
+        "skeleton",
+        state.rng,
+        enemyTier(state),
+        false,
+        isNight(state),
+      );
+      const sameCount = c.enemies.filter((e) => e.id === "skeleton").length;
+      if (sameCount > 0) {
+        minion.num = sameCount + 1;
+        minion.name = `${minion.name} #${minion.num}`;
+      }
+      minion.grid = freeCell;
+      minion.intent = rollEnemyIntent(state, minion);
+      c.enemies.push(minion);
+      c.order.push({ kind: "enemy", ref: minion });
+      enemy.intent = { type: "done" };
+      c.log.push({
+        text: `🪦 ${enemy.name} поднимает ${minion.emoji} ${minion.name}!`,
+        cls: "cl-death",
+      });
+      return { action: "summon", summonedUid: minion.uid };
+    }
+  }
+
   if (intent.type === "aoe") {
     const hits = [];
     const targets = [
@@ -1468,14 +1610,160 @@ export function executeEnemyTurn(state, enemy) {
     return { action: "aoe", hits };
   }
 
+  if (intent.type === "line") {
+    const col = intent.targetCol ?? 0;
+    const hits = [];
+    const targets = [
+      ...state.party
+        .filter((h) => h.hp > 0 && h.grid?.col === col)
+        .map((h) => ({ kind: "hero", ref: h })),
+      ...(c.allies || [])
+        .filter((a) => a.hp > 0 && a.grid?.col === col)
+        .map((a) => ({ kind: "ally", ref: a })),
+    ];
+    c.log.push({
+      text: `⚡ ${enemy.name} рассекает линию ${col + 1}!`,
+      cls: "cl-hit",
+    });
+    for (const tw of targets) {
+      const res = performAttack(state, { kind: "enemy", ref: enemy }, tw, {
+        dmgMult: ENEMY_INTENT_MODS.line.mult,
+        ignoreCover: true,
+        accBonus: 0.05,
+      });
+      hits.push({ targetId: tw.ref.uid || tw.ref.id, ...res });
+      if (enemy.hp <= 0) break;
+    }
+    enemy.weakened = false;
+    enemy.intent = { type: "done" };
+    return { action: "aoe", hits };
+  }
+
   const target = findHeroSideTarget(state, intent.targetId);
-  const dmgMult = intent.type === "heavy" ? BAL.heavyMult : 1.0;
+  const mod = ENEMY_INTENT_MODS[intent.type] || ENEMY_INTENT_MODS.attack;
+  const targetKind = target.summon ? "ally" : "hero";
   const res = performAttack(
     state,
     { kind: "enemy", ref: enemy },
-    { kind: target.summon ? "ally" : "hero", ref: target },
-    { dmgMult },
+    { kind: targetKind, ref: target },
+    { dmgMult: mod.mult, ignoreCover: mod.ignoreCover },
   );
+
+  const heroSide = [
+    ...state.party,
+    ...(c.allies || []).filter((a) => a.hp > 0),
+  ];
+  const tier = enemyTier(state);
+
+  if (res.hit && target.hp > 0) {
+    if (intent.type === "push" && target.grid?.row === 0) {
+      const col = target.grid.col;
+      const back = heroSide.find(
+        (u) => u.hp > 0 && u.grid?.row === 1 && u.grid?.col === col,
+      );
+      if (!back) {
+        moveUnitToCell(heroSide, target, 1, col);
+        res.movedId = target.uid || target.id;
+        c.log.push({
+          text: `🔨 ${enemy.name} отбрасывает ${target.name} в тыл!`,
+          cls: "cl-hit",
+        });
+        onUnitEnterTile(
+          state,
+          targetKind,
+          target,
+          tier,
+          target.summon ? 0 : heroCombatStats(target).hazardResist || 0,
+        );
+      } else {
+        const colDmg = 3 + tier;
+        target.hp = Math.max(0, target.hp - colDmg);
+        back.hp = Math.max(0, back.hp - colDmg);
+        res.dmg += colDmg;
+        res.splash.push({
+          uid: back.uid || back.id,
+          dmg: colDmg,
+          killed: back.hp <= 0,
+          name: back.name,
+        });
+        c.log.push({
+          text: `💥 Столкновение! ${target.name} врезается в ${back.name} (−${colDmg} ОЗ обоим)!`,
+          cls: "cl-hit",
+        });
+        if (target.hp <= 0) {
+          const msg = `💔 ${target.name} без сознания!`;
+          c.log.push({ text: msg, cls: "cl-death" });
+          if (!target.summon) addLog(state, msg, "bad");
+        }
+        if (back.hp <= 0) {
+          const msg = `💔 ${back.name} без сознания!`;
+          c.log.push({ text: msg, cls: "cl-death" });
+          if (!back.summon) addLog(state, msg, "bad");
+        }
+      }
+    } else if (intent.type === "pull" && target.grid?.row === 1) {
+      const col = target.grid.col;
+      const front = heroSide.find(
+        (u) => u.hp > 0 && u.grid?.row === 0 && u.grid?.col === col,
+      );
+      moveUnitToCell(heroSide, target, 0, col);
+      res.movedId = target.uid || target.id;
+      if (front) res.swappedId = front.uid || front.id;
+      c.log.push({
+        text: front
+          ? `🪝 ${enemy.name} вытягивает ${target.name} в авангард (вместо ${front.name})!`
+          : `🪝 ${enemy.name} вытягивает ${target.name} в авангард!`,
+        cls: "cl-hit",
+      });
+      onUnitEnterTile(
+        state,
+        targetKind,
+        target,
+        tier,
+        target.summon ? 0 : heroCombatStats(target).hazardResist || 0,
+      );
+      if (front) {
+        onUnitEnterTile(
+          state,
+          front.summon ? "ally" : "hero",
+          front,
+          tier,
+          front.summon ? 0 : heroCombatStats(front).hazardResist || 0,
+        );
+      }
+    } else if (intent.type === "ignite") {
+      igniteTileAt(state, "hero", target.grid, enemy.name);
+    } else if (intent.type === "curse") {
+      target.weakened = true;
+      c.log.push({
+        text: `❄️ ${target.name} ослаблен (−40% к след. атаке)!`,
+        cls: "cl-hit",
+      });
+    } else if (
+      intent.type === "drain_focus" &&
+      !target.summon &&
+      (target.focus || 0) > 0
+    ) {
+      target.focus--;
+      res.focusDrained = 1;
+      c.log.push({
+        text: `🌀 ${enemy.name} вытягивает −1 ⚡ Фокуса у ${target.name}!`,
+        cls: "cl-hit",
+      });
+    } else if (
+      intent.type === "stun" &&
+      !target.summon &&
+      state.rng.chance(0.55)
+    ) {
+      target.stunned = true;
+      res.stunned = true;
+      c.log.push({
+        text: `💫 ${enemy.name} оглушает ${target.name}!`,
+        cls: "cl-death",
+      });
+    }
+  }
+
   enemy.weakened = false;
   enemy.intent = { type: "done" };
   return { action: "attack", targetId: target.uid || target.id, ...res };
@@ -1600,6 +1888,8 @@ export function reviveDowned(state) {
       }
     }
     h.defending = false;
+    h.weakened = false;
+    h.stunned = false;
     delete h.cds;
   }
 }

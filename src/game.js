@@ -399,6 +399,29 @@ export class Game {
     if (!act) return;
     if (act.kind === "enemy") this.bDelay(() => this.enemyStep(), 850);
     else if (act.kind === "ally") this.bDelay(() => this.allyStep(), 620);
+    else if (act.kind === "hero" && act.ref.stunned) {
+      this.bDelay(() => this.heroStunStep(), 650);
+    }
+  }
+
+  heroStunStep() {
+    const s = this.state;
+    if (s.phase !== "combat" || !s.combat || s.combat.over || s.combat.busy)
+      return;
+    const act = activeUnit(s);
+    if (!act || act.kind !== "hero" || !act.ref.stunned) return;
+    act.ref.stunned = false;
+    s.combat.log.push({
+      text: `💫 ${act.ref.name} оглушён и пропускает ход!`,
+      cls: "cl-miss",
+    });
+    s.combat.busy = true;
+    this.refresh();
+    this.fx({ type: "hero_stun", t: act.ref.id });
+    this.bDelay(() => {
+      if (s.combat) s.combat.busy = false;
+      this.postAction();
+    }, 450);
   }
 
   combatAction(action, payload) {
@@ -705,6 +728,8 @@ export class Game {
     this.refresh();
     if (res.action === "guard") {
       this.fx({ type: "defend", t: act.ref.uid, heal: res.heal });
+    } else if (res.action === "summon") {
+      this.fx({ type: "summon", t: res.summonedUid });
     } else if (res.action === "move") {
       this.fx({ type: "move", t: act.ref.uid });
       this.flushTileFx(160);
@@ -718,6 +743,9 @@ export class Game {
         side: "enemy",
         ...res,
       });
+      if (res.movedId) this.fx({ type: "move", t: res.movedId });
+      if (res.swappedId) this.fx({ type: "move", t: res.swappedId });
+      this.flushTileFx(200);
     }
     this.bDelay(() => {
       if (s.combat) s.combat.busy = false;
@@ -805,6 +833,8 @@ export class Game {
       if (c.patrolId) onPatrolFled(s, c.patrolId);
       for (const h of s.party) {
         h.defending = false;
+        h.weakened = false;
+        h.stunned = false;
         delete h.cds;
       }
       s.phase = "explore"; // fled
