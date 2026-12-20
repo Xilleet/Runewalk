@@ -1,0 +1,322 @@
+// ============================================================
+// contracts.js — поручения в городах: генерация, прогресс,
+// дедлайны доставки и выбор 1 из 3 наград при сдаче.
+// ============================================================
+
+import {
+  QUEST_GIVERS,
+  CONTRACT_TEMPLATES,
+  MAX_ACTIVE_CONTRACTS,
+  CONSUMABLES,
+  RARITIES,
+  ZONES,
+} from "./data.js";
+import { hexKey, hexDist } from "./hex.js";
+import { addLog, gainXp } from "./state.js";
+import { rollLootItem, slotLabel } from "./loot.js";
+import { rollGem, GEMS } from "./sockets.js";
+
+export function townQuestGiver(cell) {
+  const idx =
+    Math.abs((cell?.q || 0) * 7 + (cell?.r || 0) * 13) % QUEST_GIVERS.length;
+  return QUEST_GIVERS[idx];
+}
+
+function findDungeonTarget(state, originCell) {
+  const activeKeys = new Set(
+    (state.contracts || [])
+      .filter((c) => c.kind === "dungeon" && c.targetKey)
+      .map((c) => c.targetKey),
+  );
+  const candidates = [...state.map.cells.values()]
+    .filter(
+      (c) =>
+        c.poi === "dungeon" && !c.used && !activeKeys.has(hexKey(c.q, c.r)),
+    )
+    .sort(
+      (a, b) =>
+        hexDist(originCell.q, originCell.r, a.q, a.r) -
+        hexDist(originCell.q, originCell.r, b.q, b.r),
+    );
+  return candidates[0] || null;
+}
+
+function findCourierTarget(state, originCell) {
+  const originKey = hexKey(originCell.q, originCell.r);
+  const activeTowns = new Set(
+    (state.contracts || [])
+      .filter((c) => c.kind === "courier" && c.targetKey)
+      .map((c) => c.targetKey),
+  );
+  const candidates = [...state.map.cells.values()]
+    .filter((c) => {
+      const k = hexKey(c.q, c.r);
+      return c.poi === "town" && k !== originKey && !activeTowns.has(k);
+    })
+    .sort(
+      (a, b) =>
+        hexDist(originCell.q, originCell.r, a.q, a.r) -
+        hexDist(originCell.q, originCell.r, b.q, b.r),
+    );
+  return candidates[0] || null;
+}
+
+export function ensureTownContract(state, cell) {
+  if (!cell || cell.poi !== "town" || cell.contractTaken) return null;
+  if (cell.contract) return cell.contract;
+
+  const zone = cell.zone || 1;
+  const pool = CONTRACT_TEMPLATES.filter(
+    (t) => (t.minZone || 1) <= zone && (!t.maxZone || zone <= t.maxZone),
+  );
+  const candidates = [];
+
+  for (const tpl of pool) {
+    if (tpl.kind === "dungeon") {
+      const d = findDungeonTarget(state, cell);
+      if (!d) continue;
+      candidates.push({
+        tpl,
+        targetCell: d,
+        targetKey: hexKey(d.q, d.r),
+        need: 1,
+        zone: d.zone || zone,
+      });
+    } else if (tpl.kind === "courier") {
+      const targetTown = findCourierTarget(state, cell);
+      if (!targetTown) continue;
+      const dist = hexDist(cell.q, cell.r, targetTown.q, targetTown.r);
+      candidates.push({
+        tpl,
+        targetCell: targetTown,
+        targetKey: hexKey(targetTown.q, targetTown.r),
+        targetName: targetTown.name || "Соседний город",
+        need: 1,
+        turnWindow: Math.max(7, dist * 2 + 3),
+        zone,
+      });
+    } else {
+      candidates.push({
+        tpl,
+        need: tpl.need || 4,
+        zone,
+      });
+    }
+  }
+
+  if (!candidates.length) return null;
+  const pick = state.rng.pick(candidates);
+  const z = pick.zone || zone;
+  const tpl = pick.tpl;
+
+  cell.contract = {
+    templateId: tpl.id,
+    kind: tpl.kind,
+    title:
+      tpl.kind === "courier" ? `Снадобья в «${pick.targetName}»` : tpl.title,
+    desc:
+      tpl.kind === "courier"
+        ? `Доставьте целебный груз в город ${pick.targetName} за ${pick.turnWindow} х.`
+        : tpl.desc,
+    zone: z,
+    need: pick.need,
+    targetKey: pick.targetKey || null,
+    targetName: pick.targetName || null,
+    turnWindow: pick.turnWindow || null,
+    gold: tpl.gold + (tpl.kind === "dungeon" ? z * 18 : 0),
+    xp: tpl.xp + (tpl.kind === "dungeon" ? z * 6 : 0),
+    minRarity:
+      tpl.minRarity || (z >= 3 ? "epic" : z === 2 ? "rare" : "uncommon"),
+    rareTool: !!tpl.rareTool,
+  };
+  return cell.contract;
+}
+
+export function acceptContract(state, townKey) {
+  const cell = state.map.cells.get(townKey);
+  if (!cell?.contract || cell.contractTaken) return null;
+  state.contracts = state.contracts || [];
+  if (state.contracts.length >= MAX_ACTIVE_CONTRACTS) return null;
+
+  const offer = cell.contract;
+  cell.contractTaken = true;
+  cell.contract = null;
+
+  const ct = {
+    id: `ct_${state.turn}_${state.rng.int(100, 999)}`,
+    ...offer,
+    originKey: townKey,
+    progress: 0,
+    ready: false,
+    deadlineTurn: offer.turnWindow ? state.turn + offer.turnWindow : null,
+    rewardChoices: null,
+  };
+
+  if (ct.targetKey) {
+    const tc = state.map.cells.get(ct.targetKey);
+    if (tc) tc.seen = true; // квестодатель отмечает точку на карте
+  }
+
+  state.contracts.push(ct);
+  addLog(state, `📜 Принято поручение: «${ct.title}» (${ct.desc})`, "epic");
+  return ct;
+}
+
+export function abandonContract(state, contractId) {
+  const idx = (state.contracts || []).findIndex((c) => c.id === contractId);
+  if (idx === -1) return null;
+  const [removed] = state.contracts.splice(idx, 1);
+  addLog(state, `📜 Отмена поручения: «${removed.title}».`, "system");
+  return removed;
+}
+
+export function canTurnInContract(ct, townKey) {
+  if (!ct || !ct.ready) return false;
+  if (ct.kind === "courier") return ct.targetKey === townKey;
+  return true;
+}
+
+export function onCombatVictory(state, kills, zone) {
+  const done = [];
+  for (const ct of state.contracts || []) {
+    if (ct.ready || ct.kind !== "hunt" || ct.zone !== zone) continue;
+    ct.progress = Math.min(ct.need, ct.progress + kills);
+    if (ct.progress >= ct.need) {
+      ct.ready = true;
+      done.push(ct);
+      addLog(
+        state,
+        `📜 Поручение «${ct.title}» выполнено! Заберите награду у 🌿 Лекаря.`,
+        "gold",
+      );
+    }
+  }
+  return done;
+}
+
+export function onDungeonCleared(state, dungeonKey) {
+  const done = [];
+  for (const ct of state.contracts || []) {
+    if (ct.ready || ct.kind !== "dungeon" || ct.targetKey !== dungeonKey)
+      continue;
+    ct.progress = 1;
+    ct.ready = true;
+    done.push(ct);
+    addLog(
+      state,
+      `📜 Логово зачищено! Поручение «${ct.title}» готово к сдаче у 🌿 Лекаря.`,
+      "gold",
+    );
+  }
+  return done;
+}
+
+export function onTownVisit(state, townKey) {
+  const done = [];
+  for (const ct of state.contracts || []) {
+    if (ct.ready || ct.kind !== "courier" || ct.targetKey !== townKey) continue;
+    ct.progress = 1;
+    ct.ready = true;
+    done.push(ct);
+    addLog(
+      state,
+      `📜 Груз доставлен! Сдайте поручение «${ct.title}» у 🌿 Лекаря.`,
+      "gold",
+    );
+  }
+  return done;
+}
+
+export function onTurnAdvance(state) {
+  const expired = [];
+  const keep = [];
+  for (const ct of state.contracts || []) {
+    if (!ct.ready && ct.deadlineTurn && state.turn > ct.deadlineTurn) {
+      expired.push(ct);
+      addLog(
+        state,
+        `⏳ Срок поручения «${ct.title}» истёк — груз испорчен.`,
+        "bad",
+      );
+    } else {
+      keep.push(ct);
+    }
+  }
+  state.contracts = keep;
+  return expired;
+}
+
+export function getContractRewardChoices(state, ct) {
+  if (!ct) return [];
+  if (ct.rewardChoices?.length) return ct.rewardChoices;
+
+  const z = Math.max(1, Math.min(3, ct.zone || 1));
+  const gear = rollLootItem(
+    state.rng,
+    Math.min(4, z + 1),
+    ct.minRarity || (z >= 3 ? "epic" : z === 2 ? "rare" : "uncommon"),
+    z,
+  );
+  const gemId = rollGem(state.rng, z, z >= 2);
+  const shards = 6 + z * 4;
+  const extractor = ct.rareTool ? 1 : 0;
+
+  const bonusGold = 18 + z * 14;
+  const consId =
+    z >= 2
+      ? state.rng.pick(["tent", "elixir", "focus_crystal"])
+      : state.rng.pick(["potion", "bomb", "tonic"]);
+
+  ct.rewardChoices = [
+    { kind: "gear", item: gear },
+    { kind: "craft", gemId, shards, extractor },
+    { kind: "supplies", gold: bonusGold, item: consId },
+  ];
+  return ct.rewardChoices;
+}
+
+export function claimContract(state, contractId, pickIdx, townKey) {
+  const idx = (state.contracts || []).findIndex((c) => c.id === contractId);
+  if (idx === -1) return null;
+  const ct = state.contracts[idx];
+  if (!canTurnInContract(ct, townKey)) return null;
+
+  const choices = getContractRewardChoices(state, ct);
+  const chosen = choices[pickIdx];
+  if (!chosen) return null;
+
+  state.contracts.splice(idx, 1);
+  state.gold += ct.gold;
+  for (const h of state.party) gainXp(state, h, ct.xp);
+
+  let pickText = "";
+  if (chosen.kind === "gear") {
+    state.stash.push(chosen.item);
+    pickText = `${chosen.item.emoji} ${chosen.item.name} (${RARITIES[chosen.item.rarity].name}, ${slotLabel(chosen.item.slot)})`;
+  } else if (chosen.kind === "craft") {
+    state.gems = state.gems || [];
+    state.gems.push(chosen.gemId);
+    state.shards = (state.shards || 0) + chosen.shards;
+    if (chosen.extractor) {
+      state.bag.extractor = (state.bag.extractor || 0) + chosen.extractor;
+    }
+    const g = GEMS[chosen.gemId];
+    pickText = `${g.emoji} ${g.name}, +${chosen.shards}🔩${chosen.extractor ? ", 🔧 Клещи ювелира" : ""}`;
+  } else {
+    state.gold += chosen.gold;
+    state.bag[chosen.item] = (state.bag[chosen.item] || 0) + 1;
+    const cItem = CONSUMABLES[chosen.item];
+    pickText = `+${chosen.gold}🪙, ${cItem.emoji} ${cItem.name}`;
+  }
+
+  addLog(
+    state,
+    `🏆 Поручение «${ct.title}» сдано! +${ct.gold}🪙, +${ct.xp} опыта и награда: ${pickText}.`,
+    "gold",
+  );
+  return { ct, chosen, pickText };
+}
+
+export function contractZoneLabel(zone) {
+  return ZONES[zone]?.name || `Зона ${zone}`;
+}

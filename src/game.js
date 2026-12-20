@@ -33,6 +33,7 @@ import {
   itemValue,
   swapEquip,
   cloneItemInstance,
+  canHeroEquip,
 } from "./loot.js";
 import { GEMS, socketsForItem } from "./sockets.js";
 import {
@@ -49,9 +50,22 @@ import {
   pickAmbush,
   dungeonGuardians,
   reviveDowned,
+  currentZone,
 } from "./combat.js";
 import {
+  ensureTownContract,
+  acceptContract,
+  abandonContract,
+  onCombatVictory,
+  onDungeonCleared,
+  onTownVisit,
+  onTurnAdvance,
+  claimContract,
+} from "./contracts.js";
+import {
   pickArrivalEvent,
+  checkEventChoice,
+  applyAutoChoice,
   applyEventOutcome,
   shrineBless,
   chestLoot,
@@ -224,7 +238,14 @@ export class Game {
         }
         s.phase = "town";
         s.townKey = key;
+        ensureTownContract(s, cell);
+        const delivered = onTownVisit(s, key);
         addLog(s, `🏰 Отряд входит в ${cell.name || "город"}.`, "system");
+        if (delivered.length) {
+          this.toast(
+            `📜 Поручение «${delivered[0].title}» готово! Заберите награду у 🌿 Лекаря.`,
+          );
+        }
         return;
       case "dungeon":
         if (cell.used) {
@@ -268,9 +289,12 @@ export class Game {
           s.pendingEvent = {
             kind: "dice",
             def: ev.def,
+            choiceIdx: ev.def.choices ? null : 0,
             heroId: null,
             result: null,
             passed: false,
+            autoDone: false,
+            autoOutcome: null,
           };
           s.phase = "event";
         }
@@ -285,7 +309,11 @@ export class Game {
     s.turn++;
     s.ap = AP_PER_TURN;
     s.threat++;
+    const expired = onTurnAdvance(s);
     revealAround(s);
+    if (expired.length) {
+      this.toast(`⏳ Истёк срок поручения «${expired[0].title}».`);
+    }
     if (s.turn === 9 || s.turn === 17)
       addLog(s, "🌑 Тьма сгущается. Враги становятся сильнее…", "bad");
     if (s.turn === BOSS_WARN_TURN - 1)
@@ -652,10 +680,18 @@ export class Game {
       const rewards = combatRewards(s);
       reviveDowned(s);
       let chest = null;
+      const doneContracts = [];
       if (c.dungeonKey) {
         const cell = s.map.cells.get(c.dungeonKey);
         if (cell) cell.used = true;
         chest = chestLoot(s);
+        doneContracts.push(...onDungeonCleared(s, c.dungeonKey));
+      }
+      doneContracts.push(
+        ...onCombatVictory(s, c.enemies.length, currentZone(s)),
+      );
+      if (doneContracts.length && !c.boss) {
+        this.toast(`📜 Поручение «${doneContracts[0].title}» выполнено!`);
       }
       if (c.boss) {
         s.phase = "won";
@@ -685,35 +721,100 @@ export class Game {
     if (loot && this.view) this.view.openLoot(loot);
   }
 
-  // ---------- кубиковые события ----------
+  // ---------- кубиковые события и развилки ----------
+  pickEventChoice(idx) {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (s.phase !== "event" || !pe || pe.kind !== "dice") return;
+    if (pe.choiceIdx !== null && pe.choiceIdx !== undefined) return;
+    const ch = pe.def.choices?.[idx];
+    if (!ch) return;
+    const check = checkEventChoice(s, ch);
+    if (!check.ok) {
+      this.toast(check.reason);
+      return;
+    }
+
+    if (ch.kind === "combat") {
+      s.stats.events++;
+      s.pendingEvent = null;
+      addLog(s, `🎲 ${pe.def.title}: отряд вступает в бой!`, "combat");
+      const enemies = ch.enemies?.length ? ch.enemies : pickAmbush(s);
+      this.beginCombat(enemies);
+      return;
+    }
+
+    if (ch.kind === "auto") {
+      const outcome = applyAutoChoice(s, pe.def, ch);
+      pe.choiceIdx = idx;
+      pe.autoDone = true;
+      pe.autoOutcome = outcome;
+      if (outcome.tone === "bad") sfx.hit();
+      else if (outcome.tone === "heal") sfx.heal();
+      else if (outcome.tone === "gold") sfx.gold();
+      else sfx.loot();
+      this.refresh();
+      return;
+    }
+
+    pe.choiceIdx = idx;
+    this.refresh();
+  }
+
+  backEventChoice() {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (
+      s.phase !== "event" ||
+      !pe ||
+      pe.kind !== "dice" ||
+      pe.result ||
+      pe.autoDone
+    )
+      return;
+    pe.choiceIdx = null;
+    this.refresh();
+  }
+
   resolveDice(heroId, focusSpent = 0) {
     const s = this.state;
     const pe = s.pendingEvent;
-    if (s.phase !== "event" || !pe || pe.kind !== "dice" || pe.result) return;
+    if (
+      s.phase !== "event" ||
+      !pe ||
+      pe.kind !== "dice" ||
+      pe.result ||
+      pe.autoDone
+    )
+      return;
+    const ch = pe.def.choices ? pe.def.choices[pe.choiceIdx] : pe.def;
+    if (!ch || (ch.kind && ch.kind !== "dice")) return;
     const hero = s.party.find((h) => h.id === heroId && h.hp > 0);
     if (!hero) return;
     const spent = Math.min(
       hero.focus || 0,
       Math.max(0, focusSpent | 0),
-      pe.def.dice,
+      ch.dice,
     );
     hero.focus -= spent;
     pe.heroId = heroId;
-    pe.result = rollSkillCheck(
-      s.rng,
-      hero.stats[pe.def.stat],
-      pe.def.dice,
-      spent,
-    );
-    pe.passed = pe.result.successes >= pe.def.need;
+    pe.result = rollSkillCheck(s.rng, hero.stats[ch.stat], ch.dice, spent);
+    pe.passed = pe.result.successes >= ch.need;
     this.refresh();
   }
 
   finishEvent() {
     const s = this.state;
     const pe = s.pendingEvent;
-    if (!pe || pe.kind !== "dice" || !pe.result) return;
-    const alive = applyEventOutcome(s, pe.def, pe.passed);
+    if (!pe || pe.kind !== "dice") return;
+    let alive = true;
+    if (pe.autoDone) {
+      alive = partyAlive(s);
+    } else {
+      if (!pe.result) return;
+      const ch = pe.def.choices ? pe.def.choices[pe.choiceIdx] : pe.def;
+      alive = applyEventOutcome(s, pe.def, pe.passed, ch);
+    }
     s.pendingEvent = null;
     s.phase = alive ? "explore" : "over";
     if (!alive) {
@@ -756,6 +857,10 @@ export class Game {
     const item = getItem(ref);
     const hero = s.party.find((h) => h.id === heroId);
     if (s.phase !== "town" || !item || !hero || s.gold < item.price) return;
+    if (!canHeroEquip(hero, item)) {
+      this.toast(`${hero.name} не может использовать это оружие.`);
+      return;
+    }
     s.gold -= item.price;
     cell.shop.splice(shopIdx, 1);
     const oldRef = swapEquip(hero, ref);
@@ -776,6 +881,10 @@ export class Game {
     const item = getItem(ref);
     const hero = s.party.find((h) => h.id === heroId);
     if (!item || !hero) return;
+    if (!canHeroEquip(hero, item)) {
+      this.toast(`${hero.name} не может использовать это оружие.`);
+      return;
+    }
     s.stash.splice(stashIdx, 1);
     const oldRef = swapEquip(hero, ref);
     if (oldRef) s.stash.splice(stashIdx, 0, oldRef);
@@ -1046,6 +1155,36 @@ export class Game {
       `🩹 Лекарь перевязывает раны ${hero.name}: полные ОЗ (−${cost} золота).`,
       "good",
     );
+    this.refresh();
+  }
+
+  acceptTownContract() {
+    const s = this.state;
+    if (s.phase !== "town" || !s.townKey) return;
+    const ct = acceptContract(s, s.townKey);
+    if (!ct) {
+      this.toast("Нельзя взять больше 2 поручений одновременно.");
+      return;
+    }
+    sfx.loot();
+    this.toast(`📜 Принято: ${ct.title}`);
+    this.refresh();
+  }
+
+  abandonActiveContract(contractId) {
+    const removed = abandonContract(this.state, contractId);
+    if (!removed) return;
+    this.toast(`Поручение «${removed.title}» отменено.`);
+    this.refresh();
+  }
+
+  claimTownContract(contractId, pickIdx) {
+    const s = this.state;
+    if (s.phase !== "town" || !s.townKey) return;
+    const res = claimContract(s, contractId, pickIdx, s.townKey);
+    if (!res) return;
+    sfx.win();
+    this.toast(`🏆 Награда получена: ${res.pickText}`);
     this.refresh();
   }
 

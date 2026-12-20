@@ -94,6 +94,7 @@ export function newGameState(seedStr) {
       extractor: 0,
     },
     stash: [],
+    contracts: [],
     phase: "explore", // explore | combat | event | town | over | won
     combat: null,
     pendingEvent: null,
@@ -217,6 +218,7 @@ export function deserializeState(json) {
   };
 
   state.stash = state.stash || [];
+  if (!Array.isArray(state.contracts)) state.contracts = [];
   if (state.shards === undefined) state.shards = 0;
   if (!Array.isArray(state.gems)) state.gems = [];
   const entered = new Set(state.enteredZones || []);

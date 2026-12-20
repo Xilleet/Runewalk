@@ -11,6 +11,7 @@ import {
   AFFIXES,
   UNIQUES,
   STAT_META,
+  CLASSES,
 } from "./data.js";
 import {
   GEMS,
@@ -30,6 +31,9 @@ export function syncLootUid(state) {
     }
   };
   for (const ref of state.stash || []) scan(ref);
+  for (const ct of state.contracts || []) {
+    for (const ch of ct.rewardChoices || []) scan(ch.item);
+  }
   for (const h of state.party || []) {
     scan(h.weapon);
     scan(h.armor);
@@ -87,6 +91,25 @@ export function slotLabel(slot) {
     : slot === "armor"
       ? "Доспех"
       : "Реликвия";
+}
+
+export function allowedWeaponClasses(ref) {
+  const item = getItem(ref);
+  if (!item || item.slot !== "weapon" || !item.stat) return [];
+  return Object.values(CLASSES).filter((cls) => {
+    const allowed = cls.weaponStats || [cls.primary];
+    return allowed.includes(item.stat);
+  });
+}
+
+export function canHeroEquip(hero, ref) {
+  const item = getItem(ref);
+  if (!hero || !item) return false;
+  if (item.slot !== "weapon" || !item.stat) return true;
+  const cls = CLASSES[hero.classId];
+  if (!cls) return true;
+  const allowed = cls.weaponStats || [cls.primary];
+  return allowed.includes(item.stat);
 }
 
 export function itemValue(ref) {

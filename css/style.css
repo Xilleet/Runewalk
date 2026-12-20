@@ -279,6 +279,31 @@ kbd {
   background: rgba(255,255,255,.03); border: 1px solid var(--line); font-size: 13.5px;
   animation: logIn .4s ease;
 }
+.outcome-pills {
+  display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px;
+}
+.choice-list { display: flex; flex-direction: column; gap: 8px; }
+.choice-card {
+  width: 100%; text-align: left; font-family: var(--sans); color: var(--ink);
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 12px; cursor: pointer;
+  transition: border-color .15s, transform .06s, filter .15s;
+}
+.choice-card:hover:not(:disabled) { border-color: var(--gold); filter: brightness(1.08); }
+.choice-card:active:not(:disabled) { transform: translateY(1px); }
+.choice-card.locked { opacity: .55; cursor: not-allowed; }
+.ch-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ch-title { font-family: var(--serif); font-size: 14.5px; color: var(--ink); }
+.ch-hint { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+.ch-lock { font-size: 11.5px; color: #e68a82; margin-top: 5px; }
+.ch-tag {
+  font-size: 11px; border-radius: 6px; padding: 2px 7px; white-space: nowrap;
+  background: #121620; border: 1px solid var(--line); color: var(--muted);
+}
+.ch-tag.dice { color: var(--gold-bright); border-color: #5c4a1e; background: #241f10; }
+.ch-tag.combat { color: #ff9a92; border-color: #7c3a35; background: rgba(198, 91, 82, 0.14); }
+.ch-tag.req { color: #9ec5eb; border-color: #3f5c7a; background: rgba(107, 147, 184, 0.14); }
+.ch-tag.auto { color: #9be07c; border-color: #466e38; background: rgba(121, 168, 98, 0.12); }
 .stat-req {
   display: inline-block; background: #241f10; border: 1px solid #5c4a1e;
   color: var(--gold-bright); border-radius: 7px; padding: 3px 9px; font-size: 12.5px;
@@ -837,6 +862,10 @@ kbd {
 .tp-card.pickable:hover {
   box-shadow: 0 0 12px rgba(242, 201, 107, 0.35);
 }
+.tp-card.unusable {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
 .tp-head {
   display: flex;
   align-items: center;
@@ -944,6 +973,18 @@ kbd {
   color: #cfa676;
   background: rgba(198, 130, 82, 0.12);
   border: 1px solid rgba(198, 130, 82, 0.3);
+}
+.cmp-fit.no {
+  color: #e68a82;
+  background: rgba(198, 91, 82, 0.14);
+  border: 1px solid rgba(198, 91, 82, 0.38);
+}
+.cmp-row.unusable {
+  opacity: 0.55;
+}
+.loot-pick-cta.blocked {
+  color: var(--muted);
+  font-weight: 400;
 }
 .cmp-chips {
   display: flex;
@@ -1285,6 +1326,41 @@ kbd {
 .stash-town-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .town-downed-warn { color: #ff8e85; font-weight: 600; }
 .healer-alert { color: #ff8e85; font-weight: 700; margin-left: 2px; }
+.healer-ready { margin-left: 2px; }
+.healer-quest { margin-left: 2px; color: var(--gold-bright); }
+#contracts-panel { margin-bottom: 10px; }
+.contract-card {
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px;
+  padding: 7px 9px; margin-bottom: 6px; font-size: 12px;
+}
+.contract-card.ready { border-color: var(--green); background: rgba(121, 168, 98, 0.09); }
+.cc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.cc-head b { font-family: var(--serif); font-size: 13px; color: var(--gold-bright); }
+.contract-card.ready .cc-head b { color: #9be07c; }
+.cc-btns { display: flex; gap: 4px; flex-shrink: 0; }
+.cc-sub { color: var(--ink); margin-top: 3px; line-height: 1.35; }
+.cc-rew { color: var(--muted); font-size: 11px; margin-top: 3px; }
+.contract-offer {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: rgba(212, 169, 78, 0.07); border: 1px solid #5c4a1e;
+  border-radius: 9px; padding: 9px 11px; margin-bottom: 8px;
+}
+.contract-offer.ready {
+  background: rgba(121, 168, 98, 0.1); border-color: #4c733d;
+}
+.contract-offer b { font-family: var(--serif); font-size: 13.5px; color: var(--gold-bright); }
+.contract-offer.ready b { color: #9be07c; }
+.contract-claim-box {
+  background: rgba(121, 168, 98, 0.08); border: 1px solid #4c733d;
+  border-radius: 10px; padding: 10px 12px;
+}
+.reward-pick { display: flex; flex-direction: column; gap: 3px; }
+.reward-cmp-lbl { font-size: 11px; color: var(--ink); margin-top: 4px; font-weight: 600; }
+.reward-cmp-hint { font-size: 10.5px; color: var(--muted); margin-top: 4px; }
+.reward-val {
+  margin-top: auto; padding-top: 5px;
+  font-size: 11px; color: var(--gold-bright);
+}
 .healer-npc {
   background: rgba(121, 168, 98, 0.08);
   border: 1px solid #436139;

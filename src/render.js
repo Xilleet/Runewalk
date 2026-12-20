@@ -96,6 +96,12 @@ export class MapRenderer {
     this.partyAnim = { x: px.x, y: px.y };
   }
 
+  centerOnHex(q, r) {
+    const px = hexToPixel(q, r, this.size);
+    this.camera.x = px.x;
+    this.camera.y = px.y;
+  }
+
   // ---------- проекция ----------
   proj(wx, wy, elev = 0) {
     return {
@@ -642,6 +648,24 @@ export class MapRenderer {
         ctx.fillStyle = "#9fe07f";
         ctx.font = `bold ${Math.round(br * 1.35)}px sans-serif`;
         ctx.fillText("✓", bx, by + 0.5);
+      }
+
+      const ctTarget = this.game.state.contracts?.some(
+        (ct) => !ct.ready && ct.targetKey === k,
+      );
+      if (ctTarget) {
+        const qx = sp.x - rs * 0.36;
+        const qy = sp.y - rs * 0.72;
+        const qr = Math.max(6, rs * 0.23);
+        ctx.beginPath();
+        ctx.arc(qx, qy, qr, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(32, 24, 10, 0.92)";
+        ctx.fill();
+        ctx.strokeStyle = "#f2c96b";
+        ctx.lineWidth = Math.max(1, 1.4 * this.zoom);
+        ctx.stroke();
+        ctx.font = `${Math.round(qr * 1.25)}px serif`;
+        ctx.fillText("📜", qx, qy + 0.5);
       }
     }
 

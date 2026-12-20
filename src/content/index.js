@@ -41,3 +41,8 @@ export {
   NIGHT_UNDEAD_BONUS,
   NIGHT_AMBUSH_BONUS,
 } from "./balance.js";
+export {
+  QUEST_GIVERS,
+  CONTRACT_TEMPLATES,
+  MAX_ACTIVE_CONTRACTS,
+} from "./contracts.js";

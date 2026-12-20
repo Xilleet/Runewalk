@@ -30,6 +30,8 @@ import {
   TILE_META,
   SAFE_HERO_TILES,
   BAL,
+  QUEST_GIVERS,
+  CONTRACT_TEMPLATES,
 } from "./content/index.js";
 
 const STATS = ["str", "agi", "int", "vit"];
@@ -282,24 +284,80 @@ export function validateContent() {
     if (!isNum(c.price)) E(`${L}: price не число`);
   }
 
-  // --- 8. Кубиковые события ---
+  // --- 8. События и развилки ---
+  const EVENT_REWARD_KEYS = new Set([
+    "gold",
+    "xp",
+    "item",
+    "gear",
+    "gem",
+    "healEach",
+    "hpEach",
+    "focusEach",
+    "threat",
+    "statPlus",
+  ]);
+  const checkEventBundle = (label, bundle) => {
+    for (const [k, v] of Object.entries(bundle || {})) {
+      if (!EVENT_REWARD_KEYS.has(k)) {
+        E(`${label}.${k}: неподдерживаемый ключ награды/эффекта`);
+        continue;
+      }
+      if (k === "item" && !CONSUMABLES[v]) {
+        E(`${label}.item "${v}" нет в CONSUMABLES`);
+      } else if (k === "gear") {
+        if (v !== true && !RARITY_IDS.includes(v))
+          E(`${label}.gear "${v}" не true и не редкость`);
+      } else if (k === "gem") {
+        if (typeof v !== "boolean") E(`${label}.gem не boolean`);
+      } else if (k === "statPlus") {
+        if (!v || (!STATS.includes(v.stat) && v.stat !== "primary"))
+          E(`${label}.statPlus.stat не характеристика и не "primary"`);
+      } else if (k !== "item" && !isNum(v)) {
+        E(`${label}.${k} не число`);
+      }
+    }
+  };
+
   for (const ev of DICE_EVENTS) {
     const L = `DICE_EVENTS «${ev.id}»`;
-    if (!STATS.includes(ev.stat))
-      E(`${L}: stat "${ev.stat}" не из str/agi/int/vit`);
-    if (!isNum(ev.dice) || ev.dice < 1) E(`${L}: dice не положительное число`);
-    if (!isNum(ev.need) || ev.need < 1) E(`${L}: need не положительное число`);
-    if (ev.dice < ev.need)
-      E(`${L}: need=${ev.need} > dice=${ev.dice} — событие непроходимо`);
-    if (ev.success?.item && !CONSUMABLES[ev.success.item])
-      E(`${L}: success.item "${ev.success.item}" нет в CONSUMABLES`);
-    for (const [k, v] of Object.entries(ev.success || {}))
-      if (!["gold", "xp", "item"].includes(k))
-        E(`${L}: success.${k} не поддерживается (gold|xp|item)`);
-      else if (k !== "item" && !isNum(v)) E(`${L}: success.${k} не число`);
-    for (const [k, v] of Object.entries(ev.fail || {}))
-      if (!["gold", "hpEach"].includes(k) || !isNum(v))
-        E(`${L}: fail.${k} не поддерживается или не число (gold|hpEach)`);
+    checkZoneNum(L, ev.minZone);
+    const list = ev.choices ? ev.choices : [{ kind: "dice", ...ev }];
+    if (!Array.isArray(list) || !list.length) {
+      E(`${L}: пустой массив choices`);
+      continue;
+    }
+    list.forEach((ch, idx) => {
+      const CL = ev.choices ? `${L}.choices[${idx}]` : L;
+      const kind = ch.kind || "dice";
+      if (ch.req) {
+        if (ch.req.item && !CONSUMABLES[ch.req.item])
+          E(`${CL}.req.item "${ch.req.item}" нет в CONSUMABLES`);
+        if (ch.req.gold != null && !isNum(ch.req.gold))
+          E(`${CL}.req.gold не число`);
+        if (ch.req.classId && !CLASSES[ch.req.classId])
+          E(`${CL}.req.classId "${ch.req.classId}" нет в CLASSES`);
+      }
+      if (kind === "dice") {
+        if (!STATS.includes(ch.stat))
+          E(`${CL}: stat "${ch.stat}" не из str/agi/int/vit`);
+        if (!isNum(ch.dice) || ch.dice < 1)
+          E(`${CL}: dice не положительное число`);
+        if (!isNum(ch.need) || ch.need < 1)
+          E(`${CL}: need не положительное число`);
+        if (ch.dice < ch.need)
+          E(`${CL}: need=${ch.need} > dice=${ch.dice} — событие непроходимо`);
+        checkEventBundle(`${CL}.success`, ch.success);
+        checkEventBundle(`${CL}.fail`, ch.fail);
+      } else if (kind === "auto") {
+        checkEventBundle(`${CL}.reward`, ch.reward);
+      } else if (kind === "combat") {
+        for (const eid of ch.enemies || [])
+          if (!ENEMIES[eid]) E(`${CL}.enemies: неизвестный враг "${eid}"`);
+      } else {
+        E(`${CL}: неизвестный kind "${kind}"`);
+      }
+    });
   }
 
   // --- 9. Баланс: ссылки босс-пати и городов ---
@@ -326,6 +384,24 @@ export function validateContent() {
   }
   for (const t of SAFE_HERO_TILES)
     if (!TILE_META[t]) E(`SAFE_HERO_TILES: типа клетки "${t}" нет в TILE_META`);
+
+  // --- 11. Поручения и квестодатели ---
+  if (!Array.isArray(QUEST_GIVERS) || !QUEST_GIVERS.length) {
+    E("QUEST_GIVERS: пустой список квестодателей");
+  }
+  const CONTRACT_KINDS = new Set(["hunt", "dungeon", "courier"]);
+  for (const ct of CONTRACT_TEMPLATES) {
+    const L = `CONTRACT «${ct.id}»`;
+    if (!CONTRACT_KINDS.has(ct.kind)) E(`${L}: неизвестный kind "${ct.kind}"`);
+    checkZoneNum(L, ct.minZone);
+    if (ct.maxZone != null && ct.minZone != null && ct.maxZone < ct.minZone)
+      E(`${L}: maxZone < minZone`);
+    if (ct.kind === "hunt" && (!isNum(ct.need) || ct.need < 1))
+      E(`${L} (hunt): need не положительное число`);
+    if (!isNum(ct.gold) || !isNum(ct.xp)) E(`${L}: gold/xp не числа`);
+    if (ct.minRarity && !RARITY_IDS.includes(ct.minRarity))
+      E(`${L}: неизвестная minRarity "${ct.minRarity}"`);
+  }
 
   return errs;
 }

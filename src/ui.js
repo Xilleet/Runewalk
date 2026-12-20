@@ -5,6 +5,14 @@
 // ============================================================
 
 import { statThreshold, DICE_FACES } from "./dice.js";
+import { checkEventChoice } from "./events.js";
+import { MAX_ACTIVE_CONTRACTS } from "./data.js";
+import {
+  townQuestGiver,
+  canTurnInContract,
+  getContractRewardChoices,
+  contractZoneLabel,
+} from "./contracts.js";
 import {
   activeUnit,
   heroCombatStats,
@@ -34,6 +42,8 @@ import {
   itemValue,
   slotLabel,
   compareItems,
+  canHeroEquip,
+  allowedWeaponClasses,
 } from "./loot.js";
 import { AP_PER_TURN, xpNext, dayPhase, currentHour } from "./state.js";
 import { sfx } from "./sfx.js";
@@ -94,6 +104,7 @@ export function createView(game) {
     zone: $("zone-stat"),
     party: $("party-cards"),
     bag: $("bag-row"),
+    contracts: $("contracts-panel"),
     log: $("log-list"),
     modalRoot: $("modal-root"),
     modalBox: $("modal-box"),
@@ -121,6 +132,7 @@ export function createView(game) {
   let shrineHeroId = null;
   let equipFor = null;
   let townEquipIdx = null;
+  let claimContractId = null;
   let townTab = "shop";
   let forgeTab = "upgrade";
   let forgeHelpOpen = false;
@@ -209,6 +221,7 @@ export function createView(game) {
 
     renderParty(s);
     renderBag(s);
+    renderContracts(s);
     renderLog(s);
     music.play(desiredTrack());
     if (s.phase === "combat") {
@@ -437,6 +450,50 @@ export function createView(game) {
     els.bag.innerHTML = tabs + body;
   }
 
+  function renderContracts(s) {
+    if (!els.contracts) return;
+    const list = s.contracts || [];
+    if (!list.length) {
+      els.contracts.classList.add("hidden");
+      els.contracts.innerHTML = "";
+      return;
+    }
+    els.contracts.classList.remove("hidden");
+    const cards = list
+      .map((ct) => {
+        let progText = "";
+        if (ct.ready) {
+          progText =
+            ct.kind === "courier"
+              ? `✅ Доставлено — заберите награду у 🌿 Лекаря в «${esc(ct.targetName)}»`
+              : `✅ Выполнено — сдайте у 🌿 Лекаря в любом городе`;
+        } else if (ct.kind === "hunt") {
+          progText = `⚔️ Врагов в «${esc(contractZoneLabel(ct.zone))}»: ${ct.progress}/${ct.need}`;
+        } else if (ct.kind === "dungeon") {
+          progText = `💀 Зачистите отмеченное подземелье`;
+        } else {
+          const left = Math.max(0, (ct.deadlineTurn || s.turn) - s.turn);
+          progText = `📦 В город «${esc(ct.targetName)}» · осталось ${left} х.`;
+        }
+        const focusBtn = ct.targetKey
+          ? `<button class="btn small" data-action="focus-contract" data-key="${esc(ct.targetKey)}" title="Показать цель на карте">⌖</button>`
+          : "";
+        return `<div class="contract-card${ct.ready ? " ready" : ""}">
+          <div class="cc-head">
+            <b>📜 ${esc(ct.title)}</b>
+            <div class="cc-btns">
+              ${focusBtn}
+              <button class="btn small" data-action="abandon-contract" data-id="${esc(ct.id)}" title="Отказаться от поручения">✕</button>
+            </div>
+          </div>
+          <div class="cc-sub">${progText}</div>
+          <div class="cc-rew">Награда: ${ct.gold}🪙 · ${ct.xp} опыта · 🎁 1 из 3</div>
+        </div>`;
+      })
+      .join("");
+    els.contracts.innerHTML = `<h2 class="panel-title">Поручения (${list.length}/${MAX_ACTIVE_CONTRACTS})</h2>${cards}`;
+  }
+
   function renderLog(s) {
     const entries = s.log.slice(-45);
     els.log.innerHTML = entries
@@ -481,6 +538,7 @@ export function createView(game) {
     if (s.phase !== "town") {
       equipFor = null;
       townEquipIdx = null;
+      claimContractId = null;
       townTab = "shop";
       forgeTab = "upgrade";
       forgeHelpOpen = false;
@@ -1257,6 +1315,29 @@ export function createView(game) {
     refresh();
   }
 
+  function choiceTagHtml(ch) {
+    if (ch.kind === "dice") {
+      const m = STAT_META[ch.stat];
+      return `<span class="ch-tag dice">🎲 ${m.icon} ${m.name} (${ch.need}/${ch.dice})</span>`;
+    }
+    if (ch.kind === "combat") {
+      return `<span class="ch-tag combat">⚔️ Бой за трофеи</span>`;
+    }
+    const reqs = [];
+    if (ch.req?.item && CONSUMABLES[ch.req.item]) {
+      const it = CONSUMABLES[ch.req.item];
+      reqs.push(`${it.emoji} −1 ${it.name}`);
+    }
+    if (ch.req?.gold) reqs.push(`🪙 −${ch.req.gold}`);
+    if (ch.req?.classId && CLASSES[ch.req.classId]) {
+      const c = CLASSES[ch.req.classId];
+      reqs.push(`${c.emoji} ${c.name}`);
+    }
+    return reqs.length
+      ? `<span class="ch-tag req">${esc(reqs.join(" · "))}</span>`
+      : `<span class="ch-tag auto">⚡ Без броска</span>`;
+  }
+
   // ---------- кубиковые события и святилища ----------
   function eventHtml(s) {
     const pe = s.pendingEvent;
@@ -1267,18 +1348,53 @@ export function createView(game) {
       eventHeroId = null;
       eventFocus = 0;
     }
-    const meta = STAT_META[def.stat];
+
+    // Шаг 1: выбор варианта развития события
+    if (def.choices && (pe.choiceIdx === null || pe.choiceIdx === undefined)) {
+      const choicesHtml = def.choices
+        .map((ch, idx) => {
+          const check = checkEventChoice(s, ch);
+          return `<button class="choice-card${check.ok ? "" : " locked"}" data-action="event-choice" data-idx="${idx}" ${check.ok ? "" : "disabled"}>
+            <div class="ch-head">
+              <span class="ch-title">${esc(ch.label)}</span>
+              ${choiceTagHtml(ch)}
+            </div>
+            ${ch.hint ? `<div class="ch-hint">${esc(ch.hint)}</div>` : ""}
+            ${!check.ok ? `<div class="ch-lock">🔒 ${esc(check.reason)}</div>` : ""}
+          </button>`;
+        })
+        .join("");
+
+      return `<div class="modal-title">🎲 ${esc(def.title)}</div>
+        <div class="modal-sub">${esc(def.text)}</div>
+        <div class="modal-section"><h3>Как поступит отряд?</h3><div class="choice-list">${choicesHtml}</div></div>`;
+    }
+
+    // Шаг 2а: итог мгновенного выбора (auto)
+    if (pe.autoDone && pe.autoOutcome) {
+      const pills = pe.autoOutcome.parts?.length
+        ? `<div class="outcome-pills">${pe.autoOutcome.parts.map((p) => `<span class="chip">${esc(p)}</span>`).join("")}</div>`
+        : "";
+      return `<div class="modal-title">🎲 ${esc(def.title)}</div>
+        <div class="outcome-text">${esc(pe.autoOutcome.text)}</div>
+        ${pills}
+        <div class="modal-actions"><button class="btn primary big" data-action="event-continue">Продолжить путь</button></div>`;
+    }
+
+    // Шаг 2б: проверка 5×d6 (выбран dice-вариант или старое событие)
+    const ch = def.choices ? def.choices[pe.choiceIdx] : def;
+    const meta = STAT_META[ch.stat];
 
     if (!pe.result) {
       const pickedHero = s.party.find((h) => h.id === eventHeroId && h.hp > 0);
       const maxFocusUse = pickedHero
-        ? Math.min(pickedHero.focus || 0, def.need)
+        ? Math.min(pickedHero.focus || 0, ch.need)
         : 0;
       eventFocus = Math.min(eventFocus, maxFocusUse);
       const cards = s.party
         .map((h) => {
           const down = h.hp <= 0;
-          const val = h.stats[def.stat];
+          const val = h.stats[ch.stat];
           const th = statThreshold(val);
           return `<button class="pick-card${eventHeroId === h.id ? " selected" : ""}" data-action="event-hero" data-hero="${h.id}" ${down ? "disabled" : ""}>
           <div class="pc-big">${h.emoji}</div>
@@ -1291,13 +1407,13 @@ export function createView(game) {
 
       let focusPicker = "";
       if (pickedHero) {
-        const th = statThreshold(pickedHero.stats[def.stat]);
-        const remDice = def.dice - eventFocus;
-        const remNeed = Math.max(0, def.need - eventFocus);
+        const th = statThreshold(pickedHero.stats[ch.stat]);
+        const remDice = ch.dice - eventFocus;
+        const remNeed = Math.max(0, ch.need - eventFocus);
         const winPct = Math.round(binomAtLeast(remDice, th / 6, remNeed) * 100);
         const breakdown =
           remNeed === 0
-            ? `Все ${def.need} успеха гарантированы Фокусом · шанс: <b>100%</b>`
+            ? `Все ${ch.need} успеха гарантированы Фокусом · шанс: <b>100%</b>`
             : `${eventFocus > 0 ? `Гарантировано ${eventFocus} · нужно ещё ${remNeed} из ${remDice} куб.` : `Нужно ${remNeed} из ${remDice} куб.`} · шанс успеха: <b>${winPct}%</b>`;
         focusPicker = `<div class="focus-event-bar">
             <span>⚡ Вложить Фокус (гарантирует успехи):</span>
@@ -1310,12 +1426,13 @@ export function createView(game) {
           </div>`;
       }
       return `<div class="modal-title">🎲 ${esc(def.title)}</div>
-        <div class="modal-sub">${esc(def.text)}</div>
+        <div class="modal-sub">${esc(ch.label || def.text)}</div>
         <div><span class="stat-req">${meta.icon} Проверка: ${meta.name}</span>
-        <span class="modal-sub" style="margin-left:8px">${def.dice} куба d6 · нужно успехов: ${def.need}</span></div>
+        <span class="modal-sub" style="margin-left:8px">${ch.dice} куба d6 · нужно успехов: ${ch.need}</span></div>
         <div class="modal-section"><h3>Кто попытается?</h3><div class="pick-row">${cards}</div></div>
         ${focusPicker}
         <div class="modal-actions">
+          ${def.choices ? `<button class="btn" data-action="event-choice-back">← Другой выбор</button>` : ""}
           <button class="btn primary big" data-action="event-roll" ${eventHeroId ? "" : "disabled"}>🎲 Бросить кости${eventFocus > 0 ? ` (⚡ −${eventFocus})` : ""}</button>
         </div>`;
     }
@@ -1349,7 +1466,7 @@ export function createView(game) {
     }
 
     const head = `<div class="modal-title">🎲 ${esc(def.title)}</div>
-      <div class="modal-sub">${esc(hero.name)} (${meta.icon} ${hero.stats[def.stat]}) бросает ${def.dice} куба. Успех на ≤ ${pe.result.threshold}, нужно ${def.need}.</div>`;
+      <div class="modal-sub">${esc(hero.name)} (${meta.icon} ${hero.stats[ch.stat]}) бросает ${ch.dice} куба. Успех на ≤ ${pe.result.threshold}, нужно ${ch.need}.</div>`;
 
     if (pe._rollState === "rolling3d") {
       return `${head}
@@ -1376,10 +1493,10 @@ export function createView(game) {
         </div>`;
     }
 
-    const outcome = pe.passed ? def.successText : def.failText;
+    const outcome = pe.passed ? ch.successText : ch.failText;
     return `${head}
       <div class="dice-row">${dice}</div>
-      <div class="dice-summary ${pe.passed ? "pass" : "fail"}">Успехов: ${pe.result.successes} из ${def.dice} — ${pe.passed ? "УСПЕХ!" : "ПРОВАЛ"}</div>
+      <div class="dice-summary ${pe.passed ? "pass" : "fail"}">Успехов: ${pe.result.successes} из ${ch.dice} — ${pe.passed ? "УСПЕХ!" : "ПРОВАЛ"}</div>
       <div class="outcome-text">${esc(outcome)}</div>
       <div class="modal-actions"><button class="btn primary big" data-action="event-continue">Продолжить путь</button></div>`;
   }
@@ -1414,6 +1531,17 @@ export function createView(game) {
   }
 
   // ---------- город ----------
+  function slotTag(item) {
+    if (!item) return "";
+    if (item.slot === "weapon" && item.stat) {
+      const icons = allowedWeaponClasses(item)
+        .map((c) => c.emoji)
+        .join("");
+      return `${slotLabel(item.slot)}${icons ? ` (${icons})` : ""}`;
+    }
+    return slotLabel(item.slot);
+  }
+
   function formatDiffChips(diffs) {
     if (!diffs.length)
       return `<span class="cmp-eq">характеристики равны</span>`;
@@ -1430,6 +1558,8 @@ export function createView(game) {
       .map((h) => {
         const cls = CLASSES[h.classId];
         const hpPct = Math.round((h.hp / h.maxHp) * 100);
+        const canEquipPick = !!(pickItem && canHeroEquip(h, pickItem));
+        const blockedPick = !!(pickItem && !canEquipPick);
         const stats = Object.entries(h.stats)
           .map(
             ([k, v]) =>
@@ -1441,7 +1571,7 @@ export function createView(game) {
             const it = getItem(h[slot]);
             const rm = RARITIES[(it && it.rarity) || "common"];
             const highlight =
-              pickItem && pickItem.slot === slot ? " slot-highlight" : "";
+              canEquipPick && pickItem.slot === slot ? " slot-highlight" : "";
             return `<div class="tp-equip rarity-${(it && it.rarity) || "common"}${highlight}" data-slot="${slot}">
               <div class="tp-slot-lbl">${slotLabel(slot)}</div>
               <div class="tp-item-name" style="color:${it ? rm.color : "var(--muted)"}">
@@ -1451,10 +1581,12 @@ export function createView(game) {
             </div>`;
           })
           .join("");
-        const pickAttrs = pickItem
+        const pickAttrs = canEquipPick
           ? `data-action="${pickAction}" data-hero="${h.id}" title="Нажать, чтобы надеть на ${esc(h.name)}"`
-          : "";
-        return `<div class="tp-card${pickItem ? " pickable" : ""}" ${pickAttrs}>
+          : blockedPick
+            ? `title="Не подходит для класса ${esc(cls.name)}"`
+            : "";
+        return `<div class="tp-card${canEquipPick ? " pickable" : blockedPick ? " unusable" : ""}" ${pickAttrs}>
           <div class="tp-head">
             <span class="tp-emoji">${h.emoji}</span>
             <div>
@@ -1474,20 +1606,21 @@ export function createView(game) {
     return s.party
       .map((h) => {
         const cur = getItem(h[item.slot]);
+        const allowed = canHeroEquip(h, item);
         const diffs = compareItems(item, cur);
         const fitBadge =
           item.slot === "weapon" && item.stat
-            ? item.stat === CLASSES[h.classId].primary
+            ? allowed
               ? `<span class="cmp-fit ok">✓ профиль</span>`
-              : `<span class="cmp-fit warn">не профиль</span>`
+              : `<span class="cmp-fit no">✕ не подходит</span>`
             : "";
-        return `<button class="pick-card" data-action="${actionName}" data-hero="${h.id}">
+        return `<button class="pick-card" data-action="${actionName}" data-hero="${h.id}" ${allowed ? "" : "disabled"}>
           <div class="cmp-hero">
             <span>${h.emoji} <b>${esc(h.name)}</b></span>
             ${fitBadge}
           </div>
           <div class="pc-sub">сейчас: ${cur ? `${cur.emoji} ${esc(cur.name)}` : "пусто"}</div>
-          <div class="cmp-chips">${formatDiffChips(diffs)}</div>
+          <div class="cmp-chips">${allowed ? formatDiffChips(diffs) : `<span class="cmp-eq">Требует: ${STAT_META[item.stat].icon} ${STAT_META[item.stat].name}</span>`}</div>
         </button>`;
       })
       .join("");
@@ -1526,7 +1659,7 @@ export function createView(game) {
             <span class="si-emoji">${it.emoji}</span>
             <div style="min-width:0;flex:1">
               <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
-              <div class="si-sub">${slotLabel(it.slot)} · ${esc(itemDesc(it, false))}</div>
+              <div class="si-sub">${slotTag(it)} · ${esc(itemDesc(it, false))}</div>
               ${socketPipsHtml(it)}
             </div>
           </div>
@@ -1542,30 +1675,105 @@ export function createView(game) {
     return `${equipBanner}<div class="shop-grid">${cards}</div>`;
   }
 
-  const HEALER_NPCS = [
-    {
-      name: "Травница Марта",
-      line: "Занесу настойку, заштопаю и сломанное. В глуши без шатра тяжело, путники.",
-    },
-    {
-      name: "Лекарь Себастьян",
-      line: "Дороги нынче неспокойные. Если встретите редкие коренья — скоро будет для вас работа.",
-    },
-    {
-      name: "Знахарка Ильга",
-      line: "Огонь, сталь и тьма оставляют разные раны — но с каждой можно сладить, были бы монеты.",
-    },
-    {
-      name: "Брат Орест",
-      line: "На тропах Проклятых земель даже крепкие падают. Не забывайте наведываться перед боем.",
-    },
-  ];
-
   function healerHtml(s, cell) {
-    const idx =
-      Math.abs((cell?.q || 0) * 7 + (cell?.r || 0) * 13) % HEALER_NPCS.length;
-    const npc = HEALER_NPCS[idx];
+    const npc = townQuestGiver(cell);
     const gold = s.gold;
+    const readyHere = (s.contracts || []).filter((ct) =>
+      canTurnInContract(ct, s.townKey),
+    );
+
+    let contractBlock = "";
+    const claiming = claimContractId
+      ? readyHere.find((c) => c.id === claimContractId)
+      : null;
+
+    if (claiming) {
+      const hasForge = ZONES[cell?.zone || 1]?.hasForge === true;
+      const choices = getContractRewardChoices(s, claiming);
+      const choiceCards = choices
+        .map((ch, idx) => {
+          if (ch.kind === "gear") {
+            const it = ch.item;
+            const rm = RARITIES[it.rarity || "common"];
+            const fitHeroes = s.party.filter((h) => canHeroEquip(h, it));
+            let inlineCmp = `<div class="reward-cmp-hint">🔍 Наведите для сравнения с отрядом</div>`;
+            if (it.slot === "weapon" && fitHeroes.length === 1) {
+              const fh = fitHeroes[0];
+              const diffs = compareItems(it, getItem(fh[it.slot]));
+              inlineCmp = `<div class="reward-cmp-lbl">${fh.emoji} ${esc(fh.name)}:</div>
+                <div class="cmp-chips">${formatDiffChips(diffs)}</div>`;
+            }
+            const valLine = `💰 ${itemValue(it)}🪙${hasForge ? ` · ♻️ ${salvageValue(it)}🔩` : ""}`;
+            return `<button class="pick-card reward-pick compareable rarity-${it.rarity || "common"}" data-compare-contract="${esc(claiming.id)}:${idx}" data-action="pick-contract-reward" data-id="${esc(claiming.id)}" data-idx="${idx}">
+              <div class="pc-big">${it.emoji}</div>
+              <div class="pc-name" style="color:${rm.color}">${esc(it.name)}</div>
+              <div class="pc-sub">${rm.name} · ${slotTag(it)}</div>
+              <div class="pc-sub">${esc(itemDesc(it, false))}</div>
+              ${socketPipsHtml(it)}
+              ${inlineCmp}
+              <div class="reward-val">${valLine}</div>
+            </button>`;
+          }
+          if (ch.kind === "craft") {
+            const g = GEMS[ch.gemId];
+            const gDesc = g.all
+              ? itemDesc({ ...g.all }, false)
+              : `⚔ ${itemDesc({ ...g.weapon }, false)} · 🛡 ${itemDesc({ ...g.other }, false)}`;
+            return `<button class="pick-card reward-pick${g.kind === "weird" ? " gem-weird" : ""}" data-action="pick-contract-reward" data-id="${esc(claiming.id)}" data-idx="${idx}">
+              <div class="pc-big">${g.emoji}</div>
+              <div class="pc-name">Кузнечный дар</div>
+              <div class="pc-sub">${g.emoji} ${esc(g.name)}${g.kind === "weird" ? ` <span class="gem-tag">Странный</span>` : ""}</div>
+              <div class="pc-sub">${esc(gDesc)}</div>
+              <div class="reward-val">+${ch.shards}🔩 осколков${ch.extractor ? " · 🔧 Клещи ювелира" : ""}</div>
+            </button>`;
+          }
+          const cItem = CONSUMABLES[ch.item];
+          return `<button class="pick-card reward-pick" data-action="pick-contract-reward" data-id="${esc(claiming.id)}" data-idx="${idx}">
+            <div class="pc-big">💰</div>
+            <div class="pc-name">Мешок наград</div>
+            <div class="pc-sub">+${ch.gold}🪙 золота</div>
+            <div class="pc-sub">${cItem.emoji} ${esc(cItem.name)}</div>
+          </button>`;
+        })
+        .join("");
+
+      contractBlock = `<div class="modal-section contract-claim-box">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+          <b>🎁 Награда за «${esc(claiming.title)}» (+${claiming.gold}🪙, +${claiming.xp} опыта)</b>
+          <button class="btn small" data-action="cancel-claim-contract">← Отложить</button>
+        </div>
+        <div class="pick-row">${choiceCards}</div>
+      </div>`;
+    } else {
+      const turnInHtml = readyHere
+        .map(
+          (ct) => `<div class="contract-offer ready">
+          <div>
+            <b>✅ ${esc(ct.title)}</b>
+            <div class="si-sub">Поручение выполнено · награда: +${ct.gold}🪙, +${ct.xp} опыта и выбор 1 из 3</div>
+          </div>
+          <button class="btn small primary" data-action="open-claim-contract" data-id="${esc(ct.id)}">🎁 Выбрать награду</button>
+        </div>`,
+        )
+        .join("");
+
+      const offer = !cell?.contractTaken ? cell?.contract : null;
+      const fullContracts = (s.contracts || []).length >= MAX_ACTIVE_CONTRACTS;
+      const offerHtml = offer
+        ? `<div class="contract-offer">
+            <div>
+              <b>📜 Поручение города: ${esc(offer.title)}</b>
+              <div class="si-sub">${esc(offer.desc)}</div>
+              <div class="si-sub">Награда: <span class="price">${offer.gold}🪙</span> · ${offer.xp} опыта · 🎁 выбор 1 из 3</div>
+            </div>
+            <button class="btn small primary" data-action="accept-contract" ${fullContracts ? "disabled" : ""}>${fullContracts ? `Лимит (${MAX_ACTIVE_CONTRACTS}/${MAX_ACTIVE_CONTRACTS})` : "Взяться"}</button>
+          </div>`
+        : "";
+
+      if (turnInHtml || offerHtml) {
+        contractBlock = `<div class="modal-section">${turnInHtml}${offerHtml}</div>`;
+      }
+    }
 
     const cards = s.party
       .map((h) => {
@@ -1590,19 +1798,21 @@ export function createView(game) {
 
     return `<div class="healer-npc">
         <div class="healer-npc-head">
-          <span class="healer-avatar">🌿</span>
+          <span class="healer-avatar">${npc.emoji}</span>
           <div>
             <div class="healer-npc-name">${esc(npc.name)}</div>
             <div class="healer-npc-line">«${esc(npc.line)}»</div>
           </div>
-          <span class="healer-quest-tag" title="Будущий квестодатель">📜 Поручения — скоро</span>
         </div>
       </div>
-      <div class="forge-guide">
-        • <b>Поднять павшего (30🪙):</b> возвращает героя в строй с полным здоровьем.<br>
-        • <b>Перевязка (12🪙):</b> лечит одного раненого до максимума (дешевле ночлега, если Фокус полон).
-      </div>
-      <div class="shop-grid">${cards}</div>`;
+      ${contractBlock}
+      <div class="modal-section">
+        <h3>Лечение отряда</h3>
+        <div class="forge-guide">
+          • <b>Поднять павшего (30🪙):</b> возвращает героя в строй с полным здоровьем. · <b>Перевязка (12🪙):</b> лечит раненого до максимума.
+        </div>
+        <div class="shop-grid">${cards}</div>
+      </div>`;
   }
 
   function forgeHtml(s) {
@@ -1836,7 +2046,7 @@ export function createView(game) {
         <span class="si-emoji">${item.emoji}</span>
         <div>
           <div class="si-name" style="color:${rMeta.color}">${esc(item.name)}</div>
-          <div class="si-sub">${slotLabel(item.slot)} · ${esc(itemDesc(item, false))}</div>
+          <div class="si-sub">${slotTag(item)} · ${esc(itemDesc(item, false))}</div>
           ${socketPipsHtml(item)}
         </div>
         <button class="btn small" data-action="buy-equip" data-idx="${idx}" ${gold >= item.price ? "" : "disabled"}><span class="price">${item.price}🪙</span></button>
@@ -1866,9 +2076,20 @@ export function createView(game) {
     }
 
     const downedCount = s.party.filter((h) => h.hp <= 0).length;
+    const readyContracts = (s.contracts || []).filter((ct) =>
+      canTurnInContract(ct, s.townKey),
+    ).length;
+    const hasOffer = !!(cell?.contract && !cell.contractTaken);
+    const healerBadge = downedCount
+      ? ` <span class="healer-alert">💔${downedCount}</span>`
+      : readyContracts
+        ? ` <span class="healer-ready">🎁</span>`
+        : hasOffer
+          ? ` <span class="healer-quest">📜</span>`
+          : "";
     const tabBar = `<div class="town-tabs">
       <button class="btn small${townTab === "shop" ? " primary" : ""}" data-action="town-tab" data-tab="shop">🛒 Лавка</button>
-      <button class="btn small${townTab === "healer" ? " primary" : ""}" data-action="town-tab" data-tab="healer">🌿 Лекарь${downedCount ? ` <span class="healer-alert">💔${downedCount}</span>` : ""}</button>
+      <button class="btn small${townTab === "healer" ? " primary" : ""}" data-action="town-tab" data-tab="healer">🌿 Лекарь${healerBadge}</button>
       <button class="btn small${townTab === "stash" ? " primary" : ""}" data-action="town-tab" data-tab="stash">🎒 Вещмешок (${s.stash.length})</button>
       ${hasForge ? `<button class="btn small${townTab === "forge" ? " primary" : ""}" data-action="town-tab" data-tab="forge">⚒️ Кузница</button>` : ""}
       ${hasForge ? `<span class="town-shards" title="Осколки для заточки и переноса аффиксов">🔩 ${shards}</span>` : ""}
@@ -1920,18 +2141,27 @@ export function createView(game) {
   function showShopTip(card, clientX, clientY) {
     const s = game.state;
     const cell = s.map.cells.get(s.townKey);
-    const isShop = card.dataset.compareShop !== undefined;
-    const idx = Number(
-      isShop ? card.dataset.compareShop : card.dataset.compareStash,
-    );
-    const ref = isShop ? cell?.shop?.[idx] : s.stash[idx];
+    let ref = null;
+    let tipKey = "";
+    if (card.dataset.compareShop !== undefined) {
+      const idx = Number(card.dataset.compareShop);
+      ref = cell?.shop?.[idx];
+      tipKey = "shop:" + idx;
+    } else if (card.dataset.compareStash !== undefined) {
+      const idx = Number(card.dataset.compareStash);
+      ref = s.stash[idx];
+      tipKey = "stash:" + idx;
+    } else if (card.dataset.compareContract !== undefined) {
+      const [cid, idxStr] = card.dataset.compareContract.split(":");
+      const ct = (s.contracts || []).find((c) => c.id === cid);
+      ref = ct?.rewardChoices?.[Number(idxStr)]?.item;
+      tipKey = "ct:" + card.dataset.compareContract;
+    }
     const item = getItem(ref);
     if (!item || !els.shopTip) {
       hideShopTip();
       return;
     }
-
-    const tipKey = (isShop ? "shop:" : "stash:") + idx;
     if (lastTipKey !== tipKey) {
       lastTipKey = tipKey;
       const rMeta = RARITIES[item.rarity || "common"];
@@ -1946,20 +2176,21 @@ export function createView(game) {
       const rows = s.party
         .map((h) => {
           const cur = getItem(h[item.slot]);
+          const allowed = canHeroEquip(h, item);
           const diffs = compareItems(item, cur);
           const fitBadge =
             item.slot === "weapon" && item.stat
-              ? item.stat === CLASSES[h.classId].primary
+              ? allowed
                 ? `<span class="cmp-fit ok">✓ профиль</span>`
-                : `<span class="cmp-fit warn">не профиль</span>`
+                : `<span class="cmp-fit no">✕ не подходит</span>`
               : "";
-          return `<div class="cmp-row">
+          return `<div class="cmp-row${allowed ? "" : " unusable"}">
             <div class="cmp-hero">
               <span>${h.emoji} <b>${esc(h.name)}</b></span>
               ${fitBadge}
               <span class="cmp-cur">сейчас: ${cur ? `${cur.emoji} ${esc(cur.name)}` : "пусто"}</span>
             </div>
-            <div class="cmp-chips">${formatDiffChips(diffs)}</div>
+            <div class="cmp-chips">${allowed ? formatDiffChips(diffs) : `<span class="cmp-eq">Недоступно для класса ${esc(CLASSES[h.classId].name)}</span>`}</div>
           </div>`;
         })
         .join("");
@@ -1968,7 +2199,7 @@ export function createView(game) {
           <span class="st-emoji">${item.emoji}</span>
           <div>
             <div class="st-name" style="color:${rMeta.color}">${esc(item.name)}</div>
-            <div class="st-sub">${rMeta.name} · ${slotLabel(item.slot)} · ${esc(itemDesc(item))}</div>
+            <div class="st-sub">${rMeta.name} · ${slotTag(item)} · ${esc(itemDesc(item))}</div>
           </div>
         </div>
         <div class="st-list">${rows}</div>`;
@@ -2104,21 +2335,22 @@ export function createView(game) {
         const heroCards = s.party
           .map((h) => {
             const cur = getItem(h[it.slot]);
+            const allowed = canHeroEquip(h, it);
             const diffs = compareItems(it, cur);
             const fitBadge =
               it.slot === "weapon" && it.stat
-                ? it.stat === CLASSES[h.classId].primary
+                ? allowed
                   ? `<span class="cmp-fit ok">✓ профиль</span>`
-                  : `<span class="cmp-fit warn">не профиль</span>`
+                  : `<span class="cmp-fit no">✕ не подходит</span>`
                 : "";
-            return `<button class="pick-card loot-hero-pick" data-action="loot-equip" data-loot-idx="${idx}" data-hero="${h.id}">
+            return `<button class="pick-card loot-hero-pick" data-action="loot-equip" data-loot-idx="${idx}" data-hero="${h.id}" ${allowed ? "" : "disabled"}>
               <div class="cmp-hero">
                 <span>${h.emoji} <b>${esc(h.name)}</b></span>
                 ${fitBadge}
               </div>
               <div class="pc-sub">сейчас: ${cur ? `${cur.emoji} ${esc(cur.name)}` : "пусто"}</div>
-              <div class="cmp-chips">${formatDiffChips(diffs)}</div>
-              <div class="loot-pick-cta">👕 Надеть</div>
+              <div class="cmp-chips">${allowed ? formatDiffChips(diffs) : `<span class="cmp-eq">Недоступно для класса</span>`}</div>
+              <div class="loot-pick-cta${allowed ? "" : " blocked"}">${allowed ? "👕 Надеть" : "🔒 Не подходит"}</div>
             </button>`;
           })
           .join("");
@@ -2128,7 +2360,7 @@ export function createView(game) {
             <span class="si-emoji">${it.emoji}</span>
             <div>
               <div class="si-name" style="color:${rm.color}">${esc(it.name)} (${rm.name})</div>
-              <div class="si-sub">${slotLabel(it.slot)} · ${esc(itemDesc(it, false))}</div>
+              <div class="si-sub">${slotTag(it)} · ${esc(itemDesc(it, false))}</div>
               ${socketPipsHtml(it)}
             </div>
             <button class="btn small" data-action="loot-keep" data-loot-idx="${idx}" style="margin-left:auto">🎒 В сумку</button>
@@ -2186,7 +2418,7 @@ export function createView(game) {
         <li><b>Движение:</b> 4 ОД на ход. Равнина/лес — 1 ОД, горы/топи — 2 ОД, вода непроходима. За <b>1 Фокус ⚡</b> можно взять +1 ОД прямо с карточки героя.</li>
         <li><b>3 зоны мира:</b> Пограничье (Ур. 1) → Осенние земли (Ур. 2, появляются Кузницы) → Проклятые земли (Ур. 3).</li>
         <li><b>День и ночь:</b> 1 ход = 3 часа. Ночью (20:00–05:00) обзор падает до <b>1 гекса</b>, засады случаются чаще, а нежить получает +2 к урону и +1 к скорости.</li>
-        <li><b>Точки на карте:</b> 🏰 <b>Город</b> (лавка, ночлег, 🌿 Лекарь для павших, в 2–3 зоне Кузница), 💀 <b>Подземелье</b> (стражи и сундук), 🗿 <b>Святилище</b> (+1 к статам и полный Фокус), 📜 <b>Камень знаний</b> (опыт). Пройденные места отмечены <b>✓</b>.</li>
+        <li><b>Точки на карте:</b> 🏰 <b>Город</b> (лавка, ночлег, 🌿 Лекарь с лечением и поручениями, в 2–3 зоне Кузница), 💀 <b>Подземелье</b> (стражи и сундук), 🗿 <b>Святилище</b> (+1 к статам и полный Фокус), 📜 <b>Камень знаний</b> (опыт). Пройденные места отмечены <b>✓</b>.</li>
         <li><b>Привал в пути:</b> ⛺ <b>Походный шатёр</b> (продаётся в городе) тратит ход (≥2 ОД), поднимает павших героев и восстанавливает часть ОЗ и +1 ⚡ прямо на карте.</li>
         <li><b>Кубики судьбы:</b> 5×d6, порог успеха зависит от характеристики. Фокус ⚡ гарантирует успехи ещё до броска.</li>
       </ul>`;
@@ -2269,22 +2501,24 @@ export function createView(game) {
     const cards = s.party
       .map((h) => {
         const cur = getItem(h[item.slot]);
+        const allowed = canHeroEquip(h, item);
 
         // Сравниваем найденный предмет с текущей экипировкой героя
         const diffs = compareItems(item, cur);
 
-        // Для оружия показываем, подходит ли оно под основной стат класса
+        // Для оружия показываем, подходит ли оно под класс
         const fitBadge =
           item.slot === "weapon" && item.stat
-            ? item.stat === CLASSES[h.classId].primary
+            ? allowed
               ? `<span class="cmp-fit ok">✓ профиль</span>`
-              : `<span class="cmp-fit warn">не профиль</span>`
+              : `<span class="cmp-fit no">✕ не подходит</span>`
             : "";
 
         return `<button class="pick-card loot-hero-pick"
         data-action="stash-equip"
         data-idx="${idx}"
-        data-hero="${h.id}">
+        data-hero="${h.id}"
+        ${allowed ? "" : "disabled"}>
 
         <div class="cmp-hero">
           <span>${h.emoji} <b>${esc(h.name)}</b></span>
@@ -2296,10 +2530,10 @@ export function createView(game) {
         </div>
 
         <div class="cmp-chips">
-          ${formatDiffChips(diffs)}
+          ${allowed ? formatDiffChips(diffs) : `<span class="cmp-eq">Недоступно для класса</span>`}
         </div>
 
-        <div class="loot-pick-cta">👕 Надеть</div>
+        <div class="loot-pick-cta${allowed ? "" : " blocked"}">${allowed ? "👕 Надеть" : "🔒 Не подходит"}</div>
       </button>`;
       })
       .join("");
@@ -2309,7 +2543,7 @@ export function createView(game) {
     </div>
 
     <div class="modal-sub">
-      ${rMeta.name} · ${slotLabel(item.slot)}
+      ${rMeta.name} · ${slotTag(item)}
       <br>
       ${esc(itemDesc(item, false))}
       ${socketPipsHtml(item)}
@@ -2366,6 +2600,14 @@ export function createView(game) {
         parts.push(
           `<div class="tip-sub">${POI_META[cell.poi].desc}${cell.used ? " (уже использовано)" : ""}</div>`,
         );
+      const targetCt = (s.contracts || []).find(
+        (ct) => !ct.ready && ct.targetKey === key,
+      );
+      if (targetCt) {
+        parts.push(
+          `<div class="tip-sub" style="color:var(--gold-bright)">📜 Цель поручения: «${esc(targetCt.title)}»</div>`,
+        );
+      }
       if (cell.terrain !== "water")
         parts.push(
           `<div class="tip-sub">${t.name} · цена: ${t.cost} ОД${reach ? ` · дойти за ${reach.cost} ОД` : ""}</div>`,
@@ -2405,6 +2647,7 @@ export function createView(game) {
     shrineHeroId = null;
     equipFor = null;
     townEquipIdx = null;
+    claimContractId = null;
     townTab = "shop";
     forgeTab = "upgrade";
     forgeHelpOpen = false;
@@ -2435,7 +2678,9 @@ export function createView(game) {
       hideShopTip();
       return;
     }
-    const card = e.target.closest("[data-compare-shop], [data-compare-stash]");
+    const card = e.target.closest(
+      "[data-compare-shop], [data-compare-stash], [data-compare-contract]",
+    );
     if (!card) {
       hideShopTip();
       return;
@@ -2698,6 +2943,16 @@ export function createView(game) {
         focusMode = false;
         game.combatAction("flee");
         break;
+      case "event-choice":
+        eventHeroId = null;
+        eventFocus = 0;
+        game.pickEventChoice(Number(el.dataset.idx));
+        break;
+      case "event-choice-back":
+        eventHeroId = null;
+        eventFocus = 0;
+        game.backEventChoice();
+        break;
       case "event-hero":
         eventHeroId = el.dataset.hero;
         eventFocus = 0;
@@ -2758,6 +3013,7 @@ export function createView(game) {
           : "shop";
         equipFor = null;
         townEquipIdx = null;
+        claimContractId = null;
         forgeDonorIdx = null;
         forgeAffixIdx = null;
         forgeGemIdx = null;
@@ -2884,6 +3140,32 @@ export function createView(game) {
       case "healer-mend":
         game.healerMend(el.dataset.hero);
         break;
+      case "accept-contract":
+        game.acceptTownContract();
+        break;
+      case "abandon-contract":
+        game.abandonActiveContract(el.dataset.id);
+        break;
+      case "focus-contract":
+        if (view.renderer && el.dataset.key) {
+          const [q, r] = el.dataset.key.split(",").map(Number);
+          view.renderer.centerOnHex(q, r);
+        }
+        break;
+      case "open-claim-contract":
+        claimContractId = el.dataset.id;
+        refresh();
+        break;
+      case "cancel-claim-contract":
+        claimContractId = null;
+        refresh();
+        break;
+      case "pick-contract-reward": {
+        const cid = el.dataset.id;
+        claimContractId = null;
+        game.claimTownContract(cid, Number(el.dataset.idx));
+        break;
+      }
       case "leave-town":
         equipFor = null;
         townEquipIdx = null;
