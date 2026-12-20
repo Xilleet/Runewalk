@@ -61,7 +61,11 @@ const BONUS_KEYS = new Set([
   "hpBonus",
   "stats",
 ]);
-const INTENT_TYPES = new Set(["aoe", "heavy", "guard"]);
+const ENEMY_SKILL_IDS = new Set(
+  Object.entries(SKILLS)
+    .filter(([, sk]) => sk.owner === "enemy" || sk.owner === "both")
+    .map(([sid]) => sid),
+);
 const CONSUMABLE_KINDS = new Set([
   "heal",
   "bomb",
@@ -133,16 +137,16 @@ export function validateContent() {
     if (!isPair(t.dmg)) E(`${L}: dmg не пара [min,max]`);
     if (!isNum(t.hp) || t.hp <= 0) E(`${L}: hp не положительное число`);
     if (!isNum(t.xp) || !isNum(t.gold)) E(`${L}: xp/gold не числа`);
-    for (const [k, p] of Object.entries(t.intents || {})) {
-      if (!INTENT_TYPES.has(k))
-        E(`${L}: неизвестный интент "${k}" (aoe|heavy|guard)`);
+    for (const [k, p] of Object.entries(t.skills || {})) {
+      if (!ENEMY_SKILL_IDS.has(k))
+        E(`${L}: неизвестный навык "${k}" (${[...ENEMY_SKILL_IDS].join("|")})`);
       if (!isNum(p) || p < 0 || p > 1)
-        E(`${L}: intents.${k} не вероятность 0..1`);
+        E(`${L}: skills.${k} не вероятность 0..1`);
     }
-    const total = Object.values(t.intents || {}).reduce((s, p) => s + p, 0);
+    const total = Object.values(t.skills || {}).reduce((s, p) => s + p, 0);
     if (total > 1 + 1e-9)
       E(
-        `${L}: сумма intents=${total.toFixed(2)} > 1 — обычная атака никогда не выпадет`,
+        `${L}: сумма skills=${total.toFixed(2)} > 1 — обычная атака никогда не выпадет`,
       );
   }
 
@@ -165,16 +169,22 @@ export function validateContent() {
         );
     }
     for (const s of c.skills ?? [])
-      if (!SKILLS[s]) E(`${L}: скилл "${s}" не найден`);
+      if (!SKILLS[s]) E(`${L}: скилл "${s}" не найден в SKILLS`);
     for (const [sk, sv] of Object.entries(c.stats ?? {}))
       if (!STATS.includes(sk) || !isNum(sv))
         E(`${L}: stats.${sk} не «характеристика: число»`);
   }
+
+  // --- 3а. Реестр боевых навыков (content/skills.js) ---
   for (const [sid, sk] of Object.entries(SKILLS)) {
-    if (!isNum(sk.cd) || sk.cd < 0)
-      E(`SKILLS.${sid}: cd не неотрицательное число`);
-    if (typeof sk.needTarget !== "boolean")
-      E(`SKILLS.${sid}: needTarget не boolean`);
+    if (sk.owner !== "hero" && sk.owner !== "enemy" && sk.owner !== "both")
+      E(`SKILLS.${sid}: owner должен быть "hero" | "enemy" | "both"`);
+    if (sk.owner !== "enemy") {
+      if (!isNum(sk.cd) || sk.cd < 0)
+        E(`SKILLS.${sid}: cd не неотрицательное число`);
+      if (typeof sk.needTarget !== "boolean")
+        E(`SKILLS.${sid}: needTarget не boolean`);
+    }
   }
 
   // --- 4. Предметы: оружие/доспехи/реликвии/уники ---

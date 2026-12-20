@@ -4,6 +4,11 @@
 // Больше ничего в логике править не нужно.
 //
 // tier — ярус сложности (растёт с ходами), bonus — плюс к урону.
+// skills — боевые приёмы врага: { id навыка: вес }.
+// Идентификаторы и карточки приёмов — content/skills.js
+// (там же, где навыки героев); вес = вероятность приёма
+// вместо обычной атаки, остаток до 1 — обычная атака.
+// Поведение приёмов — combat.js: executeEnemyTurn.
 // ============================================================
 
 export const ENEMIES = {
@@ -51,7 +56,7 @@ export const ENEMIES = {
     gold: 7,
     tier: 1,
     front: true,
-    intents: { guard: 0.16, heavy: 0.16 },
+    skills: { guard: 0.16, heavy: 0.16 },
   },
   spider: {
     name: "Паук-ткач",
@@ -66,7 +71,7 @@ export const ENEMIES = {
     xp: 9,
     gold: 5,
     tier: 2,
-    intents: { heavy: 0.26 },
+    skills: { heavy: 0.26 },
   },
   skeleton: {
     name: "Скелет",
@@ -83,7 +88,7 @@ export const ENEMIES = {
     tier: 2,
     front: true,
     undead: true,
-    intents: { guard: 0.16, heavy: 0.16 },
+    skills: { guard: 0.16, heavy: 0.16 },
   },
   bandit: {
     name: "Разбойник",
@@ -99,7 +104,7 @@ export const ENEMIES = {
     gold: 14,
     tier: 2,
     front: true,
-    intents: { guard: 0.16, heavy: 0.16 },
+    skills: { guard: 0.16, heavy: 0.16 },
   },
   wraith: {
     name: "Призрак",
@@ -115,7 +120,7 @@ export const ENEMIES = {
     gold: 15,
     tier: 3,
     undead: true,
-    intents: { aoe: 0.28, heavy: 0.17 },
+    skills: { aoe: 0.28, heavy: 0.17 },
   },
   troll: {
     name: "Пещерный тролль",
@@ -131,7 +136,7 @@ export const ENEMIES = {
     gold: 18,
     tier: 3,
     front: true,
-    intents: { heavy: 0.32, guard: 0.14 },
+    skills: { heavy: 0.32, guard: 0.14 },
   },
   ghoul: {
     name: "Упырь",
@@ -148,7 +153,7 @@ export const ENEMIES = {
     tier: 3,
     front: true,
     undead: true,
-    intents: { heavy: 0.26 },
+    skills: { heavy: 0.26 },
   },
   gargoyle: {
     name: "Горгулья",
@@ -164,7 +169,7 @@ export const ENEMIES = {
     gold: 16,
     tier: 3,
     front: true,
-    intents: { guard: 0.3, heavy: 0.25 },
+    skills: { guard: 0.3, heavy: 0.25 },
   },
   cultist: {
     name: "Чернокнижник",
@@ -179,7 +184,7 @@ export const ENEMIES = {
     xp: 21,
     gold: 18,
     tier: 3,
-    intents: { aoe: 0.35, heavy: 0.25 },
+    skills: { aoe: 0.35, heavy: 0.25 },
   },
   boar: {
     name: "Дикий вепрь",
@@ -195,7 +200,7 @@ export const ENEMIES = {
     gold: 8,
     tier: 2,
     front: true,
-    intents: { heavy: 0.4 },
+    skills: { heavy: 0.4 },
   },
   crow: {
     name: "Ворон-падальщик",
@@ -210,7 +215,7 @@ export const ENEMIES = {
     xp: 12,
     gold: 9,
     tier: 2,
-    intents: { aoe: 0.25, heavy: 0.15 },
+    skills: { aoe: 0.25, heavy: 0.15 },
   },
   stag: {
     name: "Рогатый страж",
@@ -226,7 +231,7 @@ export const ENEMIES = {
     gold: 10,
     tier: 2,
     front: true,
-    intents: { heavy: 0.3, guard: 0.15 },
+    skills: { heavy: 0.3, guard: 0.15 },
   },
   leshy: {
     name: "Осенний леший",
@@ -242,7 +247,7 @@ export const ENEMIES = {
     gold: 15,
     tier: 3,
     front: true,
-    intents: { guard: 0.38, heavy: 0.3 },
+    skills: { guard: 0.38, heavy: 0.3 },
   },
   bog_witch: {
     name: "Болотная ведьма",
@@ -257,7 +262,7 @@ export const ENEMIES = {
     xp: 17,
     gold: 16,
     tier: 3,
-    intents: { aoe: 0.35, heavy: 0.25 },
+    skills: { aoe: 0.35, heavy: 0.25 },
   },
   reaver: {
     name: "Мятежный латник",
@@ -273,7 +278,7 @@ export const ENEMIES = {
     gold: 20,
     tier: 3,
     front: true,
-    intents: { heavy: 0.32, guard: 0.2 },
+    skills: { heavy: 0.32, guard: 0.2 },
   },
   death_knight: {
     name: "Рыцарь смерти",
@@ -290,7 +295,7 @@ export const ENEMIES = {
     tier: 4,
     front: true,
     undead: true,
-    intents: { heavy: 0.35, guard: 0.15 },
+    skills: { heavy: 0.35, guard: 0.15 },
   },
   lich: {
     name: "Лич-Король",
@@ -307,6 +312,6 @@ export const ENEMIES = {
     tier: 9,
     undead: true,
     boss: true,
-    intents: { aoe: 0.35, heavy: 0.27 },
+    skills: { aoe: 0.35, heavy: 0.27 },
   },
 };

@@ -216,7 +216,7 @@ function pickEnemyMoveDest(state, enemy) {
   return best;
 }
 
-function rollEnemyIntent(state, enemy) {
+export function rollEnemyIntent(state, enemy) {
   if (enemy.hp <= 0) return { type: "done" };
   if (enemy.stunned) return { type: "stunned" };
   const rng = state.rng;
@@ -247,12 +247,10 @@ function rollEnemyIntent(state, enemy) {
   }
 
   let type = "attack";
-  // Интенты — в карточке врага (content/enemies.js: intents);
-  // ключи в порядке убывания приоритета, остаток — обычная атака.
-  const intents = ENEMIES[enemy.id]?.intents;
-  if (intents) {
+  const enemySkills = ENEMIES[enemy.id]?.skills;
+  if (enemySkills) {
     let r = rng.next();
-    for (const [k, p] of Object.entries(intents)) {
+    for (const [k, p] of Object.entries(enemySkills)) {
       if (r < p) {
         type = k;
         break;

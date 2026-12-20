@@ -16,6 +16,7 @@ export {
 export { TILE_META, SAFE_HERO_TILES } from "./battlefield.js";
 export { ZONES, ZONE_POOLS, POI_META, TOWN_NAMES } from "./zones.js";
 export { ENEMIES } from "./enemies.js";
+export { SKILLS } from "./skills.js";
 export { WEAPONS } from "./weapons.js";
 export { ARMORS } from "./armors.js";
 export { TRINKETS } from "./trinkets.js";
@@ -24,7 +25,6 @@ export { RARITIES, AFFIXES, UNIQUES } from "./affixes.js";
 export { CONSUMABLES } from "./consumables.js";
 export {
   CLASSES,
-  SKILLS,
   HERO_NAMES,
   STAT_META,
   BASE_MAX_FOCUS,
