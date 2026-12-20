@@ -41,6 +41,24 @@ function findDungeonTarget(state, originCell) {
   return candidates[0] || null;
 }
 
+function findPoiTarget(state, originCell, poiType) {
+  const activeKeys = new Set(
+    (state.contracts || [])
+      .filter((c) => c.kind === "explore_poi" && c.targetKey)
+      .map((c) => c.targetKey),
+  );
+  const candidates = [...state.map.cells.values()]
+    .filter(
+      (c) => c.poi === poiType && !c.used && !activeKeys.has(hexKey(c.q, c.r)),
+    )
+    .sort(
+      (a, b) =>
+        hexDist(originCell.q, originCell.r, a.q, a.r) -
+        hexDist(originCell.q, originCell.r, b.q, b.r),
+    );
+  return candidates[0] || null;
+}
+
 function findCourierTarget(state, originCell) {
   const originKey = hexKey(originCell.q, originCell.r);
   const activeTowns = new Set(
@@ -82,6 +100,17 @@ export function ensureTownContract(state, cell) {
         need: 1,
         zone: d.zone || zone,
       });
+    } else if (tpl.kind === "explore_poi") {
+      const p = findPoiTarget(state, cell, tpl.poiType || "shrine");
+      if (!p) continue;
+      candidates.push({
+        tpl,
+        targetCell: p,
+        targetKey: hexKey(p.q, p.r),
+        poiType: tpl.poiType || "shrine",
+        need: 1,
+        zone: p.zone || zone,
+      });
     } else if (tpl.kind === "courier") {
       const targetTown = findCourierTarget(state, cell);
       if (!targetTown) continue;
@@ -120,6 +149,7 @@ export function ensureTownContract(state, cell) {
         : tpl.desc,
     zone: z,
     need: pick.need,
+    poiType: pick.poiType || null,
     targetKey: pick.targetKey || null,
     targetName: pick.targetName || null,
     turnWindow: pick.turnWindow || null,
@@ -205,6 +235,23 @@ export function onDungeonCleared(state, dungeonKey) {
     addLog(
       state,
       `📜 Логово зачищено! Поручение «${ct.title}» готово к сдаче у 🌿 Лекаря.`,
+      "gold",
+    );
+  }
+  return done;
+}
+
+export function onPoiUsed(state, poiKey) {
+  const done = [];
+  for (const ct of state.contracts || []) {
+    if (ct.ready || ct.kind !== "explore_poi" || ct.targetKey !== poiKey)
+      continue;
+    ct.progress = 1;
+    ct.ready = true;
+    done.push(ct);
+    addLog(
+      state,
+      `📜 Поручение «${ct.title}» выполнено! Заберите награду у 🌿 Лекаря.`,
       "gold",
     );
   }

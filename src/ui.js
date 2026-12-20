@@ -488,6 +488,11 @@ export function createView(game) {
           progText = `⚔️ Врагов в «${esc(contractZoneLabel(ct.zone))}»: ${ct.progress}/${ct.need}`;
         } else if (ct.kind === "dungeon") {
           progText = `💀 Зачистите отмеченное подземелье`;
+        } else if (ct.kind === "explore_poi") {
+          progText =
+            ct.poiType === "shrine"
+              ? `🗿 Коснитесь отмеченного святилища`
+              : `📜 Прочтите отмеченный камень знаний`;
         } else {
           const left = Math.max(0, (ct.deadlineTurn || s.turn) - s.turn);
           progText = `📦 В город «${esc(ct.targetName)}» · осталось ${left} х.`;

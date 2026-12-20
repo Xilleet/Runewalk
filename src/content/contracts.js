@@ -3,9 +3,10 @@
 // поручений в городах. Новое поручение = одна запись здесь.
 //
 // Поля шаблона:
-//   kind: "hunt"    — победить N врагов в указанной зоне
-//         "dungeon" — зачистить конкретное подземелье 💀
-//         "courier" — доставить снадобья/депешу в другой город за срок
+//   kind: "hunt"        — победить N врагов в указанной зоне
+//         "dungeon"     — зачистить конкретное подземелье 💀
+//         "courier"     — доставить снадобья/депешу в другой город за срок
+//         "explore_poi" — посетить отмеченное святилище или камень знаний
 //   minZone / maxZone — в городах каких зон появляется
 //   need     — сколько целей нужно (для hunt)
 //   minRarity — минимальная редкость снаряжения в награде
@@ -111,6 +112,76 @@ export const CONTRACT_TEMPLATES = [
     gold: 90,
     xp: 36,
     minRarity: "epic",
+    rareTool: true,
+  },
+  {
+    id: "shrine_blessing",
+    kind: "explore_poi",
+    poiType: "shrine",
+    minZone: 1,
+    maxZone: 3,
+    title: "Освятить забытый алтарь",
+    desc: "Доберитесь до отмеченного святилища 🗿 и пробудите его древнюю силу.",
+    gold: 34,
+    xp: 18,
+  },
+  {
+    id: "lore_chronicle",
+    kind: "explore_poi",
+    poiType: "lore",
+    minZone: 1,
+    maxZone: 3,
+    title: "Переписать руны обелиска",
+    desc: "Прочтите письмена на отмеченном Камне знаний 📜 и вернитесь с вестями.",
+    gold: 32,
+    xp: 20,
+  },
+  {
+    id: "hunt_autumn_pack",
+    kind: "hunt",
+    minZone: 2,
+    maxZone: 2,
+    title: "Засады на багровых тропах",
+    desc: "Одолейте 4 противников в Осенних землях, чтобы обезопасить караваны.",
+    need: 4,
+    gold: 54,
+    xp: 22,
+    minRarity: "rare",
+  },
+  {
+    id: "courier_autumn",
+    kind: "courier",
+    minZone: 2,
+    maxZone: 3,
+    title: "Полевая аптечка для заставы",
+    desc: "Срочно переправьте редкие настои в другой город.",
+    gold: 64,
+    xp: 24,
+    rareTool: true,
+  },
+  {
+    id: "hunt_cursed_sweep",
+    kind: "hunt",
+    minZone: 3,
+    maxZone: 3,
+    title: "Зачистка пепельных рубежей",
+    desc: "Уничтожьте 4 врагов в Проклятых землях перед штурмом Цитадели.",
+    need: 4,
+    gold: 78,
+    xp: 30,
+    minRarity: "rare",
+    rareTool: true,
+  },
+  {
+    id: "dungeon_deep",
+    kind: "dungeon",
+    minZone: 2,
+    maxZone: 3,
+    title: "Прорвать подземный бастион",
+    desc: "Уничтожьте стражей отмеченного подземелья 💀 в дальних землях.",
+    gold: 68,
+    xp: 28,
+    minRarity: "rare",
     rareTool: true,
   },
 ];

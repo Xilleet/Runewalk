@@ -217,9 +217,13 @@ export function rollLootItem(rng, tier = 1, minRarity = "common", zone = 1) {
       "ignite",
       "knockback",
       "focusGain",
+      "spdBonus",
+      "lifesteal",
+      "stun",
     ]) {
       if (base[k]) item[k] = base[k];
     }
+    if (base.stats) mergeBonus(item, { stats: base.stats });
   } else if (slot === "armor") {
     item.def = (base.def || 0) + Math.ceil(meta.power / 2);
     for (const k of [
@@ -228,9 +232,14 @@ export function rollLootItem(rng, tier = 1, minRarity = "common", zone = 1) {
       "thorns",
       "focusBonus",
       "hazardResist",
+      "regen",
+      "crit",
+      "spdBonus",
+      "ignite",
     ]) {
       if (base[k]) item[k] = base[k];
     }
+    if (base.stats) mergeBonus(item, { stats: base.stats });
   } else {
     mergeBonus(item, base.bonus || {});
   }

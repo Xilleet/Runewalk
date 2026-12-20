@@ -404,7 +404,7 @@ export function validateContent() {
   if (!Array.isArray(QUEST_GIVERS) || !QUEST_GIVERS.length) {
     E("QUEST_GIVERS: пустой список квестодателей");
   }
-  const CONTRACT_KINDS = new Set(["hunt", "dungeon", "courier"]);
+  const CONTRACT_KINDS = new Set(["hunt", "dungeon", "courier", "explore_poi"]);
   for (const ct of CONTRACT_TEMPLATES) {
     const L = `CONTRACT «${ct.id}»`;
     if (!CONTRACT_KINDS.has(ct.kind)) E(`${L}: неизвестный kind "${ct.kind}"`);

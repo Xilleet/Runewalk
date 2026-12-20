@@ -107,6 +107,46 @@ export const GEMS = {
     minZone: 3,
     all: { lifesteal: 0.4, pierce: 4, dmgBonus: 2, focusBonus: -1 },
   },
+  berserk_quartz: {
+    id: "berserk_quartz",
+    name: "Кварц берсерка",
+    emoji: "💢",
+    kind: "weird",
+    minZone: 2,
+    all: { dmgBonus: 4, spdBonus: 2, def: -2, eva: -0.08 },
+  },
+  mirage_shard: {
+    id: "mirage_shard",
+    name: "Осколок миража",
+    emoji: "💨",
+    kind: "weird",
+    minZone: 2,
+    all: { eva: 0.2, spdBonus: 3, hpBonus: -8 },
+  },
+  sun_prism: {
+    id: "sun_prism",
+    name: "Солнечная призма",
+    emoji: "☀️",
+    kind: "weird",
+    minZone: 2,
+    all: { focusBonus: 2, regen: 3, dmgBonus: -2 },
+  },
+  titan_seal: {
+    id: "titan_seal",
+    name: "Клеймо титана",
+    emoji: "🪨",
+    kind: "weird",
+    minZone: 3,
+    all: { def: 4, thorns: 4, hazardResist: 0.5, spdBonus: -3 },
+  },
+  storm_core: {
+    id: "storm_core",
+    name: "Ядро бури",
+    emoji: "🌀",
+    kind: "weird",
+    minZone: 3,
+    all: { focusGain: 0.65, crit: 0.2, hpBonus: -10 },
+  },
 };
 
 // Шанс «странного» камня при выпадении (sockets.js: rollGem):

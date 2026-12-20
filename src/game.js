@@ -59,6 +59,7 @@ import {
   abandonContract,
   onCombatVictory,
   onDungeonCleared,
+  onPoiUsed,
   onTownVisit,
   onTurnAdvance,
   claimContract,
@@ -278,7 +279,12 @@ export class Game {
         }
         cell.used = true;
         const { xp } = loreStone(s);
-        this.toast(`📜 Камень знаний: +${xp} опыта каждому.`);
+        const done = onPoiUsed(s, key);
+        this.toast(
+          done.length
+            ? `📜 Поручение «${done[0].title}» выполнено!`
+            : `📜 Камень знаний: +${xp} опыта каждому.`,
+        );
         return;
       }
       default: {
@@ -877,6 +883,10 @@ export class Game {
     shrineBless(s, hero, stat);
     const cell = s.map.cells.get(pe.cellKey);
     if (cell) cell.used = true;
+    const done = onPoiUsed(s, pe.cellKey);
+    if (done.length) {
+      this.toast(`📜 Поручение «${done[0].title}» выполнено!`);
+    }
     s.pendingEvent = null;
     s.phase = "explore";
     this.refresh();
