@@ -146,11 +146,24 @@ export function validateContent() {
       );
   }
 
-  // --- 3. Классы: стартовая экипировка и скиллы существуют ---
+  // --- 3. Классы: стартовая экипировка, параметры и скиллы существуют ---
   for (const [cid, c] of Object.entries(CLASSES)) {
     const L = `CLASSES.${cid}`;
     if (!WEAPONS[c.weapon]) E(`${L}: оружия "${c.weapon}" нет`);
     if (!ARMORS[c.armor]) E(`${L}: доспеха "${c.armor}" нет`);
+    const allowedW = c.weaponStats || [c.primary];
+    if (!Array.isArray(allowedW) || !allowedW.length) {
+      E(`${L}: weaponStats пуст`);
+    } else {
+      for (const ws of allowedW)
+        if (!STATS.includes(ws))
+          E(`${L}: weaponStats "${ws}" не характеристика`);
+      const wObj = WEAPONS[c.weapon];
+      if (wObj && !allowedW.includes(wObj.stat))
+        E(
+          `${L}: стартовое оружие "${c.weapon}" (${wObj.stat}) не подходит классу`,
+        );
+    }
     for (const s of c.skills ?? [])
       if (!SKILLS[s]) E(`${L}: скилл "${s}" не найден`);
     for (const [sk, sv] of Object.entries(c.stats ?? {}))
@@ -337,6 +350,8 @@ export function validateContent() {
           E(`${CL}.req.gold не число`);
         if (ch.req.classId && !CLASSES[ch.req.classId])
           E(`${CL}.req.classId "${ch.req.classId}" нет в CLASSES`);
+        for (const cid of ch.req.classIds || [])
+          if (!CLASSES[cid]) E(`${CL}.req.classIds "${cid}" нет в CLASSES`);
       }
       if (kind === "dice") {
         if (!STATS.includes(ch.stat))

@@ -65,12 +65,19 @@ export function makeHero(classId, rng, idx) {
   };
 }
 
-export function newGameState(seedStr) {
+export function newGameState(
+  seedStr,
+  partyClasses = ["warrior", "ranger", "mage"],
+) {
   const rng = makeRng(seedStr);
   const map = generateMap(rng, 12);
-  const party = ["warrior", "ranger", "mage"].map((c, i) =>
-    makeHero(c, rng, i),
-  );
+  const picked =
+    Array.isArray(partyClasses) && partyClasses.length === 3
+      ? partyClasses.filter((id) => CLASSES[id])
+      : [];
+  const finalClasses =
+    picked.length === 3 ? picked : ["warrior", "ranger", "mage"];
+  const party = finalClasses.map((c, i) => makeHero(c, rng, i));
   const state = {
     version: SAVE_VERSION,
     seed: String(seedStr),

@@ -45,6 +45,7 @@ import {
   performSkill,
   performMove,
   executeEnemyTurn,
+  executeAllyTurn,
   combatRewards,
   attemptFlee,
   pickAmbush,
@@ -77,8 +78,8 @@ import { salvageItem, upgradeItem, transferAffix } from "./forge.js";
 import { sfx } from "./sfx.js";
 
 export class Game {
-  constructor(seed) {
-    this.state = newGameState(seed);
+  constructor(seed, partyClasses) {
+    this.state = newGameState(seed, partyClasses);
     this.view = null; // инъекция: объект из ui.js
     this.timers = new Set();
     this.moving = false;
@@ -348,7 +349,9 @@ export class Game {
 
   scheduleEnemy() {
     const act = activeUnit(this.state);
-    if (act && act.kind === "enemy") this.bDelay(() => this.enemyStep(), 850);
+    if (!act) return;
+    if (act.kind === "enemy") this.bDelay(() => this.enemyStep(), 850);
+    else if (act.kind === "ally") this.bDelay(() => this.allyStep(), 620);
   }
 
   combatAction(action, payload) {
@@ -412,7 +415,17 @@ export class Game {
         const res = performSkill(s, act, skillId, null, { focused });
         c.busy = true;
         this.refresh();
-        this.fx({ type: "defend", t: hero.id, heal: res.healed });
+        if (res.summonedUid) {
+          this.fx({ type: "summon", t: res.summonedUid });
+        } else if (res.healed > 0 && res.healedTargetId) {
+          this.fx({ type: "heal", t: res.healedTargetId, amount: res.healed });
+        } else {
+          this.fx({
+            type: "defend",
+            t: res.healedTargetId || hero.id,
+            heal: res.healed,
+          });
+        }
         this.flushTileFx(180);
         this.bDelay(() => {
           if (!s.combat) return;
@@ -454,9 +467,10 @@ export class Game {
       const { row, col, focused: wantFocus } = payload || {};
       if ((row !== 0 && row !== 1) || col < 0 || col > 3) return;
       if (hero.grid && hero.grid.row === row && hero.grid.col === col) return;
-      const occupant = s.party.find(
-        (h) => h.grid && h.grid.row === row && h.grid.col === col,
-      );
+      const occupant = [
+        ...s.party,
+        ...(c.allies || []).filter((a) => a.hp > 0),
+      ].find((h) => h.grid && h.grid.row === row && h.grid.col === col);
       if (occupant && occupant.hp <= 0) return;
 
       const freeMove = !!(wantFocus && hero.focus > 0);
@@ -658,6 +672,36 @@ export class Game {
         ...res,
       });
     }
+    this.bDelay(() => {
+      if (s.combat) s.combat.busy = false;
+      this.postAction();
+    }, 550);
+  }
+
+  allyStep() {
+    const s = this.state;
+    if (s.phase !== "combat" || !s.combat || s.combat.over || s.combat.busy)
+      return;
+    const act = activeUnit(s);
+    if (!act || act.kind !== "ally") return;
+    if (act.ref.hp <= 0) {
+      this.postAction();
+      return;
+    }
+    const res = executeAllyTurn(s, act.ref);
+    if (!res) {
+      this.postAction();
+      return;
+    }
+    s.combat.busy = true;
+    this.refresh();
+    this.fx({
+      type: "attack",
+      a: act.ref.uid,
+      t: res.targetId,
+      side: "hero",
+      ...res,
+    });
     this.bDelay(() => {
       if (s.combat) s.combat.busy = false;
       this.postAction();
@@ -1292,9 +1336,9 @@ export class Game {
     }
   }
 
-  restart(seed) {
+  restart(seed, partyClasses) {
     this.clearTimers();
-    this.state = newGameState(seed);
+    this.state = newGameState(seed, partyClasses);
     welcomeLog(this.state);
     if (this.view) this.view.afterStateSwap();
     this.refresh();

@@ -48,14 +48,9 @@ if (params.get("debug") === "1") {
   }
 }
 
-// Справка при первом запуске (в песочнице localStorage может быть недоступен)
-try {
-  if (!localStorage.getItem("royal-quest-helped")) {
-    view.openHelp();
-    localStorage.setItem("royal-quest-helped", "1");
-  }
-} catch (e) {
-  /* предпросмотр без localStorage — просто пропускаем */
+// При первом запуске (если не передан ?seed=...) открываем экран сбора отряда
+if (!params.has("seed")) {
+  view.openNewGame(true);
 }
 
 // для отладки из консоли браузера

@@ -59,9 +59,12 @@ export function generateBattlefield(biome, rng, heroes, enemies) {
   return tiles;
 }
 
+const normSide = (side) => (side === "ally" ? "hero" : side);
+
 export function getTileAt(combat, side, unit) {
+  const s = normSide(side);
   if (!combat?.tiles || !unit?.grid) return null;
-  const raw = combat.tiles[side]?.[tileKey(unit.grid.row, unit.grid.col)];
+  const raw = combat.tiles[s]?.[tileKey(unit.grid.row, unit.grid.col)];
   if (!raw || !TILE_META[raw.type]) return null;
   return { ...raw, meta: TILE_META[raw.type] };
 }
@@ -104,18 +107,18 @@ function applyTileDamage(state, side, unit, rawDmg, kind, msgFn, resist = 0) {
   c.log.push({ text: msgFn(dmg), cls: "cl-hit" });
   c.pendingTileFx = c.pendingTileFx || [];
   c.pendingTileFx.push({
-    uid: side === "hero" ? unit.id : unit.uid,
+    uid: unit.uid || unit.id,
     dmg,
     kind,
   });
 
   if (unit.hp <= 0) {
-    const death =
-      side === "enemy"
-        ? `☠️ ${unit.name} повержен!`
-        : `💔 ${unit.name} без сознания!`;
+    const isHero = side === "hero" && !unit.summon;
+    const death = !isHero
+      ? `☠️ ${unit.name} повержен!`
+      : `💔 ${unit.name} без сознания!`;
     c.log.push({ text: death, cls: "cl-death" });
-    addLog(state, death, side === "enemy" ? "good" : "bad");
+    addLog(state, death, !isHero ? "good" : "bad");
   }
 }
 
@@ -240,10 +243,11 @@ export function igniteAllBushes(state, side = "enemy", reason = "Взрыв бо
 
 export function extinguishTileAt(state, side, unit) {
   const c = state.combat;
-  if (!c?.tiles?.[side] || !unit?.grid) return false;
+  const s = normSide(side);
+  if (!c?.tiles?.[s] || !unit?.grid) return false;
   const k = tileKey(unit.grid.row, unit.grid.col);
-  if (c.tiles[side][k]?.type === "fire") {
-    delete c.tiles[side][k];
+  if (c.tiles[s][k]?.type === "fire") {
+    delete c.tiles[s][k];
     c.log.push({
       text: `❄️ Стужа гасит пламя под ${unit.name}!`,
       cls: "cl-heal",

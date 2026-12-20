@@ -45,7 +45,13 @@ import {
   canHeroEquip,
   allowedWeaponClasses,
 } from "./loot.js";
-import { AP_PER_TURN, xpNext, dayPhase, currentHour } from "./state.js";
+import {
+  AP_PER_TURN,
+  xpNext,
+  dayPhase,
+  currentHour,
+  SAVE_KEY,
+} from "./state.js";
 import { sfx } from "./sfx.js";
 import { mountFogShader } from "./shaderOverlay.js";
 import { setParticleMode } from "./particles.js";
@@ -143,6 +149,9 @@ export function createView(game) {
   let localModal = null; // 'help' | 'loot' | 'newgame' | 'potion'
   let helpTab = "explore";
   let potionItem = null;
+  let pickedClasses = ["warrior", "ranger", "mage"];
+  let newGameSeed = randomSeed();
+  let newGameInitial = false;
   let diceAnimating = false;
   let toastTimer = null;
   let lastEventRef = null;
@@ -165,6 +174,14 @@ export function createView(game) {
     openHelp: () => {
       helpTab = "explore";
       openLocal("help", helpHtml());
+    },
+    openNewGame: (initial = false) => {
+      newGameInitial = initial;
+      newGameSeed = randomSeed();
+      pickedClasses = pickedClasses.filter((id) => CLASSES[id]);
+      if (pickedClasses.length !== 3)
+        pickedClasses = ["warrior", "ranger", "mage"];
+      openLocal("newgame", newGameHtml());
     },
   };
   const touchesOtherZone = (s, q, r, myZone) =>
@@ -584,8 +601,13 @@ export function createView(game) {
     }
     return items
       .map(({ u, active }) => {
-        const uid = u.kind === "hero" ? u.ref.id : u.ref.uid;
-        const role = u.kind === "hero" ? "союзник" : "враг";
+        const uid = u.ref.uid || u.ref.id;
+        const role =
+          u.kind === "hero"
+            ? "союзник"
+            : u.kind === "ally"
+              ? "призванный слуга"
+              : "враг";
         const numTag = u.ref.num
           ? `<span class="tl-num">${u.ref.num}</span>`
           : "";
@@ -632,6 +654,7 @@ export function createView(game) {
     const tileTag = tile
       ? `<span class="bu-tile" data-hint="${esc(tileHint)}" title="${esc(tileHint)}">${tile.meta.emoji}${tileExtra ? `<small>${tileExtra}</small>` : ""}</span>`
       : "";
+    const allyCls = u.summon ? " ally" : "";
     const swapCls = swapOpts ? " swappable" : "";
     const actionAttrs =
       kind === "enemy"
@@ -639,9 +662,9 @@ export function createView(game) {
         : swapOpts
           ? `data-action="combat-move" data-row="${swapOpts.row}" data-col="${swapOpts.col}" data-hint="${esc(swapOpts.hint)}" title="${esc(swapOpts.hint)}"`
           : "";
-    return `<div class="battle-unit ${kind}${tileCls}${swapCls}" data-uid="${id}" data-lane="${col}" ${actionAttrs}>
+    return `<div class="battle-unit ${kind}${allyCls}${tileCls}${swapCls}" data-uid="${id}" data-lane="${col}" ${actionAttrs}>
       ${kind === "enemy" ? '<div class="bu-chance hidden"></div><div class="bu-intent hidden"></div>' : ""}
-      ${swapOpts ? '<div class="swap-tag">🔄 Обмен</div>' : ""}
+      ${swapOpts ? '<div class="swap-tag">🔄 Обмен</div>' : u.summon ? '<div class="summon-tag">💀 Слуга</div>' : ""}
       ${tileTag}
       <div class="bu-badges"></div>
       <div class="bu-stage">
@@ -675,7 +698,9 @@ export function createView(game) {
         const tile = getTileAt(combat, side, { grid: { row, col } });
         if (u) {
           const resist =
-            side === "hero" ? heroCombatStats(u).hazardResist || 0 : 0;
+            side === "hero" && !u.summon
+              ? heroCombatStats(u).hazardResist || 0
+              : 0;
           let swapOpts = null;
           if (side === "hero" && canMove && u !== activeRef && u.hp > 0) {
             const posLabel = row === 0 ? "Авангард" : "Тыл";
@@ -692,7 +717,7 @@ export function createView(game) {
             unitCardHtml(
               u,
               side,
-              side === "hero" ? u.id : u.uid,
+              u.uid || u.id,
               tile,
               col,
               tier,
@@ -824,8 +849,11 @@ export function createView(game) {
     }
     const canMoveHero = !!(heroTurn && moveMode);
 
+    const heroSideUnits = [...s.party, ...(c.allies || [])];
     const gridSig =
-      s.party.map((h) => `${h.id}:${h.grid?.row},${h.grid?.col}`).join("|") +
+      heroSideUnits
+        .map((h) => `${h.uid || h.id}:${h.grid?.row},${h.grid?.col}`)
+        .join("|") +
       "::" +
       c.enemies.map((e) => `${e.uid}:${e.grid?.row},${e.grid?.col}`).join("|") +
       "::" +
@@ -835,7 +863,7 @@ export function createView(game) {
     if (gridSig !== lastGridSig) {
       lastGridSig = gridSig;
       els.battleRoot.querySelector(".battle-grid.heroes").innerHTML = gridHtml(
-        s.party,
+        heroSideUnits,
         "hero",
         c,
         canMoveHero,
@@ -859,15 +887,21 @@ export function createView(game) {
       selectedTarget = aliveEnemies[0] ? aliveEnemies[0].uid : null;
     }
 
-    for (const h of s.party) {
-      const el = els.battleRoot.querySelector(`[data-uid="${h.id}"]`);
+    for (const h of heroSideUnits) {
+      const uid = h.uid || h.id;
+      const el = els.battleRoot.querySelector(`[data-uid="${uid}"]`);
       if (!el) continue;
       const cover = getCoverInfo(s, "hero", h);
       el.classList.toggle("dead", h.hp <= 0);
       el.classList.toggle("is-covered", cover.covered);
       el.classList.toggle(
         "active-turn",
-        !!(act && act.kind === "hero" && act.ref.id === h.id && !c.over),
+        !!(
+          act &&
+          (act.kind === "hero" || act.kind === "ally") &&
+          (act.ref.uid || act.ref.id) === uid &&
+          !c.over
+        ),
       );
       const badges = [];
       if (h.defending)
@@ -1025,7 +1059,7 @@ export function createView(game) {
       `;
     } else {
       heroBarEl.innerHTML = act
-        ? `<span class="bhb-who">${act.ref.emoji} <b>${esc(act.ref.name)}</b> — ход врага</span>`
+        ? `<span class="bhb-who">${act.ref.emoji} <b>${esc(act.ref.name)}</b> — ${act.kind === "ally" ? "ход призванного слуги" : "ход врага"}</span>`
         : `<span class="bhb-who">Бой завершён</span>`;
     }
 
@@ -1067,8 +1101,14 @@ export function createView(game) {
             .map((sid, idx) => {
               const sk = SKILLS[sid];
               const cd = (act.ref.cds && act.ref.cds[sid]) || 0;
+              const summonCap =
+                sid === "raise_dead" &&
+                (c.allies || []).filter((a) => a.hp > 0).length >= 2;
               const off =
-                !heroTurn || cd > 0 || (sk.needTarget && !selectedTarget);
+                !heroTurn ||
+                cd > 0 ||
+                summonCap ||
+                (sk.needTarget && !selectedTarget);
               const pv = heroTurn
                 ? previewHeroAction(s, act.ref, targetObj, sid, focusMode)
                 : null;
@@ -1077,6 +1117,11 @@ export function createView(game) {
               if (pv?.kind === "heal") {
                 pvTag = ` +${pv.heal}`;
                 pvHint = ` (лечение +${pv.heal} ОЗ)`;
+              } else if (pv?.kind === "summon") {
+                pvTag = ` (${pv.count}/${pv.max})`;
+                pvHint = summonCap
+                  ? " (максимум 2 призванных слуги уже в бою)"
+                  : "";
               } else if (pv?.kind === "attack") {
                 const rngStr =
                   pv.minDmg === pv.maxDmg
@@ -1274,6 +1319,10 @@ export function createView(game) {
           }
         }
       }, hitDelay);
+    } else if (ev.type === "summon") {
+      sfx.lvlup();
+      pulseClass(ev.t, "fx-heal", 450);
+      spawnFloat(ev.t, "💀 Призыв!", "crit");
     } else if (ev.type === "defend") {
       sfx.defend();
       pulseClass(ev.t, "fx-heal", 400);
@@ -1329,9 +1378,15 @@ export function createView(game) {
       reqs.push(`${it.emoji} −1 ${it.name}`);
     }
     if (ch.req?.gold) reqs.push(`🪙 −${ch.req.gold}`);
-    if (ch.req?.classId && CLASSES[ch.req.classId]) {
-      const c = CLASSES[ch.req.classId];
-      reqs.push(`${c.emoji} ${c.name}`);
+    const reqCls =
+      ch.req?.classIds || (ch.req?.classId ? [ch.req.classId] : null);
+    if (reqCls) {
+      const names = reqCls
+        .map((id) =>
+          CLASSES[id] ? `${CLASSES[id].emoji} ${CLASSES[id].name}` : id,
+        )
+        .join("/");
+      reqs.push(names);
     }
     return reqs.length
       ? `<span class="ch-tag req">${esc(reqs.join(" · "))}</span>`
@@ -2458,16 +2513,56 @@ export function createView(game) {
   }
 
   function newGameHtml() {
+    let hasSave = false;
+    try {
+      hasSave = !!localStorage.getItem(SAVE_KEY);
+    } catch {
+      hasSave = false;
+    }
+
+    const classCards = Object.entries(CLASSES)
+      .map(([cid, cls]) => {
+        const picked = pickedClasses.includes(cid);
+        const wStats = (cls.weaponStats || [cls.primary])
+          .map((st) => `${STAT_META[st].icon}${STAT_META[st].name}`)
+          .join("/");
+        const skText = (cls.skills || [])
+          .map((sid) => `${SKILLS[sid].emoji} ${SKILLS[sid].name}`)
+          .join(" · ");
+        return `<button class="pick-card class-pick${picked ? " selected" : ""}" data-action="toggle-class" data-class="${cid}">
+          <div class="cp-head">
+            <span class="cp-emoji">${cls.emoji}</span>
+            <div>
+              <div class="pc-name">${esc(cls.name)}</div>
+              <div class="cp-role">${cls.front ? "🛡️ Авангард" : "🎯 Тыл"} · ❤️ ${cls.hp}</div>
+            </div>
+            ${picked ? `<span class="cp-check">✓</span>` : ""}
+          </div>
+          <div class="pc-sub">${esc(cls.desc)}</div>
+          <div class="pc-sub">Оружие: ${wStats}</div>
+          <div class="pc-sub" style="color:var(--ink)">${skText}</div>
+        </button>`;
+      })
+      .join("");
+
     return `<div class="modal-title">⚔️ Новый поход</div>
-      <div class="modal-sub">Введите сид мира (или оставьте случайный). Один сид — один и тот же мир.</div>
+      <div class="modal-sub">Соберите отряд из <b>3 героев</b> и задайте сид мира (один сид — одна карта).</div>
       <div style="display:flex;gap:8px;align-items:center">
-        <input id="seed-input" type="text" value="${esc(randomSeed())}" maxlength="40"
+        <input id="seed-input" type="text" value="${esc(newGameSeed)}" maxlength="40"
           style="flex:1;background:#10141d;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:9px 12px;font-size:14px">
-        <button class="btn" data-action="random-seed">🎲</button>
+        <button class="btn" data-action="random-seed" title="Случайный сид">🎲</button>
+      </div>
+      <div class="modal-section">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px">
+          <h3 style="margin:0">Отряд (${pickedClasses.length}/3)</h3>
+          <button class="btn small" data-action="random-party">🎲 Случайный состав</button>
+        </div>
+        <div class="class-pick-grid">${classCards}</div>
       </div>
       <div class="modal-actions">
-        <button class="btn" data-action="close-local">Отмена</button>
-        <button class="btn primary big" data-action="restart-seed">Начать поход</button>
+        ${newGameInitial && hasSave ? `<button class="btn" data-action="load">📂 Загрузить сохранение</button>` : ""}
+        ${newGameInitial ? `<button class="btn" data-action="help">❓ Правила</button>` : `<button class="btn" data-action="close-local">Отмена</button>`}
+        <button class="btn primary big" data-action="restart-seed" ${pickedClasses.length === 3 ? "" : "disabled"}>⚔️ Начать поход</button>
       </div>`;
   }
 
@@ -2688,6 +2783,9 @@ export function createView(game) {
     showShopTip(card, e.clientX, e.clientY);
   });
   els.modalBox.addEventListener("mouseleave", hideShopTip);
+  els.modalBox.addEventListener("input", (e) => {
+    if (e.target?.id === "seed-input") newGameSeed = e.target.value;
+  });
 
   const setTlHighlight = (uid, on) => {
     if (!uid) return;
@@ -2808,8 +2906,33 @@ export function createView(game) {
         showModal(helpHtml());
         break;
       case "new-game":
-        openLocal("newgame", newGameHtml());
+        view.openNewGame(false);
         break;
+      case "toggle-class": {
+        const cid = el.dataset.class;
+        if (!CLASSES[cid]) break;
+        const idx = pickedClasses.indexOf(cid);
+        if (idx !== -1) {
+          pickedClasses.splice(idx, 1);
+        } else if (pickedClasses.length < 3) {
+          pickedClasses.push(cid);
+        } else {
+          pickedClasses.shift();
+          pickedClasses.push(cid);
+        }
+        showModal(newGameHtml());
+        break;
+      }
+      case "random-party": {
+        const all = Object.keys(CLASSES);
+        for (let i = all.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [all[i], all[j]] = [all[j], all[i]];
+        }
+        pickedClasses = all.slice(0, 3);
+        showModal(newGameHtml());
+        break;
+      }
       case "close-local":
         closeLocal();
         break;
@@ -2841,15 +2964,18 @@ export function createView(game) {
         break;
       }
       case "restart-seed": {
+        if (pickedClasses.length !== 3) break;
         const input = document.getElementById("seed-input");
-        const seed = (input && input.value.trim()) || randomSeed();
+        const seed =
+          (input && input.value.trim()) || newGameSeed || randomSeed();
         localModal = null;
-        game.restart(seed);
+        game.restart(seed, [...pickedClasses]);
         break;
       }
       case "random-seed": {
+        newGameSeed = randomSeed();
         const input = document.getElementById("seed-input");
-        if (input) input.value = randomSeed();
+        if (input) input.value = newGameSeed;
         break;
       }
       case "zoom-in":

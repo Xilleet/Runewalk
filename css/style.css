@@ -256,6 +256,19 @@ kbd {
 .pick-card .pc-name { font-family: var(--serif); font-size: 14px; }
 .pick-card .pc-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .pick-card .pc-big { font-size: 20px; }
+.class-pick-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+}
+.class-pick { display: flex; flex-direction: column; gap: 4px; }
+.cp-head { display: flex; align-items: center; gap: 8px; }
+.cp-emoji { font-size: 22px; }
+.cp-role { font-size: 11px; color: var(--muted); }
+.cp-check {
+  margin-left: auto; width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  background: var(--gold-bright); color: #241a06;
+}
 
 /* ---------- Кубики ---------- */
 .dice-row { display: flex; gap: 12px; justify-content: center; margin: 16px 0 8px; flex-wrap: wrap; }
@@ -455,6 +468,7 @@ kbd {
 }
 .tl-slot.enemy { border-color: #5b3030; }
 .tl-slot.hero { border-color: #354c66; }
+.tl-slot.ally { border-color: #6b4c8c; background: #1e182a; }
 .tl-slot.active {
   opacity: 1; transform: scale(1.12);
   border-color: var(--gold-bright); box-shadow: 0 0 12px rgba(242,201,107,.45);
@@ -1121,6 +1135,25 @@ kbd {
 .battle-unit.swappable:hover {
   transform: translateY(-2px);
   filter: brightness(1.16);
+}
+.battle-unit.ally {
+  border-color: #684c8f;
+  background: rgba(34, 24, 48, 0.86);
+}
+.summon-tag {
+  position: absolute;
+  top: -9px;
+  right: 4px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  font-size: 9.5px;
+  font-weight: 700;
+  background: #20162e;
+  border: 1px solid #7d59ad;
+  color: #d7b8ff;
+  white-space: nowrap;
+  z-index: 3;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
 }
 .swap-tag {
   position: absolute;

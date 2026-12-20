@@ -45,14 +45,20 @@ export function checkEventChoice(state, choice) {
   if (req.gold && state.gold < req.gold) {
     return { ok: false, reason: `Нужно ${req.gold}🪙 золота` };
   }
+  const allowedClasses = req.classIds || (req.classId ? [req.classId] : null);
   if (
-    req.classId &&
-    !state.party.some((h) => h.classId === req.classId && h.hp > 0)
+    allowedClasses &&
+    !state.party.some((h) => allowedClasses.includes(h.classId) && h.hp > 0)
   ) {
-    const cls = CLASSES[req.classId];
+    const labels = allowedClasses
+      .map((id) => {
+        const cls = CLASSES[id];
+        return cls ? `${cls.emoji} ${cls.name}` : id;
+      })
+      .join(" или ");
     return {
       ok: false,
-      reason: `Нужен живой ${cls ? `${cls.emoji} ${cls.name}` : req.classId}`,
+      reason: `Нужен живой ${labels}`,
     };
   }
   return { ok: true, reason: "" };
