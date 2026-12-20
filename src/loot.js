@@ -12,6 +12,12 @@ import {
   UNIQUES,
   STAT_META,
 } from "./data.js";
+import {
+  GEMS,
+  SOCKETS_BY_RARITY,
+  socketsForItem,
+  applyGemsToItem,
+} from "./sockets.js";
 
 let lootUid = 0;
 
@@ -37,10 +43,42 @@ export function syncLootUid(state) {
   lootUid = maxId;
 }
 
+export function nextLootUid() {
+  return "it" + ++lootUid;
+}
+
 export function getItem(ref) {
   if (!ref) return null;
   if (typeof ref === "object") return ref;
   return WEAPONS[ref] || ARMORS[ref] || TRINKETS[ref] || null;
+}
+
+export function effectiveItem(ref) {
+  const item = getItem(ref);
+  if (!item || !item.gems?.length) return item;
+  return applyGemsToItem(item);
+}
+
+export function cloneItemInstance(ref) {
+  const src = getItem(ref);
+  if (!src || ref === "none") return null;
+  return {
+    ...src,
+    uid: src.uid && typeof ref === "object" ? src.uid : nextLootUid(),
+    dmg: src.dmg ? [...src.dmg] : undefined,
+    stats: src.stats ? { ...src.stats } : undefined,
+    sockets: socketsForItem(src),
+    gems: src.gems ? [...src.gems] : [],
+    affixes: src.affixes
+      ? src.affixes.map((af) => ({
+          ...af,
+          slots: af.slots ? [...af.slots] : null,
+          bonus: af.bonus.stats
+            ? { ...af.bonus, stats: { ...af.bonus.stats } }
+            : { ...af.bonus },
+        }))
+      : [],
+  };
 }
 
 export function slotLabel(slot) {
@@ -77,7 +115,7 @@ function rollRarity(rng, tier = 1, minRarity = "common") {
   return minRarity;
 }
 
-function mergeBonus(dst, src) {
+export function mergeBonus(dst, src) {
   for (const [k, v] of Object.entries(src)) {
     if (k === "stats") {
       dst.stats = dst.stats || {};
@@ -98,6 +136,8 @@ export function rollLootItem(rng, tier = 1, minRarity = "common", zone = 1) {
     return {
       ...u,
       stats: u.stats ? { ...u.stats } : undefined,
+      sockets: SOCKETS_BY_RARITY.legendary,
+      gems: [],
       affixes: [],
       uid: "it" + ++lootUid,
     };
@@ -134,6 +174,8 @@ export function rollLootItem(rng, tier = 1, minRarity = "common", zone = 1) {
     emoji: base.emoji,
     name: base.name,
     price: Math.round((base.price || 25) * meta.priceMult),
+    sockets: SOCKETS_BY_RARITY[rarity] || 0,
+    gems: [],
     affixes: [],
   };
 
@@ -197,12 +239,12 @@ export function rollLootItem(rng, tier = 1, minRarity = "common", zone = 1) {
   return item;
 }
 export function swapEquip(hero, newRef) {
-  const newItem = getItem(newRef);
+  const newItem = effectiveItem(newRef);
   const slot =
     newItem.slot ||
     (WEAPONS[newRef] ? "weapon" : ARMORS[newRef] ? "armor" : "trinket");
   const oldRef = hero[slot];
-  const oldItem = oldRef ? getItem(oldRef) : null;
+  const oldItem = oldRef ? effectiveItem(oldRef) : null;
 
   if (oldItem?.stats) {
     for (const [k, v] of Object.entries(oldItem.stats)) {
@@ -245,23 +287,24 @@ export function swapEquip(hero, newRef) {
 }
 
 export function itemDesc(ref) {
-  const item = getItem(ref);
+  const item = effectiveItem(ref);
   if (!item) return "";
+  const fmt = (v, sfx = "") => (v > 0 ? "+" : "−") + Math.abs(v) + sfx;
   const parts = [];
   if (item.dmg)
     parts.push(
       `урон ${item.dmg[0]}–${item.dmg[1]} (${STAT_META[item.stat].icon})`,
     );
-  if (item.dmgBonus) parts.push(`+${item.dmgBonus} к урону`);
-  if (item.def) parts.push(`защита +${item.def}`);
-  if (item.hpBonus) parts.push(`+${item.hpBonus} макс. ОЗ`);
+  if (item.dmgBonus) parts.push(`${fmt(item.dmgBonus)} к урону`);
+  if (item.def) parts.push(`защита ${fmt(item.def)}`);
+  if (item.hpBonus) parts.push(`${fmt(item.hpBonus)} макс. ОЗ`);
   if (item.stats) {
     for (const [k, v] of Object.entries(item.stats))
-      parts.push(`+${v} ${STAT_META[k].name}`);
+      if (v) parts.push(`${fmt(v)} ${STAT_META[k].name}`);
   }
-  if (item.acc) parts.push(`+${Math.round(item.acc * 100)}% точность`);
-  if (item.eva) parts.push(`+${Math.round(item.eva * 100)}% уклонение`);
-  if (item.crit) parts.push(`+${Math.round(item.crit * 100)}% крит`);
+  if (item.acc) parts.push(`${fmt(Math.round(item.acc * 100), "%")} точность`);
+  if (item.eva) parts.push(`${fmt(Math.round(item.eva * 100), "%")} уклонение`);
+  if (item.crit) parts.push(`${fmt(Math.round(item.crit * 100), "%")} крит`);
   if (item.pierce) parts.push(`пробитие брони ${item.pierce}`);
   if (item.lifesteal)
     parts.push(`вампиризм ${Math.round(item.lifesteal * 100)}%`);
@@ -290,7 +333,15 @@ export function itemDesc(ref) {
     parts.push(
       `+1 ⚡ при крите/убийстве (${Math.round(Math.min(1, item.focusGain) * 100)}%)`,
     );
-  if (item.focusBonus) parts.push(`+${item.focusBonus} макс. Фокус`);
+  if (item.focusBonus) parts.push(`${fmt(item.focusBonus)} макс. Фокус`);
+  if (item.spdBonus) parts.push(`${fmt(item.spdBonus)} скорость`);
+
+  const sc = socketsForItem(item);
+  if (sc > 0) {
+    const filled = (item.gems || []).map((id) => GEMS[id]?.emoji || "◆");
+    const empty = Array(Math.max(0, sc - filled.length)).fill("◇");
+    parts.push(`гнёзда: ${[...filled, ...empty].join("")}`);
+  }
   return parts.join(" · ") || "без эффектов";
 }
 
@@ -316,11 +367,12 @@ const CMP_INT_FIELDS = [
   ["thorns", "шипы"],
   ["regen", "реген ОЗ"],
   ["focusBonus", "макс. Фокус"],
+  ["spdBonus", "скорость"],
 ];
 
 export function compareItems(newRef, oldRef) {
-  const n = getItem(newRef);
-  const o = oldRef ? getItem(oldRef) : null;
+  const n = effectiveItem(newRef);
+  const o = oldRef ? effectiveItem(oldRef) : null;
   if (!n) return [];
 
   const diffs = [];

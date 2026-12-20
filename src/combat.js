@@ -11,7 +11,8 @@ import {
   SKILLS,
 } from "./data.js";
 import { addLog, gainXp, isNight } from "./state.js";
-import { getItem, rollLootItem } from "./loot.js";
+import { effectiveItem, rollLootItem } from "./loot.js";
+import { rollGem, GEMS } from "./sockets.js";
 import {
   generateBattlefield,
   getTileAt,
@@ -410,7 +411,9 @@ export function startCombat(state, enemyIds, opts = {}) {
 }
 
 function unitSpeed(u) {
-  return u.kind === "hero" ? u.ref.stats.agi : u.ref.speed;
+  return u.kind === "hero"
+    ? Math.max(1, u.ref.stats.agi + heroCombatStats(u.ref).spdBonus)
+    : u.ref.speed;
 }
 
 function unitAlive(u) {
@@ -490,9 +493,9 @@ export function checkCombatEnd(state) {
 
 // Боевые характеристики героя, выводимые из экипировки и статов
 export function heroCombatStats(h) {
-  const w = getItem(h.weapon);
-  const a = getItem(h.armor);
-  const t = getItem(h.trinket);
+  const w = effectiveItem(h.weapon);
+  const a = effectiveItem(h.armor);
+  const t = effectiveItem(h.trinket);
   const gear = [w, a, t].filter(Boolean);
   const sum = (k) => gear.reduce((s, g) => s + (g[k] || 0), 0);
 
@@ -515,6 +518,7 @@ export function heroCombatStats(h) {
     hazardResist: sum("hazardResist"),
     focusGain: sum("focusGain"),
     focusBonus: sum("focusBonus"),
+    spdBonus: sum("spdBonus"),
   };
 }
 
@@ -1119,18 +1123,27 @@ export function combatRewards(state) {
     items.push(it);
   }
 
+  let gem = null;
+  const gemChance = z === 3 ? 0.35 : z === 2 ? 0.25 : 0.15;
+  if (state.rng.chance(gemChance)) {
+    gem = rollGem(state.rng, z, c.enemies.length >= 3);
+    state.gems = state.gems || [];
+    state.gems.push(gem);
+  }
+
   const dropTxt = drop
     ? `, найден ${CONSUMABLES[drop].emoji} ${CONSUMABLES[drop].name}`
     : "";
   const gearTxt = items.length
     ? `, трофей: ${items[0].emoji} ${items[0].name}`
     : "";
+  const gemTxt = gem ? `, камень: ${GEMS[gem].emoji} ${GEMS[gem].name}` : "";
   addLog(
     state,
-    `🏆 Победа! +${gold} золота, +${share} опыта${dropTxt}${gearTxt}.`,
+    `🏆 Победа! +${gold} золота, +${share} опыта${dropTxt}${gearTxt}${gemTxt}.`,
     "gold",
   );
-  return { gold, xp: share, drop, items };
+  return { gold, xp: share, drop, items, gem };
 }
 
 export function attemptFlee(state) {

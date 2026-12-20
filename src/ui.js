@@ -12,6 +12,7 @@ import {
   calcHitChance,
   getCoverInfo,
   getIntentPreview,
+  currentZone,
 } from "./combat.js";
 import {
   TERRAINS,
@@ -45,6 +46,14 @@ import {
 import { roll3dDice, hide3dDice } from "./dice3d.js";
 import { getTileAt, getTileMods, battlefieldSig } from "./battlefield.js";
 import { hexNeighbors, hexKey } from "./hex.js";
+import {
+  salvageValue,
+  upgradeCost,
+  transferCost,
+  canTransferAffix,
+  MAX_AFFIXES,
+} from "./forge.js";
+import { GEMS, socketsForItem, gemBonusForSlot } from "./sockets.js";
 
 export function randomSeed() {
   const a = [
@@ -105,6 +114,10 @@ export function createView(game) {
   let eventFocus = 0;
   let shrineHeroId = null;
   let equipFor = null;
+  let townTab = "shop";
+  let forgeDonorIdx = null;
+  let forgeAffixIdx = null;
+  let forgeGemIdx = null;
   let localModal = null; // 'help' | 'loot' | 'newgame' | 'potion'
   let potionItem = null;
   let diceAnimating = false;
@@ -128,30 +141,30 @@ export function createView(game) {
     openLoot,
     openHelp: () => openLocal("help", helpHtml()),
   };
-  const touchesZone3 = (s, q, r) =>
+  const touchesOtherZone = (s, q, r, myZone) =>
     hexNeighbors(q, r).some(([nq, nr]) => {
       const n = s.map.cells.get(hexKey(nq, nr));
-      return n && n.terrain !== "water" && n.zone === 3;
+      return n && n.terrain !== "water" && n.zone !== myZone;
     });
-  const touchesNotZone3 = (s, q, r) =>
-    hexNeighbors(q, r).some(([nq, nr]) => {
-      const n = s.map.cells.get(hexKey(nq, nr));
-      return n && n.terrain !== "water" && n.zone !== 3;
-    });
+
+  const zoneExploreTrack = (zone) =>
+    zone === 3 ? "explore2" : zone === 2 ? "explore_autumn" : "explore";
 
   const desiredTrack = () => {
     const s = game.state;
-    if (s.phase === "combat") return s.combat?.boss ? "boss" : "combat";
+    if (s.phase === "combat") {
+      if (s.combat?.boss) return "boss";
+      return currentZone(s) === 2 ? "combat_autumn" : "combat";
+    }
     const cell = s.map.cells.get(hexKey(s.pos.q, s.pos.r));
     if (s.phase === "town") {
-      if (cell) exploreTrack = cell.zone === 3 ? "explore2" : "explore";
+      if (cell) exploreTrack = zoneExploreTrack(cell.zone || 1);
       return "town";
     }
     if (!game.moving && cell) {
-      if (cell.zone === 3 && !touchesNotZone3(s, s.pos.q, s.pos.r)) {
-        exploreTrack = "explore2";
-      } else if (cell.zone !== 3 && !touchesZone3(s, s.pos.q, s.pos.r)) {
-        exploreTrack = "explore";
+      const z = cell.zone || 1;
+      if (!touchesOtherZone(s, s.pos.q, s.pos.r, z)) {
+        exploreTrack = zoneExploreTrack(z);
       }
     }
     return exploreTrack;
@@ -281,9 +294,23 @@ export function createView(game) {
           })
           .join("")
       : `<div class="bag-hint">Вещмешок пуст — ищите трофеи в боях и подземельях.</div>`;
+    const gemsHtml = (s.gems || []).length
+      ? s.gems
+          .map((gid) => {
+            const g = GEMS[gid];
+            if (!g) return "";
+            const tip = g.all
+              ? `${g.name} (Странный): ${itemDesc({ ...g.all })}`
+              : `${g.name} — Оружие: ${itemDesc({ ...g.weapon })} | Броня/Рел.: ${itemDesc({ ...g.other })}`;
+            return `<span class="bag-item gem-chip${g.kind === "weird" ? " gem-weird" : ""}" title="${esc(tip)}">${g.emoji} ${esc(g.name)}</span>`;
+          })
+          .join("")
+      : `<div class="bag-hint">Камней пока нет.</div>`;
     els.bag.innerHTML =
       cons +
-      `<div class="bag-hint">Расходники: кликните вне боя (бомба — в бою).</div>` +
+      `<div class="bag-hint">Расходники: кликните вне боя (бомба — в бою, клещи — в Кузнице).</div>` +
+      `<div class="panel-title" style="width:100%;margin-top:8px">Камни (${(s.gems || []).length})</div>` +
+      gemsHtml +
       `<div class="panel-title" style="width:100%;margin-top:8px">Трофеи (${s.stash.length})</div>` +
       stash;
   }
@@ -329,7 +356,13 @@ export function createView(game) {
     lastCombatRef = null;
     lastGridSig = "";
 
-    if (s.phase !== "town") equipFor = null;
+    if (s.phase !== "town") {
+      equipFor = null;
+      townTab = "shop";
+      forgeDonorIdx = null;
+      forgeAffixIdx = null;
+      forgeGemIdx = null;
+    }
     switch (s.phase) {
       case "event":
         if (!diceAnimating) showModal(eventHtml(s));
@@ -1187,9 +1220,192 @@ export function createView(game) {
       .join("");
   }
 
+  function forgeHtml(s) {
+    const shards = s.shards || 0;
+    const gold = s.gold;
+
+    // 1. Заточка надетого оружия и доспехов
+    const upgCards = [];
+    for (const h of s.party) {
+      for (const slot of ["weapon", "armor"]) {
+        const ref = h[slot];
+        const it = getItem(ref);
+        if (!it || ref === "none") continue;
+        const cost = upgradeCost(ref);
+        const rm = RARITIES[it.rarity || "common"];
+        const canAfford = cost && shards >= cost.shards && gold >= cost.gold;
+        const btn = cost
+          ? `<button class="btn small" data-action="forge-upgrade" data-hero="${h.id}" data-slot="${slot}" ${canAfford ? "" : "disabled"}>⚒️ ${cost.shards}🔩 ${cost.gold}🪙</button>`
+          : `<span class="forge-max">макс.</span>`;
+        upgCards.push(`<div class="shop-item rarity-${it.rarity || "common"}">
+          <span class="si-emoji">${it.emoji}</span>
+          <div>
+            <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
+            <div class="si-sub">${h.emoji} ${esc(h.name)} · ${slot === "weapon" ? "+1–+1 урон" : "+1 защита"} · ${esc(itemDesc(it))}</div>
+          </div>
+          ${btn}
+        </div>`);
+      }
+    }
+
+    // Проверка актуальности выбранного донора/аффикса
+    if (
+      forgeDonorIdx !== null &&
+      !getItem(s.stash[forgeDonorIdx])?.affixes?.[forgeAffixIdx]
+    ) {
+      forgeDonorIdx = null;
+      forgeAffixIdx = null;
+    }
+
+    // 2. Перенос выбранного аффикса
+    let transferBlock = "";
+    if (forgeDonorIdx !== null && forgeAffixIdx !== null) {
+      const donor = getItem(s.stash[forgeDonorIdx]);
+      const af = donor.affixes[forgeAffixIdx];
+      const targets = [];
+      for (const h of s.party) {
+        for (const slot of ["weapon", "armor", "trinket"]) {
+          const ref = h[slot];
+          const it = getItem(ref);
+          if (!it || ref === "none") continue;
+          if (!canTransferAffix(ref, af)) continue;
+          const cost = transferCost(ref);
+          const ok = shards >= cost.shards && gold >= cost.gold;
+          const rm = RARITIES[it.rarity || "common"];
+          targets.push(`<button class="pick-card" data-action="forge-apply-affix" data-hero="${h.id}" data-slot="${slot}" ${ok ? "" : "disabled"}>
+            <div class="pc-name">${h.emoji} ${esc(h.name)} · <span style="color:${rm.color}">${it.emoji} ${esc(it.name)}</span></div>
+            <div class="pc-sub">Аффиксов: ${it.affixes?.length || 0}/${MAX_AFFIXES} · цена: ${cost.shards}🔩 ${cost.gold}🪙</div>
+          </button>`);
+        }
+      }
+      transferBlock = `<div class="modal-section forge-transfer-box">
+        <h3>Перенос аффикса «${esc(af.prefix)}» (${esc(itemDesc(af.bonus))})</h3>
+        <div class="modal-sub" style="margin-bottom:8px">Донор <b>${esc(donor.name)}</b> будет уничтожен. Выберите цель:</div>
+        ${targets.length ? `<div class="pick-row">${targets.join("")}</div>` : `<div class="bag-hint">Нет совместимых предметов без дубликата или со свободным местом (макс. ${MAX_AFFIXES} аффикса).</div>`}
+        <div class="modal-actions" style="margin-top:8px"><button class="btn small" data-action="forge-cancel-affix">Отмена</button></div>
+      </div>`;
+    }
+
+    // 3. Разбор и выбор донора из вещмешка
+    const stashBlock = s.stash.length
+      ? s.stash
+          .map((ref, idx) => {
+            const it = getItem(ref);
+            const rm = RARITIES[it.rarity || "common"];
+            const sv = salvageValue(ref);
+            const afBtns = (it.affixes || [])
+              .map((af, ai) => {
+                const active = forgeDonorIdx === idx && forgeAffixIdx === ai;
+                return `<button class="btn small${active ? " primary" : ""}" data-action="forge-pick-affix" data-idx="${idx}" data-af="${ai}" title="${esc(itemDesc(af.bonus))}">✨ ${esc(af.prefix)}</button>`;
+              })
+              .join("");
+            return `<div class="shop-item forge-stash-item rarity-${it.rarity || "common"}">
+              <span class="si-emoji">${it.emoji}</span>
+              <div style="min-width:0">
+                <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
+                <div class="si-sub">${slotLabel(it.slot)} · ${esc(itemDesc(it))}</div>
+                ${afBtns ? `<div class="forge-af-row">${afBtns}</div>` : ""}
+              </div>
+              <button class="btn small" data-action="forge-salvage" data-idx="${idx}" title="Разобрать предмет на осколки">♻️ +${sv}🔩</button>
+            </div>`;
+          })
+          .join("")
+      : `<div class="bag-hint">Вещмешок пуст — найдите трофеи для разбора или переноса аффиксов.</div>`;
+
+    // 4. Инкрустация камнями
+    const gems = s.gems || [];
+    if (forgeGemIdx !== null && !GEMS[gems[forgeGemIdx]]) forgeGemIdx = null;
+    const extractors = s.bag.extractor || 0;
+
+    const gemListHtml = gems.length
+      ? gems
+          .map((gid, gi) => {
+            const g = GEMS[gid];
+            if (!g) return "";
+            const active = forgeGemIdx === gi;
+            const desc = g.all
+              ? itemDesc({ ...g.all })
+              : `⚔ ${itemDesc({ ...g.weapon })} · 🛡 ${itemDesc({ ...g.other })}`;
+            return `<div class="shop-item${g.kind === "weird" ? " gem-weird" : ""}">
+              <span class="si-emoji">${g.emoji}</span>
+              <div style="min-width:0">
+                <div class="si-name">${esc(g.name)}${g.kind === "weird" ? ` <span class="gem-tag">Странный</span>` : ""}</div>
+                <div class="si-sub">${esc(desc)}</div>
+              </div>
+              <button class="btn small${active ? " primary" : ""}" data-action="forge-pick-gem" data-idx="${gi}">${active ? "Выбран" : "Вставить"}</button>
+            </div>`;
+          })
+          .join("")
+      : `<div class="bag-hint">Камней в сумке нет — выбивайте их из врагов и сундуков.</div>`;
+
+    let gemTargetBlock = "";
+    if (forgeGemIdx !== null) {
+      const g = GEMS[gems[forgeGemIdx]];
+      const targets = [];
+      for (const h of s.party) {
+        for (const slot of ["weapon", "armor", "trinket"]) {
+          const ref = h[slot];
+          const it = getItem(ref);
+          if (!it || ref === "none") continue;
+          const sc = socketsForItem(it);
+          const cur = it.gems?.length || 0;
+          if (cur >= sc) continue;
+          const bonus = gemBonusForSlot(g.id, slot);
+          const rm = RARITIES[it.rarity || "common"];
+          targets.push(`<button class="pick-card" data-action="forge-socket-gem" data-hero="${h.id}" data-slot="${slot}">
+            <div class="pc-name">${h.emoji} ${esc(h.name)} · <span style="color:${rm.color}">${it.emoji} ${esc(it.name)}</span></div>
+            <div class="pc-sub">Гнёзда: ${cur}/${sc} · эффект: ${esc(itemDesc({ ...bonus }))}</div>
+          </button>`);
+        }
+      }
+      gemTargetBlock = `<div class="modal-section forge-transfer-box">
+        <h3>Вставить ${g.emoji} ${esc(g.name)}</h3>
+        ${targets.length ? `<div class="pick-row">${targets.join("")}</div>` : `<div class="bag-hint">Нет экипировки со свободными гнёздами (обычные вещи не имеют гнёзд).</div>`}
+        <div class="modal-actions" style="margin-top:8px"><button class="btn small" data-action="forge-cancel-gem">Отмена</button></div>
+      </div>`;
+    }
+
+    const socketedGearHtml = [];
+    for (const h of s.party) {
+      for (const slot of ["weapon", "armor", "trinket"]) {
+        const ref = h[slot];
+        const it = getItem(ref);
+        if (!it || ref === "none" || !it.gems?.length) continue;
+        const rm = RARITIES[it.rarity || "common"];
+        const gemRows = it.gems
+          .map((gid, gsi) => {
+            const g = GEMS[gid];
+            if (!g) return "";
+            return `<div class="socket-pip">
+              <span>${g.emoji} ${esc(g.name)}</span>
+              <button class="btn small danger" data-action="forge-unsocket-break" data-hero="${h.id}" data-slot="${slot}" data-gidx="${gsi}" title="Вынуть и сломать камень (бесплатно)">💥</button>
+              <button class="btn small" data-action="forge-unsocket-keep" data-hero="${h.id}" data-slot="${slot}" data-gidx="${gsi}" ${extractors > 0 ? "" : "disabled"} title="Вынуть целым (тратит 1 🔧 Клещи ювелира)">🔧</button>
+            </div>`;
+          })
+          .join("");
+        socketedGearHtml.push(`<div class="shop-item rarity-${it.rarity || "common"}" style="flex-direction:column;align-items:stretch">
+          <div class="si-name" style="color:${rm.color}">${h.emoji} ${esc(h.name)}: ${it.emoji} ${esc(it.name)}</div>
+          <div class="socket-row">${gemRows}</div>
+        </div>`);
+      }
+    }
+
+    return `
+      <div class="modal-section"><h3>Заточка экипировки (до +3)</h3><div class="shop-grid">${upgCards.join("")}</div></div>
+      ${transferBlock}
+      <div class="modal-section"><h3>Разбор и перенос аффиксов (из вещмешка)</h3><div class="shop-grid">${stashBlock}</div></div>
+      <div class="modal-section"><h3>💎 Камни инкрустации (клещи: ${extractors}🔧)</h3><div class="shop-grid">${gemListHtml}</div></div>
+      ${gemTargetBlock}
+      ${socketedGearHtml.length ? `<div class="modal-section"><h3>Вставленные камни (💥 сломать / 🔧 вынуть целым)</h3><div class="shop-grid">${socketedGearHtml.join("")}</div></div>` : ""}
+    `;
+  }
+
   function townHtml(s) {
     const cell = s.map.cells.get(s.townKey);
+    const hasForge = (cell?.zone || 1) >= 2;
+    if (!hasForge) townTab = "shop";
     const gold = s.gold;
+    const shards = s.shards || 0;
     const shopItems = [];
 
     for (const [id, item] of Object.entries(CONSUMABLES)) {
@@ -1216,7 +1432,7 @@ export function createView(game) {
 
     let equipPick = "";
     let pickItem = null;
-    if (equipFor !== null) {
+    if (townTab === "shop" && equipFor !== null) {
       pickItem = cell && cell.shop ? getItem(cell.shop[equipFor]) : null;
       if (pickItem) {
         const cards = s.party
@@ -1253,16 +1469,30 @@ export function createView(game) {
         .join("")}</div></div>`
       : "";
 
+    const tabBar = hasForge
+      ? `<div class="town-tabs">
+          <button class="btn small${townTab === "shop" ? " primary" : ""}" data-action="town-tab" data-tab="shop">🛒 Лавка</button>
+          <button class="btn small${townTab === "forge" ? " primary" : ""}" data-action="town-tab" data-tab="forge">⚒️ Кузница</button>
+          <span class="town-shards" title="Осколки для заточки и переноса аффиксов">🔩 ${shards}</span>
+        </div>`
+      : "";
+
+    const body =
+      townTab === "forge"
+        ? forgeHtml(s)
+        : `<div class="modal-section"><h3>Лавка</h3><div class="shop-grid">${shopItems.join("")}</div></div>
+           ${equipPick}
+           ${sellBlock}`;
+
     const needRest = s.party.some(
       (h) => h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3),
     );
     return `<div class="town-layout">
       <div class="town-main">
         <div class="modal-title">🏰 ${esc(cell ? cell.name || "Город" : "Город")}</div>
-        <div class="modal-sub">Стражники кивают с ворот. Наведите на предмет в лавке для сравнения с экипировкой отряда. Золото: <b class="price">${gold}🪙</b></div>
-        <div class="modal-section"><h3>Лавка</h3><div class="shop-grid">${shopItems.join("")}</div></div>
-        ${equipPick}
-        ${sellBlock}
+        <div class="modal-sub">Золото: <b class="price">${gold}🪙</b>${hasForge ? ` · Осколки: <b class="forge-shards">${shards}🔩</b> · В городе работает Кузница.` : " · Наведите на предмет в лавке для сравнения с экипировкой отряда."}</div>
+        ${tabBar}
+        ${body}
         <div class="modal-actions">
           <button class="btn" data-action="rest" ${gold >= 15 && needRest ? "" : "disabled"}>🛏️ Ночлег — 15🪙 (ОЗ и Фокус)</button>
           <button class="btn primary" data-action="leave-town">Покинуть город</button>
@@ -1415,10 +1645,22 @@ export function createView(game) {
       lines.push(
         `Найден расходник: ${CONSUMABLES[r.drop].emoji} ${CONSUMABLES[r.drop].name}.`,
       );
+    if (r.gem && GEMS[r.gem]) {
+      const g = GEMS[r.gem];
+      lines.push(
+        `💎 Найден камень: ${g.emoji} ${g.name}${g.kind === "weird" ? " (Странный!)" : ""}.`,
+      );
+    }
     if (loot.chest) {
       lines.push(
         `🎁 Сундук подземелья: +${loot.chest.gold} золота, ${loot.chest.potions}× зелье, ${CONSUMABLES[loot.chest.bonusDrop].emoji} ${CONSUMABLES[loot.chest.bonusDrop].name}, +${loot.chest.xp} опыта.`,
       );
+      if (loot.chest.gem && GEMS[loot.chest.gem]) {
+        const g = GEMS[loot.chest.gem];
+        lines.push(
+          `💎 Камень из сундука: ${g.emoji} ${g.name}${g.kind === "weird" ? " (Странный!)" : ""}.`,
+        );
+      }
     }
 
     const itemsHtml = entries
@@ -1669,6 +1911,10 @@ export function createView(game) {
     eventFocus = 0;
     shrineHeroId = null;
     equipFor = null;
+    townTab = "shop";
+    forgeDonorIdx = null;
+    forgeAffixIdx = null;
+    forgeGemIdx = null;
     lastEventRef = null;
     lastCombatRef = null;
     lastGridSig = "";
@@ -1676,7 +1922,7 @@ export function createView(game) {
     const cell = game.state.map.cells.get(
       hexKey(game.state.pos.q, game.state.pos.r),
     );
-    exploreTrack = cell?.zone === 3 ? "explore2" : "explore";
+    exploreTrack = zoneExploreTrack(cell?.zone || 1);
     hide3dDice();
     if (stopBattleShader) {
       stopBattleShader();
@@ -1967,7 +2213,85 @@ export function createView(game) {
         game.equipFromStash(Number(el.dataset.idx), el.dataset.hero);
         hideModal();
         break;
+      case "town-tab":
+        townTab = el.dataset.tab === "forge" ? "forge" : "shop";
+        equipFor = null;
+        forgeDonorIdx = null;
+        forgeAffixIdx = null;
+        forgeGemIdx = null;
+        hideShopTip();
+        refresh();
+        break;
+      case "forge-pick-gem":
+        forgeGemIdx = Number(el.dataset.idx);
+        forgeDonorIdx = null;
+        forgeAffixIdx = null;
+        refresh();
+        break;
+      case "forge-cancel-gem":
+        forgeGemIdx = null;
+        refresh();
+        break;
+      case "forge-socket-gem": {
+        const gi = forgeGemIdx;
+        forgeGemIdx = null;
+        if (gi !== null) {
+          game.socketGemToHero(el.dataset.hero, el.dataset.slot, gi);
+        }
+        break;
+      }
+      case "forge-unsocket-break":
+        game.unsocketGemFromHero(
+          el.dataset.hero,
+          el.dataset.slot,
+          Number(el.dataset.gidx),
+          false,
+        );
+        break;
+      case "forge-unsocket-keep":
+        game.unsocketGemFromHero(
+          el.dataset.hero,
+          el.dataset.slot,
+          Number(el.dataset.gidx),
+          true,
+        );
+        break;
+      case "forge-salvage":
+        forgeDonorIdx = null;
+        forgeAffixIdx = null;
+        game.salvageStashItem(Number(el.dataset.idx));
+        break;
+      case "forge-upgrade":
+        game.upgradeHeroItem(el.dataset.hero, el.dataset.slot);
+        break;
+      case "forge-pick-affix":
+        forgeDonorIdx = Number(el.dataset.idx);
+        forgeAffixIdx = Number(el.dataset.af);
+        refresh();
+        break;
+      case "forge-cancel-affix":
+        forgeDonorIdx = null;
+        forgeAffixIdx = null;
+        refresh();
+        break;
+      case "forge-apply-affix": {
+        const dIdx = forgeDonorIdx;
+        const aIdx = forgeAffixIdx;
+        forgeDonorIdx = null;
+        forgeAffixIdx = null;
+        if (dIdx !== null && aIdx !== null) {
+          game.transferAffixToHero(
+            el.dataset.hero,
+            el.dataset.slot,
+            dIdx,
+            aIdx,
+          );
+        }
+        break;
+      }
       case "stash-sell":
+        forgeDonorIdx = null;
+        forgeAffixIdx = null;
         game.sellStashItem(Number(el.dataset.idx));
         break;
       case "stash-drop":
@@ -1993,6 +2317,10 @@ export function createView(game) {
         if (item.kind === "bomb") {
           if (s.phase === "combat") game.combatAction("bomb");
           else toast("Бомбу можно бросить только в бою!");
+        } else if (item.kind === "tool") {
+          toast(
+            "Клещи ювелира используются в Кузнице, чтобы достать камень целым.",
+          );
         } else if (s.phase === "explore") {
           if (item.kind === "heal" || item.kind === "focus") {
             potionItem = id;

@@ -12,6 +12,7 @@ import {
 import { addLog, gainXp, partyAlive, isNight } from "./state.js";
 import { rollLootItem } from "./loot.js";
 import { enemyTier, currentZone } from "./combat.js";
+import { rollGem, GEMS } from "./sockets.js";
 
 // Что случается, когда отряд встаёт на пустую клетку суши
 export function pickArrivalEvent(state) {
@@ -85,6 +86,7 @@ export function chestLoot(state) {
     "scroll_map",
     "elixir",
     "focus_crystal",
+    "extractor",
   ]);
   const xp = 12;
   const z = currentZone(state);
@@ -95,18 +97,26 @@ export function chestLoot(state) {
     z,
   );
 
+  let gem = null;
+  if (z === 3 || state.rng.chance(0.75)) {
+    gem = rollGem(state.rng, z, true);
+    state.gems = state.gems || [];
+    state.gems.push(gem);
+  }
+
   state.gold += gold;
   state.bag.potion += potions;
   state.bag[bonusDrop] = (state.bag[bonusDrop] || 0) + 1;
   state.stash.push(item);
   for (const h of state.party) gainXp(state, h, xp);
 
+  const gemTxt = gem ? `, ${GEMS[gem].emoji} ${GEMS[gem].name}` : "";
   addLog(
     state,
-    `🎁 Сундук: +${gold} золота, ${item.emoji} ${item.name}, расходники и +${xp} опыта.`,
+    `🎁 Сундук: +${gold} золота, ${item.emoji} ${item.name}${gemTxt}, расходники и +${xp} опыта.`,
     "gold",
   );
-  return { gold, potions, bonusDrop, item, xp };
+  return { gold, potions, bonusDrop, item, xp, gem };
 }
 
 export function loreStone(state) {

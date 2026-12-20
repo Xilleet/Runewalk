@@ -1111,3 +1111,82 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ---------- Вкладки города и Кузница ---------- */
+.town-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.town-shards {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: #b7c8de;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 3px 9px;
+}
+.forge-shards { color: #b7c8de; }
+.forge-max {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+}
+.forge-stash-item { align-items: flex-start; }
+.forge-af-row {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+}
+.forge-transfer-box {
+  background: rgba(169, 139, 232, 0.08);
+  border: 1px solid #6b5399;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+/* ---------- Камни и инкрустация ---------- */
+.gem-chip {
+  cursor: help;
+  font-size: 12px;
+}
+.gem-weird {
+  border-color: #9a5fd1 !important;
+  background: rgba(120, 62, 168, 0.16) !important;
+  box-shadow: inset 0 0 10px rgba(169, 139, 232, 0.25);
+}
+.gem-tag {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: #e1b8ff;
+  background: rgba(154, 95, 209, 0.28);
+  border: 1px solid #9a5fd1;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-left: 4px;
+}
+.socket-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
+.socket-pip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  background: rgba(10, 14, 22, 0.55);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 6px;
+}
+.socket-pip span { margin-right: auto; }

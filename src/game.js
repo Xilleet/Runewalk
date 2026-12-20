@@ -27,7 +27,14 @@ import {
   SKILLS,
 } from "./data.js";
 import { hexKey, hexNeighbors, hexDist } from "./hex.js";
-import { getItem, rollLootItem, itemValue, swapEquip } from "./loot.js";
+import {
+  getItem,
+  rollLootItem,
+  itemValue,
+  swapEquip,
+  cloneItemInstance,
+} from "./loot.js";
+import { GEMS, socketsForItem } from "./sockets.js";
 import {
   startCombat,
   activeUnit,
@@ -52,6 +59,7 @@ import {
 } from "./events.js";
 import { rollSkillCheck } from "./dice.js";
 import { igniteAllBushes } from "./battlefield.js";
+import { salvageItem, upgradeItem, transferAffix } from "./forge.js";
 import { sfx } from "./sfx.js";
 
 export class Game {
@@ -787,6 +795,114 @@ export class Game {
     if (!item) return;
     s.stash.splice(stashIdx, 1);
     this.toast(`Предмет «${item.name}» выброшен.`);
+    this.refresh();
+  }
+
+  hasForge() {
+    const s = this.state;
+    const cell = s.map.cells.get(s.townKey);
+    return s.phase === "town" && !!cell && (cell.zone || 1) >= 2;
+  }
+
+  salvageStashItem(stashIdx) {
+    if (!this.hasForge()) return;
+    const res = salvageItem(this.state, stashIdx);
+    if (!res) return;
+    sfx.gold();
+    this.toast(`♻️ Получено +${res.gain} осколков`);
+    this.refresh();
+  }
+
+  upgradeHeroItem(heroId, slot) {
+    if (!this.hasForge()) return;
+    const hero = this.state.party.find((h) => h.id === heroId);
+    if (!hero) return;
+    const res = upgradeItem(this.state, hero, slot);
+    if (!res) return;
+    sfx.defend();
+    this.toast(`⚒️ Заточено: ${res.name}`);
+    this.refresh();
+  }
+
+  transferAffixToHero(heroId, slot, stashIdx, affixIdx) {
+    if (!this.hasForge()) return;
+    const hero = this.state.party.find((h) => h.id === heroId);
+    if (!hero) return;
+    const res = transferAffix(this.state, hero, slot, stashIdx, affixIdx);
+    if (!res) return;
+    sfx.lvlup();
+    this.toast(`✨ Аффикс перенесён на ${res.name}`);
+    this.refresh();
+  }
+
+  socketGemToHero(heroId, slot, gemIdx) {
+    if (!this.hasForge()) return;
+    const s = this.state;
+    const hero = s.party.find((h) => h.id === heroId);
+    const gemId = s.gems?.[gemIdx];
+    const gem = GEMS[gemId];
+    if (!hero || !gem) return;
+    const ref = hero[slot];
+    const curItem = getItem(ref);
+    if (!curItem || ref === "none") return;
+    const maxS = socketsForItem(curItem);
+    const curGems = curItem.gems || [];
+    if (curGems.length >= maxS) return;
+
+    const next = cloneItemInstance(ref);
+    next.gems.push(gemId);
+    s.gems.splice(gemIdx, 1);
+    swapEquip(hero, next);
+
+    sfx.loot();
+    addLog(
+      s,
+      `💎 ${hero.name} вставляет ${gem.emoji} ${gem.name} в ${next.emoji} ${next.name}.`,
+      "epic",
+    );
+    this.toast(`💎 Инкрустировано: ${gem.name}`);
+    this.refresh();
+  }
+
+  unsocketGemFromHero(heroId, slot, gemSlotIdx, keep = false) {
+    if (!this.hasForge()) return;
+    const s = this.state;
+    const hero = s.party.find((h) => h.id === heroId);
+    if (!hero) return;
+    const ref = hero[slot];
+    const curItem = getItem(ref);
+    const gemId = curItem?.gems?.[gemSlotIdx];
+    const gem = GEMS[gemId];
+    if (!curItem || !gem) return;
+
+    if (keep && !(s.bag.extractor > 0)) {
+      this.toast("Нужны 🔧 Клещи ювелира, чтобы вынуть камень целым!");
+      return;
+    }
+
+    const next = cloneItemInstance(ref);
+    next.gems.splice(gemSlotIdx, 1);
+    swapEquip(hero, next);
+
+    if (keep) {
+      s.bag.extractor--;
+      s.gems.push(gemId);
+      sfx.defend();
+      addLog(
+        s,
+        `🔧 Извлечён целый камень ${gem.emoji} ${gem.name} из ${next.name}.`,
+        "good",
+      );
+      this.toast(`🔧 Камень спасён: ${gem.name}`);
+    } else {
+      sfx.hit();
+      addLog(
+        s,
+        `💥 Камень ${gem.emoji} ${gem.name} раскололся при извлечении из ${next.name}.`,
+        "bad",
+      );
+      this.toast(`💥 Камень раскололся: ${gem.name}`);
+    }
     this.refresh();
   }
 

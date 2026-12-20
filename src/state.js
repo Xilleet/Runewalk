@@ -82,6 +82,8 @@ export function newGameState(seedStr) {
     ap: AP_PER_TURN,
     turn: 1,
     gold: 60,
+    shards: 0,
+    gems: ["ruby"],
     bag: {
       potion: 3,
       elixir: 0,
@@ -210,6 +212,8 @@ export function deserializeState(json) {
   };
 
   state.stash = state.stash || [];
+  if (state.shards === undefined) state.shards = 0;
+  if (!Array.isArray(state.gems)) state.gems = [];
   for (const h of state.party) {
     h.defending = false;
     if (h.trinket === undefined) h.trinket = null;

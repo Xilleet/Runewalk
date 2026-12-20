@@ -1,0 +1,147 @@
+// ============================================================
+// forge.js — Кузница в городах Зоны 2 и Зоны 3:
+// разбор лута на осколки, заточка экипировки и перенос аффиксов.
+// ============================================================
+
+import { getItem, mergeBonus, cloneItemInstance, swapEquip } from "./loot.js";
+import { addLog } from "./state.js";
+
+export const MAX_UPGRADE = 3;
+export const MAX_AFFIXES = 3;
+
+const SALVAGE_BY_RARITY = {
+  common: 2,
+  uncommon: 4,
+  rare: 8,
+  epic: 14,
+  legendary: 24,
+};
+
+const UPGRADE_COSTS = [
+  { shards: 6, gold: 20 },
+  { shards: 12, gold: 40 },
+  { shards: 20, gold: 70 },
+];
+
+export function salvageValue(ref) {
+  const item = getItem(ref);
+  if (!item) return 0;
+  const base = SALVAGE_BY_RARITY[item.rarity || "common"] || 2;
+  return base + (item.upgrade || 0) * 2;
+}
+
+export function upgradeCost(ref) {
+  const item = getItem(ref);
+  if (!item || ref === "none") return null;
+  if (item.slot !== "weapon" && item.slot !== "armor") return null;
+  const cur = item.upgrade || 0;
+  if (cur >= MAX_UPGRADE) return null;
+  return UPGRADE_COSTS[cur];
+}
+
+export function transferCost(targetRef) {
+  const item = getItem(targetRef);
+  if (!item || targetRef === "none") return null;
+  const existing = item.affixes?.length || 0;
+  return {
+    shards: 10 + existing * 4,
+    gold: 35 + existing * 15,
+  };
+}
+
+export function canTransferAffix(targetRef, affix) {
+  const item = getItem(targetRef);
+  if (!item || targetRef === "none" || !affix) return false;
+  if (affix.slots && !affix.slots.includes(item.slot)) return false;
+  const affixes = item.affixes || [];
+  if (affixes.length >= MAX_AFFIXES) return false;
+  if (affixes.some((a) => a.prefix === affix.prefix)) return false;
+  return true;
+}
+
+export function salvageItem(state, stashIdx) {
+  const ref = state.stash[stashIdx];
+  const item = getItem(ref);
+  if (!item) return null;
+  const gain = salvageValue(ref);
+  state.stash.splice(stashIdx, 1);
+  state.shards = (state.shards || 0) + gain;
+  addLog(
+    state,
+    `♻️ Разобрано: ${item.emoji} ${item.name} (+${gain} осколков).`,
+    "gold",
+  );
+  return { item, gain };
+}
+
+export function upgradeItem(state, hero, slot) {
+  const ref = hero?.[slot];
+  const cost = upgradeCost(ref);
+  if (!cost) return null;
+  if ((state.shards || 0) < cost.shards || state.gold < cost.gold) return null;
+
+  const next = cloneItemInstance(ref);
+  if (!next) return null;
+
+  state.shards -= cost.shards;
+  state.gold -= cost.gold;
+
+  const baseName = next.name.replace(/\s*\+\d+$/, "");
+  next.upgrade = (next.upgrade || 0) + 1;
+  next.name = `${baseName} +${next.upgrade}`;
+  next.price = (next.price || 20) + 18;
+
+  if (next.slot === "weapon" && next.dmg) {
+    next.dmg = [next.dmg[0] + 1, next.dmg[1] + 1];
+  } else if (next.slot === "armor") {
+    next.def = (next.def || 0) + 1;
+  }
+
+  hero[slot] = next;
+  addLog(
+    state,
+    `⚒️ Кузнец затачивает для ${hero.name}: ${next.emoji} ${next.name} (−${cost.shards}🔩, −${cost.gold}🪙).`,
+    "epic",
+  );
+  return next;
+}
+
+export function transferAffix(state, hero, slot, stashIdx, affixIdx) {
+  const donorRef = state.stash[stashIdx];
+  const donor = getItem(donorRef);
+  const affix = donor?.affixes?.[affixIdx];
+  const targetRef = hero?.[slot];
+  if (!donor || !affix || !canTransferAffix(targetRef, affix)) return null;
+
+  const cost = transferCost(targetRef);
+  if (!cost || (state.shards || 0) < cost.shards || state.gold < cost.gold) {
+    return null;
+  }
+
+  const next = cloneItemInstance(targetRef);
+  if (!next) return null;
+
+  state.shards -= cost.shards;
+  state.gold -= cost.gold;
+  state.stash.splice(stashIdx, 1);
+
+  const affixCopy = {
+    ...affix,
+    slots: affix.slots ? [...affix.slots] : null,
+    bonus: affix.bonus.stats
+      ? { ...affix.bonus, stats: { ...affix.bonus.stats } }
+      : { ...affix.bonus },
+  };
+  next.affixes.push(affixCopy);
+  mergeBonus(next, affixCopy.bonus);
+  next.price = (next.price || 25) + 22;
+
+  swapEquip(hero, next);
+
+  addLog(
+    state,
+    `✨ Перенесён аффикс «${affix.prefix}» с ${donor.name} на ${next.emoji} ${next.name} (${hero.name}).`,
+    "epic",
+  );
+  return next;
+}

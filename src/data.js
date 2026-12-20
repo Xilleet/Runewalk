@@ -834,6 +834,13 @@ export const CONSUMABLES = {
     price: 22,
     desc: "+2 Фокуса герою",
   },
+  extractor: {
+    name: "Клещи ювелира",
+    emoji: "🔧",
+    kind: "tool",
+    price: 55,
+    desc: "В Кузнице: достаёт 1 вставленный камень целым",
+  },
 };
 
 export const BASE_MAX_FOCUS = 3;
