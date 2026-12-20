@@ -72,6 +72,7 @@ kbd {
 .stat.zone-z1 { border-color: #3f5e39; color: #9ad182; }
 .stat.zone-z2 { border-color: #7d582c; color: #f0b667; }
 .stat.zone-z3 { border-color: #6b4880; color: #d69bf0; }
+.stat.zone-z4 { border-color: #5d93bd; color: #bfe4ff; background: rgba(93, 147, 189, 0.14); }
 .night-badge {
   margin-left: 5px; padding: 0 5px; border-radius: 5px;
   font-size: 11px; color: #b7cbff;
@@ -604,9 +605,35 @@ kbd {
 }
 .bu-intent.heavy { background: #2c1215; border-color: #a8423b; color: #ff8e85; }
 .bu-intent.aoe   { background: #25132e; border-color: #7d4ca3; color: #dcb8ff; }
-.bu-intent.guard { background: #13202d; border-color: #46698c; color: #9bc8f5; }
-.bu-intent.stun  { background: #241f10; border-color: #8a6a25; color: var(--gold-bright); }
-.bu-badge.weak   { color: #9ed8ff; border-color: #447294; }
+.bu-intent.guard  { background: #13202d; border-color: #46698c; color: #9bc8f5; }
+.bu-intent.stun   { background: #241f10; border-color: #8a6a25; color: var(--gold-bright); }
+.bu-intent.ignite { background: #331712; border-color: #c9582e; color: #ffab7d; }
+.bu-intent.curse  { background: #142230; border-color: #447294; color: #9ed8ff; }
+.bu-intent.summon { background: #241530; border-color: #8659b5; color: #ddbaff; }
+.bu-intent.frost  { background: #142738; border-color: #5b9bd1; color: #b8e3ff; }
+.bu-intent.frozen { background: #1b3852; border-color: #8ad0ff; color: #e6f6ff; box-shadow: 0 0 8px rgba(138, 208, 255, 0.45); }
+.bu-badge.weak    { color: #9ed8ff; border-color: #447294; }
+.bu-badge.stun    { color: var(--gold-bright); border-color: #8a6a25; }
+.bu-badge.injury  { color: #ff9c94; border-color: #9e3f38; }
+.bu-badge.chilled { color: #b8e3ff; border-color: #5b9bd1; }
+.bu-badge.frozen  { color: #e6f6ff; border-color: #8ad0ff; background: #1c3a54; }
+.bu-badge.passive { color: #d8c8ad; border-color: #5c5342; }
+.injury-tag {
+  color: #ff9c94;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: rgba(198, 91, 82, 0.16);
+  border: 1px solid rgba(198, 91, 82, 0.45);
+}
+.battle-unit.danger-lane:not(.dead),
+.battle-unit.danger-target:not(.dead),
+.grid-empty.danger-lane {
+  outline: 2px dashed rgba(224, 88, 80, 0.85);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 14px rgba(224, 88, 80, 0.28);
+}
 .btn.skill-btn   { border-color: #4b5d82; background: linear-gradient(180deg, #27324a, #1d2538); }
 .bu-chance.good { color: #8fe070; border-color: #4c733d; }
 .bu-chance.mid  { color: var(--gold-bright); border-color: #705b24; }
@@ -1084,11 +1111,16 @@ kbd {
 .battle-stage.biome-deadwood        { background: radial-gradient(900px 420px at 50% 45%, #281e30 0%, #0e0b14 75%); }
 .battle-stage.biome-obsidian        { background: radial-gradient(900px 420px at 50% 45%, #2e2938 0%, #100e16 75%); }
 .battle-stage.biome-blight          { background: radial-gradient(900px 420px at 50% 45%, #27301b 0%, #0f130c 75%); }
+.battle-stage.biome-snow_plains     { background: radial-gradient(900px 420px at 50% 45%, #374a5c 0%, #121a24 75%); }
+.battle-stage.biome-snow_forest     { background: radial-gradient(900px 420px at 50% 45%, #243845 0%, #0e171f 75%); }
+.battle-stage.biome-snow_mountain   { background: radial-gradient(900px 420px at 50% 45%, #2e3e52 0%, #101621 75%); }
+.battle-stage.biome-frozen_lake     { background: radial-gradient(900px 420px at 50% 45%, #23435a 0%, #0d1822 75%); }
 
 #tile-tip .tip-zone { font-size: 10.5px; margin: 2px 0; font-weight: 600; }
 #tile-tip .tip-zone.z1 { color: var(--green); }
 #tile-tip .tip-zone.z2 { color: #e8a856; }
 #tile-tip .tip-zone.z3 { color: #d69bf0; }
+#tile-tip .tip-zone.z4 { color: #bfe4ff; }
 #tile-tip .tip-patrol {
   margin-top: 4px;
   padding: 4px 6px;
@@ -1135,7 +1167,10 @@ kbd {
 .tile-mire   { background: rgba(74, 92, 38, 0.34) !important; border-color: #6f853c !important; }
 .tile-high   { background: rgba(88, 96, 112, 0.34) !important; border-color: #70809c !important; }
 .tile-shards { background: rgba(110, 72, 82, 0.32) !important; border-color: #8f5666 !important; }
-.tile-rune   { background: rgba(112, 72, 168, 0.32) !important; border-color: #9a7fd1 !important; box-shadow: inset 0 0 12px rgba(154, 127, 209, 0.28); }
+.tile-rune      { background: rgba(112, 72, 168, 0.32) !important; border-color: #9a7fd1 !important; box-shadow: inset 0 0 12px rgba(154, 127, 209, 0.28); }
+.tile-snowdrift { background: rgba(180, 210, 232, 0.24) !important; border-color: #9cc2de !important; }
+.tile-ice       { background: rgba(95, 165, 218, 0.28) !important; border-color: #7cc4f5 !important; box-shadow: inset 0 0 12px rgba(124, 196, 245, 0.28); }
+.tile-bonfire   { background: rgba(196, 108, 38, 0.3) !important; border-color: #f09e48 !important; box-shadow: inset 0 0 12px rgba(240, 158, 72, 0.35); }
 
 /* ---------- Перемещение в бою ---------- */
 .grid-empty.movable {
@@ -1546,7 +1581,7 @@ kbd {
     <div class="stat" title="Золото отряда"><span class="stat-label">Золото</span> <b id="gold-num" class="gold">0</b></div>
     <div class="stat" id="zone-stat" title="Текущий регион королевства"></div>
     <div class="stat" id="time-stat" title="Время суток: ночью видимость падает до 1 гекса, нежить сильнее и дальше чует отряд"></div>
-    <div class="stat" title="Угроза растёт каждый ход: враги становятся сильнее"><span class="stat-label">Угроза</span> <b id="threat-num" class="threat">0</b>&nbsp;💀</div>
+    <div class="stat" title="Угроза растёт каждый ход: патрули становятся агрессивнее, дальше чуют отряд и чаще выходят из подземелий"><span class="stat-label">Угроза</span> <b id="threat-num" class="threat">0</b>&nbsp;💀</div>
     <div class="stat seed" title="Сид генерации мира"><span class="stat-label">Сид</span> <span id="seed-label"></span></div>
   </div>
   <div class="top-actions">
@@ -10277,6 +10312,25 @@ const TERRAINS = {
   deadwood: { name: "Мёртвый лес", cost: 1, color: "#342738", deco: "" },
   obsidian: { name: "Чёрные скалы", cost: 2, color: "#3d394a", deco: "" },
   blight: { name: "Чумные топи", cost: 2, color: "#414b29", deco: "" },
+  snow_plains: { name: "Снежная пустошь", cost: 1, color: "#8ea2b3", deco: "" },
+  snow_forest: {
+    name: "Заснеженный лес",
+    cost: 1,
+    color: "#556c7a",
+    deco: "🌲",
+  },
+  snow_mountain: {
+    name: "Ледяные пики",
+    cost: 2,
+    color: "#6d7d8f",
+    deco: "⛰️",
+  },
+  frozen_lake: {
+    name: "Замёрзшее озеро",
+    cost: 2,
+    color: "#5c7c96",
+    deco: "❄️",
+  },
   water: { name: "Вода", cost: Infinity, color: "#203a55", deco: "" },
 };
 
@@ -10295,6 +10349,10 @@ const TILE_HEIGHTS = {
   deadwood: 11,
   blight: 6,
   obsidian: 26,
+  snow_plains: 9,
+  snow_forest: 11,
+  snow_mountain: 26,
+  frozen_lake: 5,
 };
 
 // Дополнительная высота клетки с точкой интереса (render.js).
@@ -10359,6 +10417,14 @@ const BATTLE_PALETTES = {
     strength: 0.36,
   },
   blight: { a: [0.2, 0.28, 0.1], b: [0.18, 0.1, 0.26], strength: 0.38 },
+  snow_plains: { a: [0.42, 0.56, 0.72], b: [0.26, 0.36, 0.52], strength: 0.28 },
+  snow_forest: { a: [0.28, 0.44, 0.58], b: [0.18, 0.28, 0.42], strength: 0.32 },
+  snow_mountain: {
+    a: [0.45, 0.58, 0.76],
+    b: [0.24, 0.32, 0.48],
+    strength: 0.34,
+  },
+  frozen_lake: { a: [0.26, 0.5, 0.68], b: [0.16, 0.3, 0.46], strength: 0.34 },
 };
 
 // Из каких тактических клеток складывается поле боя в биоме
@@ -10377,8 +10443,12 @@ const BIOME_POOLS = {
   deadwood: ["bush", "mire", "shards"],
   obsidian: ["shards", "highground", "fire"],
   blight: ["mire", "mire", "fire"],
+  snow_plains: ["snowdrift", "ice", "bonfire", "highground"],
+  snow_forest: ["snowdrift", "snowdrift", "ice", "bonfire"],
+  snow_mountain: ["highground", "ice", "shards", "bonfire"],
+  frozen_lake: ["ice", "ice", "snowdrift", "bonfire"],
   dungeon: ["rune", "shards", "mire"],
-  boss: ["rune", "fire", "shards"],
+  boss: ["rune", "ice", "bonfire", "shards"],
 };
 
 // ===== src/content/battlefield.js =====
@@ -10436,11 +10506,37 @@ const TILE_META = {
     dmgBonus: 1,
     desc: "+15% крита и +1 к урону (действует и на врагов).",
   },
+  snowdrift: {
+    name: "Сугроб",
+    emoji: "❄️",
+    cls: "tile-snowdrift",
+    eva: 0.15,
+    desc: "+15% уклонения, тает от огня (+25% от Молнии).",
+  },
+  ice: {
+    name: "Лёд",
+    emoji: "🧊",
+    cls: "tile-ice",
+    eva: -0.15,
+    desc: "−15% уклонения. Вход или сдвиг сюда накладывает 🥶 Озноб.",
+  },
+  bonfire: {
+    name: "Жаровня",
+    emoji: "🪔",
+    cls: "tile-bonfire",
+    desc: "Защищает от холода: снимает 🥶 Озноб и 🧊 Заморозку.",
+  },
 };
 
 // Клетки без урона — только их можно класть под стартовую
 // позицию героя (battlefield.js: generateBattlefield).
-const SAFE_HERO_TILES = new Set(["bush", "highground", "rune"]);
+const SAFE_HERO_TILES = new Set([
+  "bush",
+  "highground",
+  "rune",
+  "snowdrift",
+  "bonfire",
+]);
 
 // ===== src/content/zones.js =====
 // ============================================================
@@ -10477,6 +10573,7 @@ const ZONES = {
     tier: { min: 1, max: 2, bonus: 0 },
     ambush: { lateTier: 2, earlyCount: [1, 2], lateCount: [2, 2] },
     dungeonCount: [2, 2],
+    patrolLimit: 3,
     music: { explore: "explore", combat: "combat" },
     mapParticles: null,
     hasForge: false,
@@ -10504,6 +10601,7 @@ const ZONES = {
     tier: { min: 2, max: 3, bonus: 0 },
     ambush: { lateTier: 3, earlyCount: [2, 2], lateCount: [2, 2] },
     dungeonCount: [2, 3],
+    patrolLimit: 3,
     music: { explore: "explore_autumn", combat: "combat_autumn" },
     mapParticles: "leaves",
     hasForge: true,
@@ -10536,6 +10634,7 @@ const ZONES = {
     tier: { min: 3, max: 4, bonus: 1 },
     ambush: { lateTier: 4, earlyCount: [2, 3], lateCount: [2, 3] },
     dungeonCount: [3, 3],
+    patrolLimit: 2,
     music: { explore: "explore2", combat: "combat" },
     mapParticles: "ash",
     hasForge: true,
@@ -10545,12 +10644,60 @@ const ZONES = {
       night: { a: [0.22, 0.08, 0.28], b: [0.36, 0.1, 0.24], strength: 0.46 },
     },
     entry: {
-      log: "🌋 Отряд пересекает чёрную границу и входит в Проклятые земли (Уровень 3). Цитадель Лича близко!",
+      log: "🌋 Отряд пересекает чёрную границу и входит в Проклятые земли (Уровень 3). За ними лежат ледяные рубежи Цитадели.",
       toast: "⚠️ Вы вошли в Проклятые земли (Уровень 3)!",
       cls: "epic",
     },
   },
+  4: {
+    name: "Морозный предел",
+    tip: { cls: "z4", label: "❄️ Морозный предел (Ур. 4)" },
+    terrainMap: {
+      plains: "snow_plains",
+      forest: "snow_forest",
+      mountain: "snow_mountain",
+      swamp: "frozen_lake",
+    },
+    poiTerrain: "snow_plains",
+    pools: {
+      early: ["frost_wolf", "draugr_archer", "blizzard_wraith"],
+      late: [
+        "frost_wolf",
+        "frost_golem",
+        "cryomancer",
+        "draugr_archer",
+        "blizzard_wraith",
+        "frost_giant",
+      ],
+      dungeon: ["frost_golem", "cryomancer", "draugr_archer", "frost_giant"],
+    },
+    tier: { min: 4, max: 5, bonus: 1 },
+    ambush: { lateTier: 5, earlyCount: [2, 3], lateCount: [3, 3] },
+    dungeonCount: [3, 3],
+    patrolLimit: 2,
+    music: { explore: "explore2", combat: "combat" },
+    mapParticles: "snow",
+    hasForge: true,
+    fog: {
+      day: { a: [0.42, 0.56, 0.72], b: [0.3, 0.42, 0.58], strength: 0.22 },
+      dusk: { a: [0.34, 0.42, 0.62], b: [0.24, 0.3, 0.5], strength: 0.32 },
+      night: { a: [0.14, 0.22, 0.44], b: [0.08, 0.16, 0.36], strength: 0.46 },
+    },
+    entry: {
+      log: "❄️ Ледяной ветер бьёт в лицо: отряд вступает в Морозный предел (Уровень 4). Цитадель Лича ждёт среди снегов!",
+      toast: "❄️ Вы вошли в Морозный предел (Уровень 4)!",
+      cls: "epic",
+    },
+  },
 };
+
+// Единый источник списка и числа зон — вычисляется из ZONES автоматически.
+// При добавлении следующей зоны (5, 6, …) просто допишите запись в ZONES выше:
+// mapgen.js, combat.js, patrols.js, contracts.js, events.js и game.js подхватят её сами.
+const ZONE_IDS = Object.keys(ZONES)
+  .map(Number)
+  .sort((a, b) => a - b);
+const MAX_ZONE = Math.max(...ZONE_IDS);
 
 // Пулы врагов по зонам (ранее ZONE_POOLS в data.js) — собран из ZONES
 // для обратной совместимости: combat.js и валидатор читают ZONES напрямую.
@@ -10589,7 +10736,13 @@ const POI_META = {
 };
 
 // Имена городов при генерации карты (mapgen.js).
-const TOWN_NAMES = ["Брантфорд", "Ольхольм", "Вейлмур", "Тихая Гавань"];
+const TOWN_NAMES = [
+  "Брантфорд",
+  "Ольхольм",
+  "Вейлмур",
+  "Тихая Гавань",
+  "Северный Дозор",
+];
 
 // ===== src/content/enemies.js =====
 // ============================================================
@@ -10665,7 +10818,7 @@ const ENEMIES = {
     xp: 9,
     gold: 5,
     tier: 2,
-    skills: { heavy: 0.26 },
+    skills: { pull: 0.35, heavy: 0.2 },
   },
   skeleton: {
     name: "Скелет",
@@ -10698,7 +10851,8 @@ const ENEMIES = {
     gold: 14,
     tier: 2,
     front: true,
-    skills: { guard: 0.16, heavy: 0.16 },
+    pierce: 1,
+    skills: { snipe: 0.32, guard: 0.16, heavy: 0.16 },
   },
   wraith: {
     name: "Призрак",
@@ -10714,7 +10868,7 @@ const ENEMIES = {
     gold: 15,
     tier: 3,
     undead: true,
-    skills: { aoe: 0.28, heavy: 0.17 },
+    skills: { drain_focus: 0.35, curse: 0.2, aoe: 0.18 },
   },
   troll: {
     name: "Пещерный тролль",
@@ -10730,7 +10884,8 @@ const ENEMIES = {
     gold: 18,
     tier: 3,
     front: true,
-    skills: { heavy: 0.32, guard: 0.14 },
+    regen: 3,
+    skills: { stun: 0.28, push: 0.26, guard: 0.14 },
   },
   ghoul: {
     name: "Упырь",
@@ -10747,7 +10902,8 @@ const ENEMIES = {
     tier: 3,
     front: true,
     undead: true,
-    skills: { heavy: 0.26 },
+    lifesteal: 0.35,
+    skills: { heavy: 0.28, snipe: 0.2 },
   },
   gargoyle: {
     name: "Горгулья",
@@ -10763,7 +10919,8 @@ const ENEMIES = {
     gold: 16,
     tier: 3,
     front: true,
-    skills: { guard: 0.3, heavy: 0.25 },
+    thorns: 2,
+    skills: { guard: 0.32, heavy: 0.24 },
   },
   cultist: {
     name: "Чернокнижник",
@@ -10778,7 +10935,7 @@ const ENEMIES = {
     xp: 21,
     gold: 18,
     tier: 3,
-    skills: { aoe: 0.35, heavy: 0.25 },
+    skills: { ignite: 0.35, curse: 0.25, aoe: 0.2 },
   },
   boar: {
     name: "Дикий вепрь",
@@ -10794,7 +10951,7 @@ const ENEMIES = {
     gold: 8,
     tier: 2,
     front: true,
-    skills: { heavy: 0.4 },
+    skills: { push: 0.38, heavy: 0.2 },
   },
   crow: {
     name: "Ворон-падальщик",
@@ -10809,7 +10966,7 @@ const ENEMIES = {
     xp: 12,
     gold: 9,
     tier: 2,
-    skills: { aoe: 0.25, heavy: 0.15 },
+    skills: { snipe: 0.3, aoe: 0.2, heavy: 0.15 },
   },
   stag: {
     name: "Рогатый страж",
@@ -10825,7 +10982,7 @@ const ENEMIES = {
     gold: 10,
     tier: 2,
     front: true,
-    skills: { heavy: 0.3, guard: 0.15 },
+    skills: { push: 0.28, guard: 0.18, heavy: 0.18 },
   },
   leshy: {
     name: "Осенний леший",
@@ -10841,7 +10998,8 @@ const ENEMIES = {
     gold: 15,
     tier: 3,
     front: true,
-    skills: { guard: 0.38, heavy: 0.3 },
+    regen: 2,
+    skills: { pull: 0.32, guard: 0.28, heavy: 0.15 },
   },
   bog_witch: {
     name: "Болотная ведьма",
@@ -10856,7 +11014,7 @@ const ENEMIES = {
     xp: 17,
     gold: 16,
     tier: 3,
-    skills: { aoe: 0.35, heavy: 0.25 },
+    skills: { curse: 0.34, ignite: 0.28, aoe: 0.18 },
   },
   reaver: {
     name: "Мятежный латник",
@@ -10872,7 +11030,7 @@ const ENEMIES = {
     gold: 20,
     tier: 3,
     front: true,
-    skills: { heavy: 0.32, guard: 0.2 },
+    skills: { line: 0.34, heavy: 0.22, guard: 0.15 },
   },
   death_knight: {
     name: "Рыцарь смерти",
@@ -10889,7 +11047,107 @@ const ENEMIES = {
     tier: 4,
     front: true,
     undead: true,
-    skills: { heavy: 0.35, guard: 0.15 },
+    lifesteal: 0.25,
+    pierce: 2,
+    skills: { line: 0.28, heavy: 0.26, guard: 0.15 },
+  },
+  frost_wolf: {
+    name: "Белый волк",
+    emoji: "🐺",
+    hp: 26,
+    dmg: [2, 7],
+    bonus: 3,
+    def: 1,
+    acc: 0.78,
+    eva: 0.16,
+    spd: 8,
+    xp: 22,
+    gold: 16,
+    tier: 4,
+    front: true,
+    skills: { chill_push: 0.38, heavy: 0.2 },
+  },
+  frost_golem: {
+    name: "Ледяной голем",
+    emoji: "🧊",
+    hp: 38,
+    dmg: [3, 8],
+    bonus: 3,
+    def: 3,
+    acc: 0.72,
+    eva: 0.02,
+    spd: 3,
+    xp: 30,
+    gold: 24,
+    tier: 4,
+    front: true,
+    frost_armor: true,
+    skills: { row_cleave: 0.36, guard: 0.22 },
+  },
+  cryomancer: {
+    name: "Криомант",
+    emoji: "🧙‍♂️",
+    hp: 22,
+    dmg: [2, 7],
+    bonus: 3,
+    def: 0,
+    acc: 0.82,
+    eva: 0.14,
+    spd: 6,
+    xp: 28,
+    gold: 24,
+    tier: 4,
+    skills: { freeze_cast: 0.35, blizzard_aoe: 0.32 },
+  },
+  draugr_archer: {
+    name: "Ледяной охотник",
+    emoji: "🏹",
+    hp: 24,
+    dmg: [2, 7],
+    bonus: 3,
+    def: 1,
+    acc: 0.82,
+    eva: 0.16,
+    spd: 7,
+    xp: 26,
+    gold: 22,
+    tier: 4,
+    undead: true,
+    pierce: 1,
+    skills: { ice_lance: 0.44, heavy: 0.16 },
+  },
+  blizzard_wraith: {
+    name: "Вьюжный дух",
+    emoji: "🌬️",
+    hp: 25,
+    dmg: [2, 8],
+    bonus: 3,
+    def: 0,
+    acc: 0.82,
+    eva: 0.22,
+    spd: 9,
+    xp: 28,
+    gold: 22,
+    tier: 4,
+    undead: true,
+    skills: { frost_drain: 0.36, blizzard_aoe: 0.22, heavy: 0.15 },
+  },
+  frost_giant: {
+    name: "Великан стужи",
+    emoji: "👹",
+    hp: 46,
+    dmg: [3, 9],
+    bonus: 4,
+    def: 2,
+    acc: 0.74,
+    eva: 0.04,
+    spd: 4,
+    xp: 36,
+    gold: 30,
+    tier: 5,
+    front: true,
+    regen: 3,
+    skills: { row_cleave: 0.34, line: 0.28, push: 0.2 },
   },
   lich: {
     name: "Лич-Король",
@@ -10906,7 +11164,7 @@ const ENEMIES = {
     tier: 9,
     undead: true,
     boss: true,
-    skills: { aoe: 0.35, heavy: 0.27 },
+    skills: { summon: 0.28, ignite: 0.22, drain_focus: 0.18, aoe: 0.18 },
   },
 };
 
@@ -11051,6 +11309,96 @@ const SKILLS = {
     owner: "enemy",
     desc: "Бьёт по всему отряду и прикрытым союзникам, урон ×0.65, точность +5%.",
   },
+  push: {
+    name: "Таран",
+    emoji: "🔨",
+    owner: "enemy",
+    desc: "Толкает героя из Авангарда в Тыл (если Тыл занят — сталкивает обоих с уроном).",
+  },
+  pull: {
+    name: "Рывок",
+    emoji: "🪝",
+    owner: "enemy",
+    desc: "Вытягивает героя из Тыла в Авангард (меняя местами с прикрывающим), срывая укрытие.",
+  },
+  snipe: {
+    name: "Удар в тыл",
+    emoji: "🗡️",
+    owner: "enemy",
+    desc: "Атака в обход прикрытия — предпочитает тыловых или раненых бойцов.",
+  },
+  line: {
+    name: "Удар по линии",
+    emoji: "⚡",
+    owner: "enemy",
+    desc: "Поражает сразу и Авангард, и Тыл в одной колонке сквозь прикрытие.",
+  },
+  ignite: {
+    name: "Поджог",
+    emoji: "🔥",
+    owner: "enemy",
+    desc: "Наносит урон и поджигает клетку под целью.",
+  },
+  curse: {
+    name: "Порча",
+    emoji: "❄️",
+    owner: "enemy",
+    desc: "Ослабляет цель: её следующая атака нанесёт на 40% меньше урона.",
+  },
+  drain_focus: {
+    name: "Похищение ясности",
+    emoji: "🌀",
+    owner: "enemy",
+    desc: "Бьёт сквозь прикрытие и сжигает 1 ⚡ Фокуса у героя.",
+  },
+  stun: {
+    name: "Оглушающий удар",
+    emoji: "💫",
+    owner: "enemy",
+    desc: "Удар с 55% шансом оглушить героя на 1 ход.",
+  },
+  summon: {
+    name: "Призыв скелета",
+    emoji: "🪦",
+    owner: "enemy",
+    desc: "Поднимает скелета в свободную клетку (максимум 4 живых врага в бою).",
+  },
+  row_cleave: {
+    name: "Размах по ряду",
+    emoji: "🪓",
+    owner: "enemy",
+    desc: "Бьёт двух соседних бойцов в одном ряду (два в Авангарде или два в Тылу).",
+  },
+  chill_push: {
+    name: "Морозный натиск",
+    emoji: "🐺",
+    owner: "enemy",
+    desc: "Наносит урон, отбрасывает цель в тыл (или сталкивает) и вешает 🥶 Озноб.",
+  },
+  blizzard_aoe: {
+    name: "Снежная буря",
+    emoji: "🌨️",
+    owner: "enemy",
+    desc: "Слабый урон по всему отряду и накладывает 🥶 Озноб.",
+  },
+  freeze_cast: {
+    name: "Ледяная гробница",
+    emoji: "🧊",
+    owner: "enemy",
+    desc: "Бьёт сквозь прикрытие: вешает Озноб или 🧊 Замораживает уже озябшую цель на 1 ход.",
+  },
+  ice_lance: {
+    name: "Ледяное копьё",
+    emoji: "🏹",
+    owner: "enemy",
+    desc: "Атака в обход прикрытия: наносит +40% урона по озябшему или замороженному.",
+  },
+  frost_drain: {
+    name: "Вьюжное вытягивание",
+    emoji: "🌬️",
+    owner: "enemy",
+    desc: "Бьёт сквозь прикрытие, снимает 1 ⚡ Фокуса и вешает 🥶 Озноб.",
+  },
 };
 
 // ===== src/content/weapons.js =====
@@ -11092,7 +11440,7 @@ const WEAPONS = {
     emoji: "🪓",
     dmg: [2, 7],
     stat: "str",
-    cleave: 0.4,
+    cleave: 0.22,
     price: 55,
   },
   mace: {
@@ -11180,7 +11528,7 @@ const WEAPONS = {
     emoji: "🪄",
     dmg: [2, 8],
     stat: "int",
-    cleave: 0.22,
+    cleave: 0.16,
     acc: 0.06,
     price: 85,
   },
@@ -11790,7 +12138,7 @@ const AFFIXES = [
     prefix: "Вихревой",
     suffix: "волны",
     slots: ["weapon"],
-    bonus: { cleave: 0.45 },
+    bonus: { cleave: 0.28 },
   },
   {
     prefix: "Меткий",
@@ -11928,7 +12276,7 @@ const UNIQUES = [
     emoji: "🔮",
     dmg: [3, 9],
     stat: "int",
-    cleave: 0.7,
+    cleave: 0.45,
     stats: { int: 2 },
     price: 230,
   },
@@ -11985,7 +12333,7 @@ const UNIQUES = [
     emoji: "🪓",
     dmg: [4, 10],
     stat: "str",
-    cleave: 0.4,
+    cleave: 0.26,
     knockback: 1,
     crit: 0.1,
     price: 255,
@@ -12123,7 +12471,7 @@ const CONSUMABLES = {
     emoji: "🧪",
     kind: "heal",
     heal: 15,
-    price: 12,
+    price: 18,
     desc: "+15 ОЗ герою",
   },
   elixir: {
@@ -12131,7 +12479,7 @@ const CONSUMABLES = {
     emoji: "⚗️",
     kind: "heal",
     heal: 35,
-    price: 30,
+    price: 38,
     desc: "+35 ОЗ герою",
   },
   bomb: {
@@ -12328,7 +12676,7 @@ const DICE_EVENTS = [
         success: { gold: 18, xp: 8 },
         successText:
           "Отряд ловко перебирается на ту сторону. Под мостом действительно застрял кожаный кошель!",
-        fail: { hpEach: 4 },
+        fail: { hpEach: 5 },
         failText:
           "Доски ломаются — герои с грохотом проваливаются в овраг и карабкаются обратно, ободранные и злые.",
       },
@@ -12367,7 +12715,7 @@ const DICE_EVENTS = [
         success: { gold: 15, xp: 10 },
         successText:
           "С натужным хрустом камень откатывается в сторону — под ним пригоршня старых монет!",
-        fail: { hpEach: 5 },
+        fail: { hpEach: 6 },
         failText: "Валун срывается и катится по склону, задевая героев.",
       },
       {
@@ -12444,7 +12792,7 @@ const DICE_EVENTS = [
         success: { gold: 18, xp: 8 },
         successText:
           "Задержав дыхание, отряд пересекает туман и снимает кошель с поклажи.",
-        fail: { hpEach: 6 },
+        fail: { hpEach: 7 },
         failText:
           "Туман обжигает лёгкие. Отряд выбирается назад, кашляя и проклиная всё на свете.",
       },
@@ -12480,11 +12828,11 @@ const DICE_EVENTS = [
         hint: "Крупная выручка при успехе",
         stat: "agi",
         dice: 5,
-        need: 3,
+        need: 4,
         success: { gold: 28, xp: 8 },
         successText:
           "Ловкие пальцы обезвреживают пружинный механизм. Под холстом — купеческая выручка!",
-        fail: { hpEach: 5 },
+        fail: { hpEach: 6 },
         failText:
           "Щелчок — и рой стальных игл! Повозка была припрятана разбойниками не просто так.",
       },
@@ -12564,7 +12912,7 @@ const DICE_EVENTS = [
         success: { xp: 14, focusEach: 1, threat: -1 },
         successText:
           "Серый дым рассеивается. Прояснившимся взглядом отряд чувствует, как отступила тьма.",
-        fail: { hpEach: 5, threat: 1 },
+        fail: { hpEach: 6, threat: 2 },
         failText:
           "Камень трещит и выпускает волну мрака — отряд шатает от боли, а вокруг сгущаются тени.",
       },
@@ -12715,11 +13063,11 @@ const DICE_EVENTS = [
         hint: "Редкая экипировка и опыт при успехе",
         stat: "str",
         dice: 5,
-        need: 3,
+        need: 4,
         success: { gear: "rare", xp: 12 },
         successText:
           "Плита со скрежетом поддаётся! В саркофаге покоилось отлично сохранившееся снаряжение.",
-        fail: { hpEach: 6 },
+        fail: { hpEach: 7 },
         failText:
           "Печать срывается и выпускает струю трупного газа — герои еле выбираются на воздух.",
       },
@@ -12876,11 +13224,11 @@ const DICE_EVENTS = [
         hint: "Золото и экипировка, при провале +1 💀 и раны",
         stat: "agi",
         dice: 5,
-        need: 3,
+        need: 4,
         success: { gold: 24, gear: "uncommon" },
         successText:
           "Среди старых доспехов нашлись добротная вещь и звенящий кошель!",
-        fail: { hpEach: 5, threat: 1 },
+        fail: { hpEach: 6, threat: 2 },
         failText:
           "Костяной колокольчик срывается и звенит на всю округу — в спину летят проклятые иглы!",
       },
@@ -12948,11 +13296,11 @@ const DICE_EVENTS = [
         hint: "Самоцвет, опыт и −2 💀 Угрозы",
         stat: "int",
         dice: 5,
-        need: 3,
+        need: 4,
         success: { gem: true, xp: 16, threat: -2 },
         successText:
           "Трещина смыкается с глухим хлопком, оставив на земле чистый кристалл.",
-        fail: { hpEach: 6, threat: 1 },
+        fail: { hpEach: 8, threat: 2 },
         failText: "Разлом вспыхивает гейзером пепла, обжигая отряд!",
       },
       {
@@ -12998,10 +13346,10 @@ const DICE_EVENTS = [
         hint: "−2 💀 Угрозы и опыт при успехе",
         stat: "str",
         dice: 5,
-        need: 3,
+        need: 4,
         success: { threat: -2, xp: 14 },
         successText: "Тяжёлые глыбы навсегда закрывают источник тьмы!",
-        fail: { hpEach: 5 },
+        fail: { hpEach: 7 },
         failText:
           "Вырвавшийся из глубины холод режет руки и пробирает до костей.",
       },
@@ -13051,6 +13399,7 @@ const NIGHT_FLAVOR = [
 // (state.js, game.js, events.js) не менялись.
 // ============================================================
 
+const MAP_RADIUS = 18; // радиус гекс-карты (при 18 maxD обычно ~30–33 гекса)
 const AP_PER_TURN = 4; // ОД на ход
 const VISION_RADIUS = 2; // базовый обзор на карте (ночью — 1)
 const BOSS_WARN_TURN = 42; // на этом ходу Лич обретает полную силу
@@ -13065,12 +13414,12 @@ const TIME_META = {
 const HOURS_PER_TURN = 3;
 const START_HOUR = 8;
 const NIGHT_UNDEAD_BONUS = 2; // бонус урона нежити ночью
-const NIGHT_AMBUSH_BONUS = 0.08;
 
 // Собранные с разных модулей коэффициенты (в скобках — откуда)
 const BAL = {
   // --- масштабирование врагов (combat.js: makeEnemy) ---
-  enemyScalePerTier: 0.18, // множитель ОЗ/опыта за ярус: 1 + 0.18*(tier-1)
+  enemyScalePerTier: 0.25, // множитель ОЗ/опыта за ярус: 1 + 0.25*(tier-1)
+  enemyAccPerTier: 0.018, // прибавка к точности врагов за ярус
   empoweredMult: 1.5, // множитель ОЗ «Пробуждённого» (босс после BOSS_WARN_TURN)
   enemyBaseCrit: 0.06, // базовый шанс крита у врагов
 
@@ -13079,6 +13428,7 @@ const BAL = {
   heavyMult: 1.45,
   aoeMult: 0.65,
   weakenedMult: 0.6, // «Стужа»/трясина: след. атака слабее
+  frozenDmgMult: 1.3, // хрупкость: замороженная цель получает +30% урона
 
   // --- прикрытие тыла (combat.js: getCoverInfo) ---
   coverStrong: 0.5, // урон сквозь сильное прикрытие
@@ -13088,14 +13438,14 @@ const BAL = {
   nightUndeadSpd: 1, // +скорости нежити ночью (урон = NIGHT_UNDEAD_BONUS)
 
   // --- дроп за победу (combat.js: combatRewards) ---
-  gearDrop: { 1: 0.35, 2: 0.45, 3: 0.58, perEnemy: 0.14, cap: 0.92 },
-  gemDrop: { 1: 0.15, 2: 0.25, 3: 0.35 },
+  gearDrop: { 1: 0.35, 2: 0.45, 3: 0.58, 4: 0.7, perEnemy: 0.14, cap: 0.92 },
+  gemDrop: { 1: 0.15, 2: 0.25, 3: 0.35, 4: 0.45 },
 
   // --- финальный бой (game.js: handleArrival "boss") ---
-  bossParty: ["skeleton", "skeleton", "lich"],
+  bossParty: ["frost_golem", "cryomancer", "lich"],
 
   // --- город (game.js: handleArrival "town") ---
-  townTierBonus: { 2: 1, 3: 2 }, // добавка к ярусу товаров лавки по зоне
+  townTierBonus: { 2: 1, 3: 2, 4: 3 }, // добавка к ярусу товаров лавки по зоне
 };
 
 // ===== src/content/contracts.js =====
@@ -14075,11 +14425,24 @@ function applyZones(cells, start) {
       maxD = Math.max(maxD, hexDist(c.q, c.r, start.q, start.r));
     }
   }
-  const z1Max = Math.max(5, Math.floor(maxD * 0.34));
-  const z2Max = Math.max(z1Max + 4, Math.floor(maxD * 0.68));
+  // Равномерно делим maxD между всеми зонами из ZONE_IDS
+  const n = ZONE_IDS.length;
+  const cuts = [];
+  let prev = 0;
+  for (let i = 0; i < n - 1; i++) {
+    const cMax = Math.max(prev + 5, Math.floor((maxD * (i + 1)) / n));
+    cuts.push(cMax);
+    prev = cMax;
+  }
   for (const c of cells.values()) {
     const ds = hexDist(c.q, c.r, start.q, start.r);
-    const zone = ds <= z1Max ? 1 : ds <= z2Max ? 2 : 3;
+    let zone = ZONE_IDS[n - 1];
+    for (let i = 0; i < cuts.length; i++) {
+      if (ds <= cuts[i]) {
+        zone = ZONE_IDS[i];
+        break;
+      }
+    }
     c.zone = zone;
     const terrainMap = ZONES[zone]?.terrainMap;
     if (terrainMap && terrainMap[c.terrain]) c.terrain = terrainMap[c.terrain];
@@ -14087,7 +14450,7 @@ function applyZones(cells, start) {
   return maxD;
 }
 
-function generateMap(rng, radius = 12) {
+function generateMap(rng, radius = MAP_RADIUS) {
   const cells = new Map();
   for (const [q, r] of hexesInRadius(radius)) {
     cells.set(hexKey(q, r), {
@@ -14210,19 +14573,23 @@ function generateMap(rng, radius = 12) {
   placePoi(
     "town",
     1,
-    (c) => c.zone === 3 && hexDist(c.q, c.r, boss.q, boss.r) >= 3,
+    (c) => c.zone === 3,
     4,
     () => TOWN_NAMES[3],
   );
-  placePoi("dungeon", 2, (c) => c.zone === 1, 2);
-  placePoi("dungeon", 2, (c) => c.zone === 2, 3);
-  placePoi("dungeon", 2, (c) => c.zone === 3, 3);
-  placePoi("shrine", 2, (c) => c.zone === 1, 2);
-  placePoi("shrine", 2, (c) => c.zone === 2, 3);
-  placePoi("shrine", 2, (c) => c.zone === 3, 3);
-  placePoi("lore", 2, (c) => c.zone === 1, 2);
-  placePoi("lore", 2, (c) => c.zone === 2, 3);
-  placePoi("lore", 2, (c) => c.zone === 3, 3);
+  placePoi(
+    "town",
+    1,
+    (c) => c.zone === 4 && hexDist(c.q, c.r, boss.q, boss.r) >= 3,
+    4,
+    () => TOWN_NAMES[4],
+  );
+  for (const z of ZONE_IDS) {
+    const spread = z === 1 ? 2 : 3;
+    placePoi("dungeon", 2, (c) => c.zone === z, spread);
+    placePoi("shrine", 2, (c) => c.zone === z, spread);
+    placePoi("lore", 2, (c) => c.zone === z, spread);
+  }
 
   // Служебные поля шума больше не нужны
   for (const c of cells.values()) {
@@ -14337,7 +14704,7 @@ function newGameState(
   partyClasses = ["warrior", "ranger", "mage"],
 ) {
   const rng = makeRng(seedStr);
-  const map = generateMap(rng, 12);
+  const map = generateMap(rng, MAP_RADIUS);
   const picked =
     Array.isArray(partyClasses) && partyClasses.length === 3
       ? partyClasses.filter((id) => CLASSES[id])
@@ -14418,11 +14785,16 @@ function gainXp(state, hero, amount) {
     const wasDown = hero.hp <= 0;
     const hpGain = 4 + Math.floor(hero.stats.vit / 3);
     hero.maxHp += hpGain;
-    // «Второе дыхание»: левел-ап восстанавливает 40% макс. ОЗ, в т.ч. поднимая павшего
-    hero.hp = Math.min(hero.maxHp, hero.hp + Math.floor(hero.maxHp * 0.4));
+    // «Второе дыхание»: левел-ап лечит 25% макс. ОЗ; павший встаёт с 1 ОЗ и травмой
+    if (wasDown) {
+      hero.hp = 1;
+      hero.injured = true;
+    } else {
+      hero.hp = Math.min(hero.maxHp, hero.hp + Math.floor(hero.maxHp * 0.25));
+    }
     addLog(
       state,
-      `⭐ ${hero.name} достигает уровня ${hero.level}! (+${hpGain} макс. ОЗ, характеристики выросли${wasDown ? ", второе дыхание — снова в строю" : ""})`,
+      `⭐ ${hero.name} достигает уровня ${hero.level}! (+${hpGain} макс. ОЗ, характеристики выросли${wasDown ? ", второе дыхание — 1 ОЗ и 🩹 травма" : ""})`,
       "epic",
     );
   }
@@ -14503,6 +14875,7 @@ function deserializeState(json) {
   state.enteredZones = entered;
   for (const h of state.party) {
     h.defending = false;
+    if (h.injured === undefined) h.injured = false;
     if (h.trinket === undefined) h.trinket = null;
     if (h.maxFocus === undefined) h.maxFocus = BASE_MAX_FOCUS;
     if (h.focus === undefined) h.focus = h.maxFocus;
@@ -14548,7 +14921,7 @@ function generateBattlefield(biome, rng, heroes, enemies) {
     const busy = occupied(heroes, r, c);
     const candidates = busy
       ? pool.filter((t) => SAFE_HERO_TILES.has(t))
-      : pool.filter((t) => t !== "fire");
+      : pool.filter((t) => t !== "fire" && t !== "ice");
     if (!candidates.length) continue;
     tiles.hero[tileKey(r, c)] = { type: rng.pick(candidates), ttl: null };
     placed++;
@@ -14665,6 +15038,19 @@ function onUnitEnterTile(state, side, unit, tier, resist = 0) {
       text: `🫧 ${unit.name} вязнет в трясине (−40% к след. атаке)!`,
       cls: "cl-hit",
     });
+  } else if (t.type === "ice") {
+    unit.chilled = Math.max(unit.chilled || 0, 2);
+    state.combat.log.push({
+      text: `🧊 ${unit.name} скользит по льду и получает 🥶 Озноб!`,
+      cls: "cl-hit",
+    });
+  } else if (t.type === "bonfire" && (unit.chilled > 0 || unit.frozen)) {
+    unit.chilled = 0;
+    unit.frozen = false;
+    state.combat.log.push({
+      text: `🪔 Жаровня согревает ${unit.name}: холод снят!`,
+      cls: "cl-heal",
+    });
   }
 }
 
@@ -14674,6 +15060,14 @@ function onUnitStartTurnTile(state, side, unit, tier, resist = 0) {
   if (!t) return;
 
   if (t.type === "fire") {
+    if (unit.chilled > 0 || unit.frozen) {
+      unit.chilled = 0;
+      unit.frozen = false;
+      state.combat.log.push({
+        text: `🔥 Пламя растапливает лёд на ${unit.name}!`,
+        cls: "cl-heal",
+      });
+    }
     applyTileDamage(
       state,
       side,
@@ -14683,6 +15077,13 @@ function onUnitStartTurnTile(state, side, unit, tier, resist = 0) {
       (d) => `🔥 Пламя обжигает ${unit.name}: −${d} ОЗ!`,
       resist,
     );
+  } else if (t.type === "bonfire" && (unit.chilled > 0 || unit.frozen)) {
+    unit.chilled = 0;
+    unit.frozen = false;
+    state.combat.log.push({
+      text: `🪔 Жаровня согревает ${unit.name}: холод снят!`,
+      cls: "cl-heal",
+    });
   }
 }
 
@@ -14691,7 +15092,16 @@ function igniteTileAt(state, side, pos, reason = "Пламя") {
   if (!c?.tiles?.[side] || !pos) return false;
   const k = tileKey(pos.row, pos.col);
   const cur = c.tiles[side][k];
-  if (cur?.type === "fire" || cur?.type === "mire") return false;
+  if (cur?.type === "fire" || cur?.type === "mire" || cur?.type === "bonfire")
+    return false;
+  if (cur?.type === "snowdrift") {
+    c.tiles[side][k] = { type: "mire", ttl: 4 };
+    c.log.push({
+      text: `💧 ${reason} растапливает сугроб в трясину!`,
+      cls: "cl-hit",
+    });
+    return true;
+  }
   c.tiles[side][k] = { type: "fire", ttl: 3 };
   c.log.push({
     text: `🔥 ${reason} поджигает клетку!`,
@@ -14717,12 +15127,16 @@ function igniteBushesAt(state, side, coords, reason = "Молния") {
   const c = state.combat;
   if (!c?.tiles?.[side]) return false;
   let ignited = false;
+  let melted = false;
   for (const pos of coords) {
     if (!pos) continue;
     const k = tileKey(pos.row, pos.col);
     if (c.tiles[side][k]?.type === "bush") {
       c.tiles[side][k] = { type: "fire", ttl: 3 };
       ignited = true;
+    } else if (c.tiles[side][k]?.type === "snowdrift") {
+      c.tiles[side][k] = { type: "mire", ttl: 4 };
+      melted = true;
     }
   }
   if (ignited) {
@@ -14731,17 +15145,27 @@ function igniteBushesAt(state, side, coords, reason = "Молния") {
       cls: "cl-hit",
     });
   }
-  return ignited;
+  if (melted) {
+    c.log.push({
+      text: `💧 ${reason} растапливает сугроб!`,
+      cls: "cl-hit",
+    });
+  }
+  return ignited || melted;
 }
 
 function igniteAllBushes(state, side = "enemy", reason = "Взрыв бомбы") {
   const c = state.combat;
   if (!c?.tiles?.[side]) return false;
   let ignited = false;
+  let melted = false;
   for (const [k, cell] of Object.entries(c.tiles[side])) {
     if (cell.type === "bush") {
       c.tiles[side][k] = { type: "fire", ttl: 3 };
       ignited = true;
+    } else if (cell.type === "snowdrift") {
+      c.tiles[side][k] = { type: "mire", ttl: 4 };
+      melted = true;
     }
   }
   if (ignited) {
@@ -14750,7 +15174,13 @@ function igniteAllBushes(state, side = "enemy", reason = "Взрыв бомбы"
       cls: "cl-hit",
     });
   }
-  return ignited;
+  if (melted) {
+    c.log.push({
+      text: `💧 ${reason} растапливает сугробы!`,
+      cls: "cl-hit",
+    });
+  }
+  return ignited || melted;
 }
 
 function extinguishTileAt(state, side, unit) {
@@ -14798,7 +15228,8 @@ function currentZone(state) {
 }
 
 function enemyTier(state) {
-  const base = Math.min(3, 1 + Math.floor((state.turn - 1) / 8));
+  // потолок яруса берётся из MAX_ZONE (zones.js)
+  const base = Math.min(MAX_ZONE, 1 + Math.floor((state.turn - 1) / 8));
   const cfg = ZONES[currentZone(state)] || ZONES[1];
   return Math.min(
     cfg.tier.max,
@@ -14826,7 +15257,7 @@ function makeEnemy(id, rng, tier, empowered = false, night = false) {
       (empowered ? 2 : 0) +
       (nightBuff ? NIGHT_UNDEAD_BONUS : 0),
     def: t.def + (empowered ? 1 : 0),
-    acc: t.acc,
+    acc: Math.min(0.95, t.acc + (tier - 1) * BAL.enemyAccPerTier),
     eva: t.eva,
     speed: t.spd + (nightBuff ? BAL.nightUndeadSpd : 0),
     xp: Math.round(t.xp * scale),
@@ -14979,6 +15410,87 @@ function pickEnemyMoveDest(state, enemy) {
   return best;
 }
 
+const ENEMY_INTENT_MODS = {
+  attack: { mult: 1.0, ignoreCover: false },
+  heavy: { mult: BAL.heavyMult, ignoreCover: false },
+  push: { mult: 0.85, ignoreCover: false },
+  pull: { mult: 0.75, ignoreCover: true },
+  snipe: { mult: 0.9, ignoreCover: true },
+  line: { mult: 0.8, ignoreCover: true },
+  row_cleave: { mult: 0.8, ignoreCover: false },
+  ignite: { mult: 0.7, ignoreCover: false },
+  curse: { mult: 0.75, ignoreCover: false },
+  drain_focus: { mult: 0.7, ignoreCover: true },
+  stun: { mult: 0.85, ignoreCover: false },
+  chill_push: { mult: 0.8, ignoreCover: false },
+  blizzard_aoe: { mult: 0.55, ignoreCover: true },
+  freeze_cast: { mult: 0.7, ignoreCover: true },
+  ice_lance: { mult: 0.9, ignoreCover: true },
+  frost_drain: { mult: 0.7, ignoreCover: true },
+};
+
+function meltUnit(state, unit, reason = "Тепло") {
+  if (!unit || (!(unit.chilled > 0) && !unit.frozen)) return false;
+  unit.chilled = 0;
+  unit.frozen = false;
+  state.combat?.log.push({
+    text: `🔥 ${reason} растапливает лёд на ${unit.name}!`,
+    cls: "cl-heal",
+  });
+  return true;
+}
+
+function applyChill(state, side, unit, canFreeze = false) {
+  if (!unit || unit.hp <= 0) return { chilled: false, frozen: false };
+  const tile = getTileAt(state.combat, side, unit);
+  if (tile?.type === "bonfire") {
+    state.combat?.log.push({
+      text: `🪔 Жаровня защищает ${unit.name} от стужи!`,
+      cls: "cl-heal",
+    });
+    return { chilled: false, frozen: false };
+  }
+  if (canFreeze && (unit.chilled || 0) > 0 && !unit.frozen) {
+    unit.frozen = true;
+    unit.chilled = 0;
+    state.combat?.log.push({
+      text: `🧊 ${unit.name} скован льдом (пропустит ход, +30% входящего урона)!`,
+      cls: "cl-death",
+    });
+    return { chilled: false, frozen: true };
+  }
+  unit.chilled = Math.max(unit.chilled || 0, 2);
+  state.combat?.log.push({
+    text: `🥶 ${unit.name} охвачен ознобом (−2 скорости, −15% укл.)!`,
+    cls: "cl-hit",
+  });
+  return { chilled: true, frozen: false };
+}
+
+function pickRowCleaveTarget(state, heroSide) {
+  const rng = state.rng;
+  let bestCount = -1;
+  let bestPairs = [];
+  for (const row of [0, 1]) {
+    for (let c = 0; c <= 2; c++) {
+      const cnt = heroSide.filter(
+        (u) =>
+          u.hp > 0 &&
+          u.grid?.row === row &&
+          (u.grid.col === c || u.grid.col === c + 1),
+      ).length;
+      if (cnt <= 0) continue;
+      if (cnt > bestCount) {
+        bestCount = cnt;
+        bestPairs = [{ row, cols: [c, c + 1] }];
+      } else if (cnt === bestCount) {
+        bestPairs.push({ row, cols: [c, c + 1] });
+      }
+    }
+  }
+  return bestPairs.length ? rng.pick(bestPairs) : { row: 0, cols: [0, 1] };
+}
+
 function rollEnemyIntent(state, enemy) {
   if (enemy.hp <= 0) return { type: "done" };
   if (enemy.stunned) return { type: "stunned" };
@@ -15022,17 +15534,86 @@ function rollEnemyIntent(state, enemy) {
     }
   }
 
-  const aliveAllies = (state.combat?.allies || []).filter((a) => a.hp > 0);
-  let target = null;
-  if (type === "attack" || type === "heavy") {
-    if (aliveAllies.length && rng.chance(0.7)) {
-      target = rng.pick(aliveAllies);
-    } else if (rng.chance(0.6)) {
-      target = alive.reduce((a, b) => (a.hp <= b.hp ? a : b));
-    } else {
-      target = rng.pick(alive);
-    }
+  const c = state.combat;
+  const aliveEnemies = (c?.enemies || []).filter((e) => e.hp > 0);
+  if (type === "summon" && aliveEnemies.length >= 4) type = "attack";
+
+  if (
+    type === "guard" ||
+    type === "aoe" ||
+    type === "blizzard_aoe" ||
+    type === "summon"
+  ) {
+    return { type, targetId: null };
   }
+
+  const aliveAllies = (c?.allies || []).filter((a) => a.hp > 0);
+  const allHeroSide = [...alive, ...aliveAllies];
+
+  if (type === "row_cleave") {
+    const pair = pickRowCleaveTarget(state, allHeroSide);
+    return {
+      type,
+      targetRow: pair.row,
+      targetCols: pair.cols,
+      targetId: null,
+    };
+  }
+
+  if (type === "line") {
+    const colCounts = new Map();
+    for (const u of allHeroSide) {
+      if (!u.grid) continue;
+      colCounts.set(u.grid.col, (colCounts.get(u.grid.col) || 0) + 1);
+    }
+    const cols = [...colCounts.entries()].sort((a, b) => b[1] - a[1]);
+    const topCount = cols[0]?.[1] || 0;
+    const bestCols = cols.filter(([, n]) => n === topCount).map(([col]) => col);
+    const targetCol = bestCols.length ? rng.pick(bestCols) : 0;
+    return { type, targetCol, targetId: null };
+  }
+
+  let target = null;
+  if (type === "drain_focus" || type === "frost_drain") {
+    const focused = alive.filter((h) => (h.focus || 0) > 0);
+    target = focused.length ? rng.pick(focused) : rng.pick(alive);
+  } else if (type === "freeze_cast") {
+    const chilled = allHeroSide.filter(
+      (u) => (u.chilled || 0) > 0 && !u.frozen,
+    );
+    target = chilled.length ? rng.pick(chilled) : rng.pick(allHeroSide);
+  } else if (type === "ice_lance") {
+    const cold = allHeroSide.filter((u) => (u.chilled || 0) > 0 || u.frozen);
+    const back = alive.filter((h) => h.grid?.row === 1);
+    target = cold.length
+      ? rng.pick(cold)
+      : back.length
+        ? rng.pick(back)
+        : alive.reduce((a, b) => (a.hp <= b.hp ? a : b));
+  } else if (type === "push" || type === "chill_push") {
+    const front = allHeroSide.filter((u) => u.grid?.row === 0);
+    target = front.length ? rng.pick(front) : rng.pick(allHeroSide);
+  } else if (type === "pull") {
+    const back = allHeroSide.filter((u) => u.grid?.row === 1);
+    target = back.length ? rng.pick(back) : rng.pick(allHeroSide);
+  } else if (type === "snipe") {
+    const back = alive.filter((h) => h.grid?.row === 1);
+    target = back.length
+      ? rng.pick(back)
+      : alive.reduce((a, b) => (a.hp <= b.hp ? a : b));
+  } else if (type === "ignite") {
+    const notBurning = allHeroSide.filter(
+      (u) => getTileAt(c, "hero", u)?.type !== "fire",
+    );
+    target = notBurning.length ? rng.pick(notBurning) : rng.pick(allHeroSide);
+  } else if (aliveAllies.length && rng.chance(0.7)) {
+    target = rng.pick(aliveAllies);
+  } else if (rng.chance(0.6)) {
+    target = alive.reduce((a, b) => (a.hp <= b.hp ? a : b));
+  } else {
+    target = rng.pick(alive);
+  }
+
   return { type, targetId: target ? target.uid || target.id : null };
 }
 
@@ -15054,6 +15635,7 @@ function getIntentPreview(state, enemy) {
   if (!intent || intent.type === "done") return null;
   if (enemy.stunned || intent.type === "stunned") return { type: "stunned" };
   if (intent.type === "guard") return { type: "guard" };
+  if (intent.type === "summon") return { type: "summon" };
   if (intent.type === "move") {
     const label = intent.fromFire
       ? "🔥 Уйдёт с огня"
@@ -15064,30 +15646,82 @@ function getIntentPreview(state, enemy) {
   }
 
   const weak = enemy.weakened ? BAL.weakenedMult : 1.0;
-  if (intent.type === "aoe") {
+  const eTile = getTileMods(state.combat, "enemy", enemy);
+
+  if (intent.type === "aoe" || intent.type === "blizzard_aoe") {
+    const mult =
+      intent.type === "blizzard_aoe"
+        ? ENEMY_INTENT_MODS.blizzard_aoe.mult
+        : BAL.aoeMult;
     const min = Math.max(
       1,
-      Math.round((enemy.dmg[0] + enemy.bonus) * BAL.aoeMult * weak),
+      Math.round((enemy.dmg[0] + enemy.bonus + eTile.dmgBonus) * mult * weak),
     );
     const max = Math.max(
       1,
-      Math.round((enemy.dmg[1] + enemy.bonus) * BAL.aoeMult * weak),
+      Math.round((enemy.dmg[1] + enemy.bonus + eTile.dmgBonus) * mult * weak),
     );
-    return { type: "aoe", min, max };
+    return { type: intent.type, min, max };
+  }
+
+  const mod = ENEMY_INTENT_MODS[intent.type] || ENEMY_INTENT_MODS.attack;
+  if (intent.type === "line") {
+    const min = Math.max(
+      1,
+      Math.round(
+        (enemy.dmg[0] + enemy.bonus + eTile.dmgBonus) * mod.mult * weak,
+      ),
+    );
+    const max = Math.max(
+      1,
+      Math.round(
+        (enemy.dmg[1] + enemy.bonus + eTile.dmgBonus) * mod.mult * weak,
+      ),
+    );
+    return { type: "line", min, max, col: intent.targetCol ?? 0 };
+  }
+
+  if (intent.type === "row_cleave") {
+    const min = Math.max(
+      1,
+      Math.round(
+        (enemy.dmg[0] + enemy.bonus + eTile.dmgBonus) * mod.mult * weak,
+      ),
+    );
+    const max = Math.max(
+      1,
+      Math.round(
+        (enemy.dmg[1] + enemy.bonus + eTile.dmgBonus) * mod.mult * weak,
+      ),
+    );
+    return {
+      type: "row_cleave",
+      min,
+      max,
+      row: intent.targetRow ?? 0,
+      cols: intent.targetCols || [0, 1],
+    };
   }
 
   const target = findHeroSideTarget(state, intent.targetId);
   if (!target) return null;
 
-  const eTile = getTileMods(state.combat, "enemy", enemy);
+  const pierce = ENEMIES[enemy.id]?.pierce || 0;
   const tTile = getTileMods(state.combat, "hero", target);
-  const mult = intent.type === "heavy" ? BAL.heavyMult : 1.0;
   const d = target.summon ? { def: target.def } : heroCombatStats(target);
-  const cover = getCoverInfo(state, "hero", target);
+  const effDef = Math.max(0, d.def + tTile.def - pierce);
+  const cover = mod.ignoreCover
+    ? { covered: false, reduction: 0 }
+    : getCoverInfo(state, "hero", target);
+  const isCold = (target.chilled || 0) > 0 || !!target.frozen;
+  const lanceBonus = intent.type === "ice_lance" && isCold ? 1.4 : 1.0;
+  const frozenMult = target.frozen ? BAL.frozenDmgMult : 1.0;
   const calc = (raw) => {
     let val = Math.max(
       1,
-      Math.round((raw + eTile.dmgBonus) * mult * weak) - (d.def + tTile.def),
+      Math.round(
+        (raw + eTile.dmgBonus) * mod.mult * lanceBonus * weak * frozenMult,
+      ) - effDef,
     );
     if (target.defending) val = Math.ceil(val / 2);
     if (cover.covered)
@@ -15099,6 +15733,11 @@ function getIntentPreview(state, enemy) {
     min: calc(enemy.dmg[0] + enemy.bonus),
     max: calc(enemy.dmg[1] + enemy.bonus),
     target,
+    willFreeze:
+      intent.type === "freeze_cast" &&
+      (target.chilled || 0) > 0 &&
+      !target.frozen,
+    lanceBoosted: intent.type === "ice_lance" && isCold,
   };
 }
 
@@ -15126,6 +15765,10 @@ function startCombat(state, enemyIds, opts = {}) {
   for (const h of state.party) {
     h.cds = {};
     h.defending = false;
+    h.weakened = false;
+    h.stunned = false;
+    h.chilled = 0;
+    h.frozen = false;
   }
   state.combat = {
     enemies,
@@ -15169,9 +15812,12 @@ function startCombat(state, enemyIds, opts = {}) {
 }
 
 function unitSpeed(u) {
-  return u.kind === "hero"
-    ? Math.max(1, u.ref.stats.agi + heroCombatStats(u.ref).spdBonus)
-    : u.ref.speed;
+  const chillPen = (u.ref.chilled || 0) > 0 ? 2 : 0;
+  const base =
+    u.kind === "hero"
+      ? u.ref.stats.agi + heroCombatStats(u.ref).spdBonus
+      : u.ref.speed;
+  return Math.max(1, base - chillPen);
 }
 
 function unitAlive(u) {
@@ -15185,10 +15831,21 @@ function startUnitTurn(state, u) {
     for (const k of Object.keys(u.ref.cds)) {
       if (u.ref.cds[k] > 0) u.ref.cds[k]--;
     }
+  } else if (u.kind === "enemy" && u.ref.hp > 0) {
+    const eRegen = ENEMIES[u.ref.id]?.regen || 0;
+    if (eRegen > 0 && u.ref.hp < u.ref.maxHp) {
+      const healed = Math.min(u.ref.maxHp - u.ref.hp, eRegen);
+      u.ref.hp += healed;
+      state.combat?.log.push({
+        text: `💚 ${u.ref.name} восстанавливает +${healed} ОЗ.`,
+        cls: "cl-hit",
+      });
+    }
   }
   const resist =
     u.kind === "hero" ? heroCombatStats(u.ref).hazardResist || 0 : 0;
   onUnitStartTurnTile(state, u.kind, u.ref, enemyTier(state), resist);
+  if ((u.ref.chilled || 0) > 0) u.ref.chilled--;
 }
 
 function buildOrder(state) {
@@ -15264,10 +15921,12 @@ function heroCombatStats(h) {
   const gear = [w, a, t].filter(Boolean);
   const sum = (k) => gear.reduce((s, g) => s + (g[k] || 0), 0);
 
+  const injDmg = h.injured ? -1 : 0;
+  const injAcc = h.injured ? -0.1 : 0;
   return {
     dmg: w.dmg,
-    bonus: Math.floor(h.stats[w.stat] / 3) + sum("dmgBonus"),
-    acc: 0.7 + h.stats.agi * 0.015 + sum("acc"),
+    bonus: Math.floor(h.stats[w.stat] / 3) + sum("dmgBonus") + injDmg,
+    acc: 0.7 + h.stats.agi * 0.015 + sum("acc") + injAcc,
     eva: h.stats.agi * 0.015 + sum("eva"),
     def: sum("def"),
     crit: 0.08 + h.stats.agi * 0.005 + sum("crit"),
@@ -15366,9 +16025,10 @@ function previewHeroAction(
     critBonus += 0.15;
   }
 
+  const targetChillEva = (targetEnemy.chilled || 0) > 0 ? -0.15 : 0;
   const hitChance = calcHitChance(
     a.acc + aTile.acc + accBonus,
-    targetEnemy.eva + dTile.eva,
+    targetEnemy.eva + dTile.eva + targetChillEva,
   );
   const critChance = Math.min(1, Math.max(0, a.crit + aTile.crit + critBonus));
   const effDef = ignoreDef
@@ -15381,10 +16041,14 @@ function previewHeroAction(
     ? { covered: false, reduction: 0 }
     : getCoverInfo(state, "enemy", targetEnemy);
 
+  const weakMult = hero.weakened ? BAL.weakenedMult : 1.0;
+  const frozenMult = targetEnemy.frozen ? BAL.frozenDmgMult : 1.0;
   const calcDmg = (baseVal) => {
     let dmg = Math.max(
       1,
-      Math.round((baseVal + a.bonus + aTile.dmgBonus) * dmgMult) - effDef,
+      Math.round(
+        (baseVal + a.bonus + aTile.dmgBonus) * dmgMult * weakMult * frozenMult,
+      ) - effDef,
     );
     if (targetEnemy.defending) dmg = Math.ceil(dmg / 2);
     if (cover.covered)
@@ -15417,6 +16081,8 @@ function previewHeroAction(
 function performAttack(state, attacker, target, opts = {}) {
   const rng = state.rng;
   const c = state.combat;
+  const aMeta = attacker.kind === "enemy" ? ENEMIES[attacker.ref.id] : null;
+  const dMeta = target.kind === "enemy" ? ENEMIES[target.ref.id] : null;
   const a =
     attacker.kind === "hero"
       ? heroCombatStats(attacker.ref)
@@ -15427,8 +16093,8 @@ function performAttack(state, attacker, target, opts = {}) {
           eva: attacker.ref.eva,
           def: attacker.ref.def,
           crit: BAL.enemyBaseCrit,
-          pierce: 0,
-          lifesteal: 0,
+          pierce: aMeta?.pierce || 0,
+          lifesteal: aMeta?.lifesteal || 0,
           stun: 0,
           cleave: 0,
         };
@@ -15438,14 +16104,15 @@ function performAttack(state, attacker, target, opts = {}) {
       : {
           def: target.ref.def,
           eva: target.ref.eva,
-          thorns: 0,
+          thorns: dMeta?.thorns || 0,
         };
 
   const aTile = getTileMods(c, attacker.kind, attacker.ref);
   const dTile = getTileMods(c, target.kind, target.ref);
+  const targetChillEva = (target.ref.chilled || 0) > 0 ? -0.15 : 0;
   const hitChance = calcHitChance(
     a.acc + aTile.acc + (opts.accBonus || 0),
-    d.eva + dTile.eva,
+    d.eva + dTile.eva + targetChillEva,
   );
   const hit = rng.next() < hitChance;
   const cover = opts.ignoreCover
@@ -15469,11 +16136,12 @@ function performAttack(state, attacker, target, opts = {}) {
       (rng.int(a.dmg[0], a.dmg[1]) + a.bonus + aTile.dmgBonus) *
         (opts.dmgMult || 1),
     );
-    if (attacker.kind === "enemy" && attacker.ref.weakened) {
+    if (attacker.ref.weakened) {
       dmg = Math.max(1, Math.round(dmg * BAL.weakenedMult));
     }
     result.crit = rng.chance(a.crit + aTile.crit + (opts.critBonus || 0));
     if (result.crit) dmg = Math.round(dmg * BAL.critMult);
+    if (target.ref.frozen) dmg = Math.round(dmg * BAL.frozenDmgMult);
     const effDef = opts.ignoreDef
       ? 0
       : Math.max(
@@ -15520,6 +16188,7 @@ function performAttack(state, attacker, target, opts = {}) {
       rng.chance(Math.min(1, a.ignite))
     ) {
       igniteTileAt(state, "enemy", target.ref.grid, "Пламя оружия");
+      if (meltUnit(state, target.ref, "Пламя оружия")) result.melted = true;
     }
 
     // Таранный аффикс: отбрасывание при крите
@@ -15640,14 +16309,8 @@ function performAttack(state, attacker, target, opts = {}) {
     }
   }
 
-  // Шипы на броне героя
-  if (
-    hit &&
-    attacker.kind === "enemy" &&
-    target.kind === "hero" &&
-    d.thorns > 0 &&
-    attacker.ref.hp > 0
-  ) {
+  // Шипы на броне героя или каменном панцире врага
+  if (hit && d.thorns > 0 && attacker.ref.hp > 0) {
     attacker.ref.hp = Math.max(0, attacker.ref.hp - d.thorns);
     result.thornsDmg = d.thorns;
     c.log.push({
@@ -15655,10 +16318,25 @@ function performAttack(state, attacker, target, opts = {}) {
       cls: "cl-hit",
     });
     if (attacker.ref.hp <= 0) {
-      const death = `☠️ ${aName} погибает о шипы!`;
+      const isHeroAttacker = attacker.kind === "hero";
+      const death = isHeroAttacker
+        ? `💔 ${aName} теряет сознание от шипов!`
+        : `☠️ ${aName} погибает о шипы!`;
       c.log.push({ text: death, cls: "cl-death" });
-      addLog(state, death, "good");
+      if (attacker.kind !== "ally") {
+        addLog(state, death, isHeroAttacker ? "bad" : "good");
+      }
     }
+  }
+
+  // Морозная корка врага (аналог шипов, но вешает Озноб)
+  if (hit && dMeta?.frost_armor && attacker.ref.hp > 0) {
+    const cr = applyChill(state, attacker.kind, attacker.ref, false);
+    if (cr.chilled) result.attackerChilled = true;
+  }
+
+  if (attacker.kind === "hero" || attacker.kind === "ally") {
+    attacker.ref.weakened = false;
   }
 
   if (c.log.length > 30) c.log.shift();
@@ -15735,8 +16413,9 @@ function performSkill(
     const healed = Math.min(patient.maxHp - patient.hp, baseHeal);
     patient.hp += healed;
     const putOut = extinguishTileAt(state, "hero", patient);
+    const thawed = meltUnit(state, patient, "Свет милости");
     c.log.push({
-      text: `✨ ${hero.name} обращает Свет к ${patient.name}${healed > 0 ? `: +${healed} ОЗ` : ""}${putOut ? " (пламя погашено)" : ""}.`,
+      text: `✨ ${hero.name} обращает Свет к ${patient.name}${healed > 0 ? `: +${healed} ОЗ` : ""}${putOut ? " (пламя погашено)" : ""}${thawed ? " (холод снят)" : ""}.`,
       cls: "cl-heal",
     });
     return { hit: true, healed, healedTargetId: patient.id };
@@ -16208,7 +16887,51 @@ function executeEnemyTurn(state, enemy) {
     return { action: "guard", heal };
   }
 
-  if (intent.type === "aoe") {
+  if (intent.type === "summon") {
+    const aliveEnemies = c.enemies.filter((e) => e.hp > 0);
+    const occupied = new Set(
+      c.enemies.filter((e) => e.grid).map((e) => `${e.grid.row},${e.grid.col}`),
+    );
+    let freeCell = null;
+    for (const row of [0, 1]) {
+      const cols = state.rng.shuffle([0, 1, 2, 3]);
+      for (const col of cols) {
+        if (occupied.has(`${row},${col}`)) continue;
+        const tile = getTileAt(c, "enemy", { grid: { row, col } });
+        if (tile?.type === "fire") continue;
+        freeCell = { row, col };
+        break;
+      }
+      if (freeCell) break;
+    }
+    if (aliveEnemies.length < 4 && freeCell) {
+      const minion = makeEnemy(
+        "skeleton",
+        state.rng,
+        enemyTier(state),
+        false,
+        isNight(state),
+      );
+      const sameCount = c.enemies.filter((e) => e.id === "skeleton").length;
+      if (sameCount > 0) {
+        minion.num = sameCount + 1;
+        minion.name = `${minion.name} #${minion.num}`;
+      }
+      minion.grid = freeCell;
+      minion.intent = rollEnemyIntent(state, minion);
+      c.enemies.push(minion);
+      c.order.push({ kind: "enemy", ref: minion });
+      enemy.intent = { type: "done" };
+      c.log.push({
+        text: `🪦 ${enemy.name} поднимает ${minion.emoji} ${minion.name}!`,
+        cls: "cl-death",
+      });
+      return { action: "summon", summonedUid: minion.uid };
+    }
+  }
+
+  if (intent.type === "aoe" || intent.type === "blizzard_aoe") {
+    const isBlizz = intent.type === "blizzard_aoe";
     const hits = [];
     const targets = [
       ...state.party
@@ -16220,7 +16943,74 @@ function executeEnemyTurn(state, enemy) {
     ];
     for (const tw of targets) {
       const res = performAttack(state, { kind: "enemy", ref: enemy }, tw, {
-        dmgMult: BAL.aoeMult,
+        dmgMult: isBlizz ? ENEMY_INTENT_MODS.blizzard_aoe.mult : BAL.aoeMult,
+        ignoreCover: isBlizz,
+        accBonus: 0.05,
+      });
+      if (isBlizz && res.hit && tw.ref.hp > 0) {
+        const cr = applyChill(state, tw.kind, tw.ref, false);
+        if (cr.chilled) res.chilled = true;
+      }
+      hits.push({ targetId: tw.ref.uid || tw.ref.id, ...res });
+      if (enemy.hp <= 0) break;
+    }
+    enemy.weakened = false;
+    enemy.intent = { type: "done" };
+    return { action: "aoe", hits };
+  }
+
+  if (intent.type === "line") {
+    const col = intent.targetCol ?? 0;
+    const hits = [];
+    const targets = [
+      ...state.party
+        .filter((h) => h.hp > 0 && h.grid?.col === col)
+        .map((h) => ({ kind: "hero", ref: h })),
+      ...(c.allies || [])
+        .filter((a) => a.hp > 0 && a.grid?.col === col)
+        .map((a) => ({ kind: "ally", ref: a })),
+    ];
+    c.log.push({
+      text: `⚡ ${enemy.name} рассекает линию ${col + 1}!`,
+      cls: "cl-hit",
+    });
+    for (const tw of targets) {
+      const res = performAttack(state, { kind: "enemy", ref: enemy }, tw, {
+        dmgMult: ENEMY_INTENT_MODS.line.mult,
+        ignoreCover: true,
+        accBonus: 0.05,
+      });
+      hits.push({ targetId: tw.ref.uid || tw.ref.id, ...res });
+      if (enemy.hp <= 0) break;
+    }
+    enemy.weakened = false;
+    enemy.intent = { type: "done" };
+    return { action: "aoe", hits };
+  }
+
+  if (intent.type === "row_cleave") {
+    const row = intent.targetRow ?? 0;
+    const cols = intent.targetCols || [0, 1];
+    const hits = [];
+    const targets = [
+      ...state.party
+        .filter(
+          (h) => h.hp > 0 && h.grid?.row === row && cols.includes(h.grid.col),
+        )
+        .map((h) => ({ kind: "hero", ref: h })),
+      ...(c.allies || [])
+        .filter(
+          (a) => a.hp > 0 && a.grid?.row === row && cols.includes(a.grid.col),
+        )
+        .map((a) => ({ kind: "ally", ref: a })),
+    ];
+    c.log.push({
+      text: `🪓 ${enemy.name} сметает ${row === 0 ? "авангард" : "тыл"} (${cols[0] + 1}–${cols[1] + 1})!`,
+      cls: "cl-hit",
+    });
+    for (const tw of targets) {
+      const res = performAttack(state, { kind: "enemy", ref: enemy }, tw, {
+        dmgMult: ENEMY_INTENT_MODS.row_cleave.mult,
         accBonus: 0.05,
       });
       hits.push({ targetId: tw.ref.uid || tw.ref.id, ...res });
@@ -16232,13 +17022,144 @@ function executeEnemyTurn(state, enemy) {
   }
 
   const target = findHeroSideTarget(state, intent.targetId);
-  const dmgMult = intent.type === "heavy" ? BAL.heavyMult : 1.0;
+  const mod = ENEMY_INTENT_MODS[intent.type] || ENEMY_INTENT_MODS.attack;
+  const targetKind = target.summon ? "ally" : "hero";
+  const isColdTarget = (target.chilled || 0) > 0 || !!target.frozen;
+  const lanceBonus = intent.type === "ice_lance" && isColdTarget ? 1.4 : 1.0;
   const res = performAttack(
     state,
     { kind: "enemy", ref: enemy },
-    { kind: target.summon ? "ally" : "hero", ref: target },
-    { dmgMult },
+    { kind: targetKind, ref: target },
+    { dmgMult: mod.mult * lanceBonus, ignoreCover: mod.ignoreCover },
   );
+
+  const heroSide = [
+    ...state.party,
+    ...(c.allies || []).filter((a) => a.hp > 0),
+  ];
+  const tier = enemyTier(state);
+
+  if (res.hit && target.hp > 0) {
+    if (
+      (intent.type === "push" || intent.type === "chill_push") &&
+      target.grid?.row === 0
+    ) {
+      const col = target.grid.col;
+      const back = heroSide.find(
+        (u) => u.hp > 0 && u.grid?.row === 1 && u.grid?.col === col,
+      );
+      if (!back) {
+        moveUnitToCell(heroSide, target, 1, col);
+        res.movedId = target.uid || target.id;
+        c.log.push({
+          text: `🔨 ${enemy.name} отбрасывает ${target.name} в тыл!`,
+          cls: "cl-hit",
+        });
+        onUnitEnterTile(
+          state,
+          targetKind,
+          target,
+          tier,
+          target.summon ? 0 : heroCombatStats(target).hazardResist || 0,
+        );
+      } else {
+        const colDmg = 3 + tier;
+        target.hp = Math.max(0, target.hp - colDmg);
+        back.hp = Math.max(0, back.hp - colDmg);
+        res.dmg += colDmg;
+        res.splash.push({
+          uid: back.uid || back.id,
+          dmg: colDmg,
+          killed: back.hp <= 0,
+          name: back.name,
+        });
+        c.log.push({
+          text: `💥 Столкновение! ${target.name} врезается в ${back.name} (−${colDmg} ОЗ обоим)!`,
+          cls: "cl-hit",
+        });
+        if (target.hp <= 0) {
+          const msg = `💔 ${target.name} без сознания!`;
+          c.log.push({ text: msg, cls: "cl-death" });
+          if (!target.summon) addLog(state, msg, "bad");
+        }
+        if (back.hp <= 0) {
+          const msg = `💔 ${back.name} без сознания!`;
+          c.log.push({ text: msg, cls: "cl-death" });
+          if (!back.summon) addLog(state, msg, "bad");
+        }
+      }
+    } else if (intent.type === "pull" && target.grid?.row === 1) {
+      const col = target.grid.col;
+      const front = heroSide.find(
+        (u) => u.hp > 0 && u.grid?.row === 0 && u.grid?.col === col,
+      );
+      moveUnitToCell(heroSide, target, 0, col);
+      res.movedId = target.uid || target.id;
+      if (front) res.swappedId = front.uid || front.id;
+      c.log.push({
+        text: front
+          ? `🪝 ${enemy.name} вытягивает ${target.name} в авангард (вместо ${front.name})!`
+          : `🪝 ${enemy.name} вытягивает ${target.name} в авангард!`,
+        cls: "cl-hit",
+      });
+      onUnitEnterTile(
+        state,
+        targetKind,
+        target,
+        tier,
+        target.summon ? 0 : heroCombatStats(target).hazardResist || 0,
+      );
+      if (front) {
+        onUnitEnterTile(
+          state,
+          front.summon ? "ally" : "hero",
+          front,
+          tier,
+          front.summon ? 0 : heroCombatStats(front).hazardResist || 0,
+        );
+      }
+    } else if (intent.type === "ignite") {
+      igniteTileAt(state, "hero", target.grid, enemy.name);
+      if (meltUnit(state, target, enemy.name)) res.melted = true;
+    } else if (intent.type === "curse") {
+      target.weakened = true;
+      c.log.push({
+        text: `❄️ ${target.name} ослаблен (−40% к след. атаке)!`,
+        cls: "cl-hit",
+      });
+    } else if (
+      (intent.type === "drain_focus" || intent.type === "frost_drain") &&
+      !target.summon &&
+      (target.focus || 0) > 0
+    ) {
+      target.focus--;
+      res.focusDrained = 1;
+      c.log.push({
+        text: `🌀 ${enemy.name} вытягивает −1 ⚡ Фокуса у ${target.name}!`,
+        cls: "cl-hit",
+      });
+    } else if (intent.type === "freeze_cast") {
+      const cr = applyChill(state, targetKind, target, true);
+      if (cr.frozen) res.frozen = true;
+      else if (cr.chilled) res.chilled = true;
+    } else if (
+      intent.type === "stun" &&
+      !target.summon &&
+      state.rng.chance(0.55)
+    ) {
+      target.stunned = true;
+      res.stunned = true;
+      c.log.push({
+        text: `💫 ${enemy.name} оглушает ${target.name}!`,
+        cls: "cl-death",
+      });
+    }
+    if (intent.type === "chill_push" || intent.type === "frost_drain") {
+      const cr = applyChill(state, targetKind, target, false);
+      if (cr.chilled) res.chilled = true;
+    }
+  }
+
   enemy.weakened = false;
   enemy.intent = { type: "done" };
   return { action: "attack", targetId: target.uid || target.id, ...res };
@@ -16293,14 +17214,16 @@ function combatRewards(state) {
         : baseGearChance;
   const minRarity =
     pReward === "high"
-      ? z === 3
+      ? z >= 3
         ? "epic"
         : "rare"
-      : z === 3
-        ? "rare"
-        : z === 2 || tier >= 3
-          ? "uncommon"
-          : "common";
+      : z >= MAX_ZONE
+        ? "epic"
+        : z >= 3
+          ? "rare"
+          : z === 2 || tier >= 3
+            ? "uncommon"
+            : "common";
   if (state.rng.chance(gearChance)) {
     const it = rollLootItem(state.rng, tier, minRarity, z);
     state.stash.push(it);
@@ -16354,8 +17277,13 @@ function attemptFlee(state) {
 function reviveDowned(state) {
   for (const h of state.party) {
     if (h.hp <= 0) {
-      h.hp = Math.max(1, Math.floor(h.maxHp * 0.3));
-      addLog(state, `✨ ${h.name} приходит в себя после боя.`, "good");
+      h.hp = Math.max(1, Math.floor(h.maxHp * 0.15));
+      h.injured = true;
+      addLog(
+        state,
+        `🩹 ${h.name} приходит в себя с травмой (15% ОЗ, −1 к урону, −10% точности). Снимается ночлегом, у Лекаря или в шатре.`,
+        "bad",
+      );
     } else {
       const { regen } = heroCombatStats(h);
       if (regen > 0 && h.hp < h.maxHp) {
@@ -16363,6 +17291,10 @@ function reviveDowned(state) {
       }
     }
     h.defending = false;
+    h.weakened = false;
+    h.stunned = false;
+    h.chilled = 0;
+    h.frozen = false;
     delete h.cds;
   }
 }
@@ -16659,10 +17591,10 @@ function getContractRewardChoices(state, ct) {
   if (!ct) return [];
   if (ct.rewardChoices?.length) return ct.rewardChoices;
 
-  const z = Math.max(1, Math.min(3, ct.zone || 1));
+  const z = Math.max(1, Math.min(MAX_ZONE, ct.zone || 1));
   const gear = rollLootItem(
     state.rng,
-    Math.min(4, z + 1),
+    Math.min(MAX_ZONE + 1, z + 1),
     ct.minRarity || (z >= 3 ? "epic" : z === 2 ? "rare" : "uncommon"),
     z,
   );
@@ -16955,13 +17887,13 @@ function chestLoot(state) {
   const z = currentZone(state);
   const item = rollLootItem(
     state.rng,
-    Math.min(3, enemyTier(state) + 1),
-    z === 3 ? "epic" : "rare",
+    Math.min(MAX_ZONE, enemyTier(state) + 1),
+    z >= 3 ? "epic" : "rare",
     z,
   );
 
   let gem = null;
-  if (z === 3 || state.rng.chance(0.75)) {
+  if (z >= 3 || state.rng.chance(0.75)) {
     gem = rollGem(state.rng, z, true);
     state.gems = state.gems || [];
     state.gems.push(gem);
@@ -16999,12 +17931,12 @@ function loreStone(state) {
 // ============================================================
 
 function statChance(stat) {
-  // характеристика 4 => ~42%, 8 => ~72%, 10 => ~87%
-  return Math.min(0.9, Math.max(0.15, 0.12 + stat * 0.075));
+  // стат 4–6 => порог 2 (33%), 7–9 => порог 3 (50%), 10–12 => порог 4 (67%), 13+ => 5 (83%)
+  return Math.min(0.85, Math.max(0.15, 0.1 + stat * 0.06));
 }
 
 function statThreshold(stat) {
-  return Math.max(1, Math.min(6, Math.round(statChance(stat) * 6)));
+  return Math.max(1, Math.min(5, Math.floor(statChance(stat) * 6)));
 }
 
 function rollSkillCheck(rng, stat, diceCount = 5, focusSpent = 0) {
@@ -17193,9 +18125,6 @@ function transferAffix(state, hero, slot, stashIdx, affixIdx) {
 
 let patrolUid = 0;
 
-// Тут меняются лимиты для спавна патрулей врагов по зонам
-const ZONE_LIMITS = { 1: 4, 2: 4, 3: 4 };
-
 // Готовые отряды патрулей
 // можно и нужно увеличивать разнообразие при увелчении кол-ва врагов
 const PATROL_TEMPLATES = {
@@ -17211,18 +18140,26 @@ const PATROL_TEMPLATES = {
     },
   ],
   2: [
-    { name: "Гон вепрей", emoji: "🐗", enemies: ["boar", "boar"] },
+    { name: "Гон вепрей", emoji: "🐗", enemies: ["boar", "boar", "crow"] },
     {
       name: "Стая падальщиков",
       emoji: "🦅",
       enemies: ["crow", "crow", "boar"],
     },
-    { name: "Осенний дозор", emoji: "🦌", enemies: ["stag", "bandit"] },
-    { name: "Ковен топей", emoji: "🧙‍♀️", enemies: ["bog_witch", "leshy"] },
+    {
+      name: "Осенний дозор",
+      emoji: "🦌",
+      enemies: ["stag", "bandit", "crow"],
+    },
+    {
+      name: "Ковен топей",
+      emoji: "🧙‍♀️",
+      enemies: ["bog_witch", "leshy", "boar"],
+    },
     {
       name: "Отряд мятежников",
       emoji: "🪓",
-      enemies: ["reaver", "reaver", "crow"],
+      enemies: ["reaver", "reaver", "stag"],
     },
   ],
   3: [
@@ -17231,16 +18168,42 @@ const PATROL_TEMPLATES = {
       emoji: "🧟",
       enemies: ["ghoul", "ghoul", "skeleton"],
     },
-    { name: "Призрачный патруль", emoji: "👻", enemies: ["wraith", "cultist"] },
+    {
+      name: "Призрачный патруль",
+      emoji: "👻",
+      enemies: ["wraith", "cultist", "skeleton"],
+    },
     {
       name: "Каменный авангард",
       emoji: "👿",
-      enemies: ["gargoyle", "gargoyle"],
+      enemies: ["gargoyle", "gargoyle", "cultist"],
     },
     {
       name: "Свита Цитадели",
       emoji: "🪖",
-      enemies: ["death_knight", "cultist", "ghoul"],
+      enemies: ["death_knight", "cultist", "ghoul", "skeleton"],
+    },
+  ],
+  4: [
+    {
+      name: "Стая белых волков",
+      emoji: "🐺",
+      enemies: ["frost_wolf", "frost_wolf", "draugr_archer"],
+    },
+    {
+      name: "Вьюжный ковен",
+      emoji: "🧙‍♂️",
+      enemies: ["cryomancer", "blizzard_wraith", "frost_wolf"],
+    },
+    {
+      name: "Ледяная фаланга",
+      emoji: "🧊",
+      enemies: ["frost_golem", "draugr_archer", "cryomancer"],
+    },
+    {
+      name: "Дружина стужи",
+      emoji: "👹",
+      enemies: ["frost_giant", "frost_golem", "blizzard_wraith"],
     },
   ],
 };
@@ -17253,7 +18216,7 @@ function syncPatrolUid(state) {
 }
 
 function zoneTierAt(state, zone) {
-  const base = Math.min(3, 1 + Math.floor((state.turn - 1) / 8));
+  const base = Math.min(MAX_ZONE, 1 + Math.floor((state.turn - 1) / 8));
   const cfg = ZONES[zone] || ZONES[1];
   return Math.min(
     cfg.tier.max,
@@ -17292,20 +18255,35 @@ function calcPatrolPower(state, patrol) {
   return Math.max(1, Math.round(total));
 }
 
+function threatPressure(state) {
+  const t = state.threat || 0;
+  return {
+    // Каждые 10 Угрозы снижают пороги chase/flee на 0.03 (макс. −0.12)
+    aggroShift: Math.min(0.12, Math.floor(t / 10) * 0.03),
+    senseBonus: t >= 24 ? 2 : t >= 12 ? 1 : 0,
+    respawnEvery: t >= 30 ? 2 : t >= 18 ? 3 : 4,
+  };
+}
+
 function patrolMood(state, patrol) {
   const ratio = calcPatrolPower(state, patrol) / calcPartyPower(state);
   const prev = patrol.mood;
+  const { aggroShift } = threatPressure(state);
+  const chaseAt = Math.max(0.58, 0.75 - aggroShift);
+  const fleeAt = Math.max(0.36, 0.5 - aggroShift);
   // Гистерезис: отряд не дёргается между состояниями при мелком изменении ОЗ
   if (prev === "chase") {
-    if (ratio < 0.69) return ratio < 0.46 ? "flee" : "wander";
+    if (ratio < chaseAt - 0.06)
+      return ratio < fleeAt - 0.04 ? "flee" : "wander";
     return "chase";
   }
   if (prev === "flee") {
-    if (ratio > 0.54) return ratio >= 0.78 ? "chase" : "wander";
+    if (ratio > fleeAt + 0.04)
+      return ratio >= chaseAt + 0.03 ? "chase" : "wander";
     return "flee";
   }
-  if (ratio >= 0.75) return "chase";
-  if (ratio < 0.5) return "flee";
+  if (ratio >= chaseAt) return "chase";
+  if (ratio < fleeAt) return "flee";
   return "wander";
 }
 
@@ -17355,8 +18333,8 @@ function spawnInitialPatrols(state) {
   const cells = [...state.map.cells.values()];
   const occupied = new Set();
 
-  for (const z of [1, 2, 3]) {
-    const limit = ZONE_LIMITS[z] || 2;
+  for (const z of ZONE_IDS) {
+    const limit = ZONES[z]?.patrolLimit ?? 2;
     const candidates = cells.filter(
       (c) =>
         c.zone === z &&
@@ -17384,18 +18362,20 @@ function spawnInitialPatrols(state) {
 
 function maybeRespawnPatrol(state) {
   if (!Array.isArray(state.patrols)) state.patrols = [];
-  if (state.turn % 4 !== 0) return null;
+  const { respawnEvery } = threatPressure(state);
+  if (state.turn % respawnEvery !== 0) return null;
 
   const occupied = new Set(state.patrols.map((p) => hexKey(p.q, p.r)));
-  for (const z of [1, 2, 3]) {
+  for (const z of ZONE_IDS) {
     const count = state.patrols.filter((p) => p.zone === z).length;
-    if (count >= (ZONE_LIMITS[z] || 2)) continue;
+    if (count >= (ZONES[z]?.patrolLimit ?? 2)) continue;
 
-    // Спавним от незачищенного подземелья (в Зоне 3 подойдёт и Цитадель)
+    // Спавним от незачищенного подземелья (в финальной зоне MAX_ZONE подойдёт и Цитадель)
     const anchors = [...state.map.cells.values()].filter(
       (c) =>
         c.zone === z &&
-        ((c.poi === "dungeon" && !c.used) || (z === 3 && c.poi === "boss")),
+        ((c.poi === "dungeon" && !c.used) ||
+          (z === MAX_ZONE && c.poi === "boss")),
     );
     if (!anchors.length) continue;
 
@@ -17438,7 +18418,8 @@ function stepPatrols(state) {
 
     p.mood = patrolMood(state, p);
     const dist = hexDist(p.q, p.r, state.pos.q, state.pos.r);
-    const sense = night && p.undead ? 5 : 4;
+    const { senseBonus } = threatPressure(state);
+    const sense = (night && p.undead ? 5 : 4) + senseBonus;
 
     const neighbors = hexNeighbors(p.q, p.r)
       .map(([q, r]) => state.map.cells.get(hexKey(q, r)))
@@ -17717,12 +18698,12 @@ class Game {
         if (!cell.shop) {
           const z = cell.zone || 1;
           const tier = Math.min(
-            4,
+            MAX_ZONE + 1,
             1 + Math.floor((s.turn - 1) / 8) + (BAL.townTierBonus[z] || 0),
           );
           cell.shop = [
             rollLootItem(s.rng, tier, z >= 2 ? "rare" : "uncommon", z),
-            rollLootItem(s.rng, tier, z === 3 ? "epic" : "rare", z),
+            rollLootItem(s.rng, tier, z >= 3 ? "epic" : "rare", z),
             rollLootItem(s.rng, tier, z >= 2 ? "rare" : "uncommon", z),
             rollLootItem(s.rng, tier + 1, z >= 2 ? "rare" : "uncommon", z),
           ];
@@ -17870,6 +18851,38 @@ class Game {
     if (!act) return;
     if (act.kind === "enemy") this.bDelay(() => this.enemyStep(), 850);
     else if (act.kind === "ally") this.bDelay(() => this.allyStep(), 620);
+    else if (act.kind === "hero" && (act.ref.stunned || act.ref.frozen)) {
+      this.bDelay(() => this.heroSkipStep(), 650);
+    }
+  }
+
+  heroSkipStep() {
+    const s = this.state;
+    if (s.phase !== "combat" || !s.combat || s.combat.over || s.combat.busy)
+      return;
+    const act = activeUnit(s);
+    if (!act || act.kind !== "hero" || (!act.ref.stunned && !act.ref.frozen))
+      return;
+    const wasFrozen = !!act.ref.frozen;
+    act.ref.stunned = false;
+    act.ref.frozen = false;
+    if (wasFrozen) act.ref.chilled = 0;
+    s.combat.log.push({
+      text: wasFrozen
+        ? `🧊 ${act.ref.name} скован льдом и пропускает ход!`
+        : `💫 ${act.ref.name} оглушён и пропускает ход!`,
+      cls: "cl-miss",
+    });
+    s.combat.busy = true;
+    this.refresh();
+    this.fx({
+      type: wasFrozen ? "hero_frozen" : "hero_stun",
+      t: act.ref.id,
+    });
+    this.bDelay(() => {
+      if (s.combat) s.combat.busy = false;
+      this.postAction();
+    }, 450);
   }
 
   combatAction(action, payload) {
@@ -18074,6 +19087,12 @@ class Game {
         e.hp = Math.max(0, e.hp - dmg);
         splash.push({ uid: e.uid, dmg, killed: e.hp <= 0, name: e.name });
       }
+      for (const e of c.enemies) {
+        if (e.hp > 0 && ((e.chilled || 0) > 0 || e.frozen)) {
+          e.chilled = 0;
+          e.frozen = false;
+        }
+      }
       c.log.push({
         text: `💣 ${hero.name} швыряет алхимическую бомбу во врагов!`,
         cls: "cl-hit",
@@ -18176,6 +19195,8 @@ class Game {
     this.refresh();
     if (res.action === "guard") {
       this.fx({ type: "defend", t: act.ref.uid, heal: res.heal });
+    } else if (res.action === "summon") {
+      this.fx({ type: "summon", t: res.summonedUid });
     } else if (res.action === "move") {
       this.fx({ type: "move", t: act.ref.uid });
       this.flushTileFx(160);
@@ -18189,6 +19210,9 @@ class Game {
         side: "enemy",
         ...res,
       });
+      if (res.movedId) this.fx({ type: "move", t: res.movedId });
+      if (res.swappedId) this.fx({ type: "move", t: res.swappedId });
+      this.flushTileFx(200);
     }
     this.bDelay(() => {
       if (s.combat) s.combat.busy = false;
@@ -18276,6 +19300,10 @@ class Game {
       if (c.patrolId) onPatrolFled(s, c.patrolId);
       for (const h of s.party) {
         h.defending = false;
+        h.weakened = false;
+        h.stunned = false;
+        h.chilled = 0;
+        h.frozen = false;
         delete h.cds;
       }
       s.phase = "explore"; // fled
@@ -18358,6 +19386,8 @@ class Game {
     const spent = Math.min(
       hero.focus || 0,
       Math.max(0, focusSpent | 0),
+      Math.max(0, ch.need - 1),
+      2,
       ch.dice,
     );
     hero.focus -= spent;
@@ -18630,7 +19660,8 @@ class Game {
         return;
       }
       const needCamp = s.party.some(
-        (h) => h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3),
+        (h) =>
+          h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3) || h.injured,
       );
       if (!needCamp) {
         this.toast("Отряд полон сил и Фокуса — лагерь не нужен.");
@@ -18648,6 +19679,7 @@ class Game {
             h.hp + Math.max(2, Math.round(h.maxHp * 0.4)),
           );
         }
+        h.injured = false;
         h.focus = Math.min(h.maxFocus ?? 3, (h.focus ?? 0) + 1);
       }
       sfx.heal();
@@ -18669,7 +19701,11 @@ class Game {
     if (s.phase !== "town" || s.gold < cost) return;
     const living = s.party.filter((h) => h.hp > 0);
     const hasDowned = s.party.some((h) => h.hp <= 0);
-    if (living.every((h) => h.hp >= h.maxHp && h.focus >= h.maxFocus)) {
+    if (
+      living.every(
+        (h) => h.hp >= h.maxHp && h.focus >= h.maxFocus && !h.injured,
+      )
+    ) {
       this.toast(
         hasDowned
           ? "Живые герои полны сил — павшего поднимет 🌿 Лекарь."
@@ -18681,11 +19717,12 @@ class Game {
     for (const h of living) {
       h.hp = h.maxHp;
       h.focus = h.maxFocus;
+      h.injured = false;
     }
     sfx.heal();
     addLog(
       s,
-      `🛏️ Ночлег на постоялом дворе: ОЗ и Фокус живых героев восстановлены (−${cost} золота).`,
+      `🛏️ Ночлег на постоялом дворе: ОЗ, Фокус и травмы живых героев сняты (−${cost} золота).`,
       "good",
     );
     this.refresh();
@@ -18698,6 +19735,7 @@ class Game {
     if (s.phase !== "town" || !hero || s.gold < cost) return;
     s.gold -= cost;
     hero.hp = hero.maxHp;
+    hero.injured = false;
     sfx.heal();
     addLog(
       s,
@@ -18712,15 +19750,17 @@ class Game {
     const s = this.state;
     const cost = 12;
     const hero = s.party.find(
-      (h) => h.id === heroId && h.hp > 0 && h.hp < h.maxHp,
+      (h) => h.id === heroId && h.hp > 0 && (h.hp < h.maxHp || h.injured),
     );
     if (s.phase !== "town" || !hero || s.gold < cost) return;
+    const hadInjury = !!hero.injured;
     s.gold -= cost;
     hero.hp = hero.maxHp;
+    hero.injured = false;
     sfx.heal();
     addLog(
       s,
-      `🩹 Лекарь перевязывает раны ${hero.name}: полные ОЗ (−${cost} золота).`,
+      `🩹 Лекарь перевязывает раны ${hero.name}: полные ОЗ${hadInjury ? ", травма снята" : ""} (−${cost} золота).`,
       "good",
     );
     this.refresh();
@@ -20577,12 +21617,16 @@ function createView(game) {
         const cs = heroCombatStats(h);
         const minD = Math.max(1, cs.dmg[0] + cs.bonus);
         const maxD = Math.max(1, cs.dmg[1] + cs.bonus);
+        const injTag = h.injured
+          ? `<span class="injury-tag" title="Травма: −1 к урону и −10% к точности. Снимается ночлегом, у Лекаря или в шатре.">🩹 Травма</span>`
+          : "";
         const combatMini = `<div class="hero-combat-mini">
           <span title="Базовый урон оружием">⚔️ ${minD}–${maxD}</span>
           <span title="Защита">🛡️ ${cs.def}</span>
           <span title="Точность">🎯 ${Math.round(cs.acc * 100)}%</span>
           <span title="Уклонение">💨 ${Math.round(cs.eva * 100)}%</span>
           <span title="Шанс крита">💥 ${Math.round(cs.crit * 100)}%</span>
+          ${injTag}
         </div>`;
         const w = getItem(h.weapon),
           a = getItem(h.armor),
@@ -20910,7 +21954,8 @@ function createView(game) {
         : swapOpts
           ? `data-action="combat-move" data-row="${swapOpts.row}" data-col="${swapOpts.col}" data-hint="${esc(swapOpts.hint)}" title="${esc(swapOpts.hint)}"`
           : "";
-    return `<div class="battle-unit ${kind}${allyCls}${tileCls}${swapCls}" data-uid="${id}" data-lane="${col}" ${actionAttrs}>
+    const cellCoord = u.grid ? `data-cell="${u.grid.row},${u.grid.col}"` : "";
+    return `<div class="battle-unit ${kind}${allyCls}${tileCls}${swapCls}" data-uid="${id}" data-lane="${col}" ${cellCoord} ${actionAttrs}>
       ${kind === "enemy" ? '<div class="bu-chance hidden"></div><div class="bu-intent hidden"></div>' : ""}
       ${swapOpts ? '<div class="swap-tag">🔄 Обмен</div>' : u.summon ? '<div class="summon-tag">💀 Слуга</div>' : ""}
       ${tileTag}
@@ -21003,7 +22048,7 @@ function createView(game) {
           if (tile) {
             const tip = `${tile.meta.emoji} ${tile.meta.name}: ${tile.meta.desc}${coverHint ? ` · ${coverHint}` : canMove ? " (Нажмите, чтобы перейти сюда)" : ""}`;
             cells.push(
-              `<div class="grid-empty has-tile ${tile.meta.cls}${moveCls}" data-lane="${col}"${moveAttrs} data-hint="${esc(tip)}" title="${esc(tip)}">
+              `<div class="grid-empty has-tile ${tile.meta.cls}${moveCls}" data-lane="${col}" data-cell="${row},${col}"${moveAttrs} data-hint="${esc(tip)}" title="${esc(tip)}">
                 <span class="tile-ico">${tile.meta.emoji}</span>
                 <span class="tile-lbl">${esc(tile.meta.name)}${tile.ttl ? ` (${tile.ttl})` : ""}</span>
                 ${coverShort ? `<span class="tile-cover">${esc(coverShort)}</span>` : ""}
@@ -21014,7 +22059,7 @@ function createView(game) {
               coverHint ||
               (canMove ? "👣 Переместиться на эту свободную клетку" : "");
             cells.push(
-              `<div class="grid-empty${moveCls}" data-lane="${col}"${moveAttrs}${emptyHint ? ` data-hint="${esc(emptyHint)}" title="${esc(emptyHint)}"` : ""}>
+              `<div class="grid-empty${moveCls}" data-lane="${col}" data-cell="${row},${col}"${moveAttrs}${emptyHint ? ` data-hint="${esc(emptyHint)}" title="${esc(emptyHint)}"` : ""}>
                 ${canMove ? (coverShort ? `<span class="tile-cover">${esc(coverShort)}</span>` : `<span class="tile-move-lbl">👣 Сюда</span>`) : ""}
               </div>`,
             );
@@ -21088,7 +22133,13 @@ function createView(game) {
     }
 
     const act = activeUnit(s);
-    const heroTurn = act && act.kind === "hero" && !c.over && !c.busy;
+    const heroTurn =
+      act &&
+      act.kind === "hero" &&
+      !act.ref.stunned &&
+      !act.ref.frozen &&
+      !c.over &&
+      !c.busy;
     if (!heroTurn) {
       moveMode = false;
       focusMode = false;
@@ -21096,6 +22147,15 @@ function createView(game) {
       focusMode = false;
     }
     const canMoveHero = !!(heroTurn && moveMode);
+    if (c.busy || c.over) {
+      els.battleRoot
+        .querySelectorAll(
+          ".battle-grid.heroes .danger-lane, .battle-grid.heroes .danger-target",
+        )
+        .forEach((node) => {
+          node.classList.remove("danger-lane", "danger-target");
+        });
+    }
 
     const heroSideUnits = [...s.party, ...(c.allies || [])];
     const gridSig =
@@ -21154,6 +22214,26 @@ function createView(game) {
       const badges = [];
       if (h.defending)
         badges.push('<span class="bu-badge" title="Защита: урон ÷2">🛡️</span>');
+      if (h.injured)
+        badges.push(
+          '<span class="bu-badge injury" title="Травма: −1 к урону и −10% точности">🩹</span>',
+        );
+      if (h.weakened)
+        badges.push(
+          '<span class="bu-badge weak" title="Порча: −40% урона следующей атаки">❄️−40%</span>',
+        );
+      if (h.frozen)
+        badges.push(
+          '<span class="bu-badge frozen" title="Заморожен: пропустит 1 ход и получает +30% урона">🧊</span>',
+        );
+      else if ((h.chilled || 0) > 0)
+        badges.push(
+          `<span class="bu-badge chilled" title="Озноб (${h.chilled} х.): −2 скорости, −15% уклонения. Повторный холод заморозит!">🥶${h.chilled}</span>`,
+        );
+      if (h.stunned)
+        badges.push(
+          '<span class="bu-badge stun" title="Оглушён: пропустит следующий ход">💫</span>',
+        );
       if (cover.covered) {
         const pct = Math.round(cover.reduction * 100);
         badges.push(
@@ -21188,8 +22268,40 @@ function createView(game) {
         delete el.dataset.hint;
       }
 
+      const eMeta = ENEMIES[e.id];
       const badges = [];
       if (e.defending) badges.push('<span class="bu-badge">🛡️</span>');
+      if (eMeta?.thorns) {
+        badges.push(
+          `<span class="bu-badge passive" title="Шипы: возвращает ${eMeta.thorns} урона при попадании">🌵${eMeta.thorns}</span>`,
+        );
+      }
+      if (eMeta?.lifesteal) {
+        const pct = Math.round(eMeta.lifesteal * 100);
+        badges.push(
+          `<span class="bu-badge passive" title="Вампиризм: лечится на ${pct}% от урона">🩸</span>`,
+        );
+      }
+      if (eMeta?.pierce) {
+        badges.push(
+          `<span class="bu-badge passive" title="Пробитие брони: ${eMeta.pierce}">🗡️${eMeta.pierce}</span>`,
+        );
+      }
+      if (eMeta?.regen) {
+        badges.push(
+          `<span class="bu-badge passive" title="Регенерация: +${eMeta.regen} ОЗ в начале хода">💚${eMeta.regen}</span>`,
+        );
+      }
+      if (eMeta?.frost_armor) {
+        badges.push(
+          `<span class="bu-badge chilled" title="Морозная корка: удар по нему накладывает 🥶 Озноб">❄️</span>`,
+        );
+      }
+      if ((e.chilled || 0) > 0) {
+        badges.push(
+          `<span class="bu-badge chilled" title="Озноб (${e.chilled} х.): −2 скорости, −15% уклонения">🥶${e.chilled}</span>`,
+        );
+      }
       if (cover.covered) {
         const pct = Math.round(cover.reduction * 100);
         badges.push(
@@ -21204,8 +22316,15 @@ function createView(game) {
       el.querySelector(".bu-badges").innerHTML = badges.join("");
 
       const intentEl = el.querySelector(".bu-intent");
+      delete el.dataset.targetLane;
+      delete el.dataset.targetCells;
+      delete el.dataset.targetUid;
+      delete el.dataset.targetAll;
       if (intentEl) {
         const prev = !dead ? getIntentPreview(s, e) : null;
+        if (prev?.target) {
+          el.dataset.targetUid = prev.target.uid || prev.target.id;
+        }
         if (!prev) {
           intentEl.className = "bu-intent hidden";
         } else if (prev.type === "stunned") {
@@ -21216,18 +22335,93 @@ function createView(game) {
           intentEl.className = "bu-intent guard";
           intentEl.textContent = "🛡️ Блок";
           intentEl.title = "Уйдёт в оборону и восстановит немного ОЗ";
+        } else if (prev.type === "summon") {
+          intentEl.className = "bu-intent summon";
+          intentEl.textContent = "🪦 Призовёт";
+          intentEl.title = "Призовёт скелета в свободную клетку";
         } else if (prev.type === "move") {
           intentEl.className = "bu-intent move";
           intentEl.textContent = prev.label;
           intentEl.title = "В свой ход сменит клетку на боевой сетке";
         } else if (prev.type === "aoe") {
+          el.dataset.targetAll = "1";
           intentEl.className = "bu-intent aoe";
           intentEl.textContent = `☠️ ${prev.min}–${prev.max} всем`;
           intentEl.title = `Массовая атака по всему отряду (~${prev.min}–${prev.max} ОЗ)`;
+        } else if (prev.type === "line") {
+          el.dataset.targetLane = String(prev.col);
+          intentEl.className = "bu-intent aoe";
+          intentEl.textContent = `⚡ ${prev.min}–${prev.max} [л.${prev.col + 1}]`;
+          intentEl.title = `Удар по линии ${prev.col + 1} (Авангард и Тыл, сквозь прикрытие): ~${prev.min}–${prev.max} ОЗ`;
+        } else if (prev.type === "row_cleave") {
+          el.dataset.targetCells = prev.cols
+            .map((col) => `${prev.row},${col}`)
+            .join(";");
+          const rowName = prev.row === 0 ? "Авангард" : "Тыл";
+          intentEl.className = "bu-intent heavy";
+          intentEl.textContent = `🪓 ${prev.min}–${prev.max} [${rowName[0]} ${prev.cols[0] + 1}–${prev.cols[1] + 1}]`;
+          intentEl.title = `Размах по ряду (${rowName}, клетки ${prev.cols[0] + 1}–${prev.cols[1] + 1}): ~${prev.min}–${prev.max} ОЗ`;
+        } else if (prev.type === "blizzard_aoe") {
+          el.dataset.targetAll = "1";
+          intentEl.className = "bu-intent frost";
+          intentEl.textContent = `🌨️ ${prev.min}–${prev.max} 🥶 всем`;
+          intentEl.title = `Снежная буря по всему отряду (~${prev.min}–${prev.max} ОЗ и 🥶 Озноб)`;
+        } else if (prev.type === "chill_push") {
+          intentEl.className = "bu-intent frost";
+          intentEl.textContent = `🐺 ${prev.min}–${prev.max} 🥶 → ${prev.target.emoji}`;
+          intentEl.title = `Морозный натиск по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): толкнёт и наложит 🥶 Озноб`;
+        } else if (prev.type === "freeze_cast") {
+          intentEl.className = prev.willFreeze
+            ? "bu-intent frozen"
+            : "bu-intent frost";
+          intentEl.textContent = prev.willFreeze
+            ? `🧊 ЗАМОРОЗИТ → ${prev.target.emoji}`
+            : `❄️ ${prev.min}–${prev.max} 🥶 → ${prev.target.emoji}`;
+          intentEl.title = prev.willFreeze
+            ? `Цель уже в ознобе! Заморозит ${prev.target.name} на 1 ход (${prev.min}–${prev.max} ОЗ, +30% входящего урона)`
+            : `Ледяная гробница по ${prev.target.name} (${prev.min}–${prev.max} ОЗ, сквозь прикрытие): наложит 🥶 Озноб`;
+        } else if (prev.type === "ice_lance") {
+          intentEl.className = prev.lanceBoosted
+            ? "bu-intent frozen"
+            : "bu-intent frost";
+          intentEl.textContent = `${prev.lanceBoosted ? "💎" : "🏹"} ${prev.min}–${prev.max} → ${prev.target.emoji}`;
+          intentEl.title = `Ледяное копьё по ${prev.target.name} (${prev.min}–${prev.max} ОЗ, сквозь прикрытие)${prev.lanceBoosted ? " — +40% по озябшему!" : ""}`;
+        } else if (prev.type === "frost_drain") {
+          intentEl.className = "bu-intent frost";
+          intentEl.textContent = `🌬️ ${prev.min}–${prev.max} −⚡🥶 → ${prev.target.emoji}`;
+          intentEl.title = `Вьюжное вытягивание по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): сожжёт 1 ⚡ Фокуса и наложит 🥶 Озноб`;
         } else if (prev.type === "heavy") {
           intentEl.className = "bu-intent heavy";
           intentEl.textContent = `💥 ${prev.min}–${prev.max} → ${prev.target.emoji}`;
           intentEl.title = `Мощный удар по ${prev.target.name}: ${prev.min}–${prev.max} ОЗ`;
+        } else if (prev.type === "push") {
+          intentEl.className = "bu-intent heavy";
+          intentEl.textContent = `🔨 ${prev.min}–${prev.max} → ${prev.target.emoji}`;
+          intentEl.title = `Таран по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): отбросит в тыл или столкнёт с союзником сзади`;
+        } else if (prev.type === "pull") {
+          intentEl.className = "bu-intent move";
+          intentEl.textContent = `🪝 ${prev.min}–${prev.max} → ${prev.target.emoji}`;
+          intentEl.title = `Вытянет ${prev.target.name} из тыла в авангард сквозь прикрытие (${prev.min}–${prev.max} ОЗ)`;
+        } else if (prev.type === "snipe") {
+          intentEl.className = "bu-intent heavy";
+          intentEl.textContent = `🗡️ ${prev.min}–${prev.max} → ${prev.target.emoji}`;
+          intentEl.title = `Удар в обход прикрытия по ${prev.target.name}: ${prev.min}–${prev.max} ОЗ`;
+        } else if (prev.type === "ignite") {
+          intentEl.className = "bu-intent ignite";
+          intentEl.textContent = `🔥 ${prev.min}–${prev.max} → ${prev.target.emoji}`;
+          intentEl.title = `Поджог по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): воспламенит клетку под целью`;
+        } else if (prev.type === "curse") {
+          intentEl.className = "bu-intent curse";
+          intentEl.textContent = `❄️ ${prev.min}–${prev.max} → ${prev.target.emoji}`;
+          intentEl.title = `Порча по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): ослабит следующую атаку на 40%`;
+        } else if (prev.type === "drain_focus") {
+          intentEl.className = "bu-intent aoe";
+          intentEl.textContent = `🌀 ${prev.min}–${prev.max} −⚡ → ${prev.target.emoji}`;
+          intentEl.title = `Похищение ясности по ${prev.target.name} (${prev.min}–${prev.max} ОЗ, сквозь прикрытие): сожжёт 1 ⚡ Фокуса`;
+        } else if (prev.type === "stun") {
+          intentEl.className = "bu-intent stun";
+          intentEl.textContent = `💫 ${prev.min}–${prev.max} → ${prev.target.emoji}`;
+          intentEl.title = `Оглушающий удар по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): 55% шанс оглушить на 1 ход`;
         } else {
           intentEl.className = "bu-intent atk";
           intentEl.textContent = `⚔️ ${prev.min}–${prev.max} → ${prev.target.emoji}`;
@@ -21321,7 +22515,11 @@ function createView(game) {
             : focusMode
               ? `⚡ Фокус включён: усилены атака/приёмы или ⚡ Рывок без траты хода`
               : `Выберите цель и действие`
-          : `${esc(act ? act.ref.name : "Враг")} готовится к действию…`;
+          : act?.kind === "hero" && act.ref.frozen
+            ? `🧊 ${esc(act.ref.name)} скован льдом и пропускает ход…`
+            : act?.kind === "hero" && act.ref.stunned
+              ? `💫 ${esc(act.ref.name)} оглушён и пропускает ход…`
+              : `${esc(act ? act.ref.name : "Враг")} готовится к действию…`;
     battleDefaultStatus = status;
     const statusEl = els.battleRoot.querySelector(".battle-status");
     statusEl.textContent = status;
@@ -21519,6 +22717,12 @@ function createView(game) {
           );
           if (ev.healed) spawnFloat(ev.a, `+${ev.healed} ОЗ`, "heal");
           if (ev.focusGained) spawnFloat(ev.a, `+${ev.focusGained} ⚡`, "crit");
+          if (ev.focusDrained)
+            spawnFloat(ev.t, `−${ev.focusDrained} ⚡`, "dmg");
+          if (ev.frozen) spawnFloat(ev.t, "🧊 Заморожен!", "crit");
+          else if (ev.chilled) spawnFloat(ev.t, "🥶 Озноб!", "miss");
+          if (ev.attackerChilled) spawnFloat(ev.a, "🥶 Озноб!", "miss");
+          if (ev.melted) spawnFloat(ev.t, "💧 Растаял!", "heal");
           if (ev.stunned) spawnFloat(ev.t, "💫 Оглушён!", "crit");
           if (ev.thornsDmg) {
             pulseClass(ev.a, "fx-hit", 380);
@@ -21557,7 +22761,11 @@ function createView(game) {
         for (const h of ev.hits) {
           if (h.hit) {
             pulseClass(h.targetId, "fx-hit", 400);
-            spawnFloat(h.targetId, `−${h.dmg}${h.covered ? " 🧱" : ""}`, "dmg");
+            spawnFloat(
+              h.targetId,
+              `−${h.dmg}${h.covered ? " 🧱" : ""}${h.chilled ? " 🥶" : ""}`,
+              "dmg",
+            );
             if (h.thornsDmg) {
               pulseClass(ev.a, "fx-hit", 380);
               spawnFloat(ev.a, `−${h.thornsDmg} 🌵`, "dmg");
@@ -21575,6 +22783,14 @@ function createView(game) {
       sfx.defend();
       pulseClass(ev.t, "fx-heal", 400);
       spawnFloat(ev.t, ev.heal > 0 ? `🛡️ +${ev.heal} ОЗ` : "🛡️ Защита", "heal");
+    } else if (ev.type === "hero_stun") {
+      sfx.miss();
+      pulseClass(ev.t, "fx-hit", 380);
+      spawnFloat(ev.t, "💫 Оглушён!", "crit");
+    } else if (ev.type === "hero_frozen") {
+      sfx.miss();
+      pulseClass(ev.t, "fx-hit", 380);
+      spawnFloat(ev.t, "🧊 Заморожен!", "crit");
     } else if (ev.type === "move") {
       sfx.step();
       pulseClass(ev.t, "fx-move", 340);
@@ -21691,7 +22907,7 @@ function createView(game) {
     if (!pe.result) {
       const pickedHero = s.party.find((h) => h.id === eventHeroId && h.hp > 0);
       const maxFocusUse = pickedHero
-        ? Math.min(pickedHero.focus || 0, ch.need)
+        ? Math.min(pickedHero.focus || 0, Math.max(0, ch.need - 1), 2)
         : 0;
       eventFocus = Math.min(eventFocus, maxFocusUse);
       const cards = s.party
@@ -21719,7 +22935,7 @@ function createView(game) {
             ? `Все ${ch.need} успеха гарантированы Фокусом · шанс: <b>100%</b>`
             : `${eventFocus > 0 ? `Гарантировано ${eventFocus} · нужно ещё ${remNeed} из ${remDice} куб.` : `Нужно ${remNeed} из ${remDice} куб.`} · шанс успеха: <b>${winPct}%</b>`;
         focusPicker = `<div class="focus-event-bar">
-            <span>⚡ Вложить Фокус (гарантирует успехи):</span>
+            <span>⚡ Вложить Фокус (макс. 2, минимум 1 куб бросается):</span>
             <div class="focus-stepper">
               <button class="btn small" data-action="event-focus" data-delta="-1" ${eventFocus <= 0 ? "disabled" : ""}>−</button>
               <b>${eventFocus} / ${maxFocusUse}</b>
@@ -22081,17 +23297,19 @@ function createView(game) {
     const cards = s.party
       .map((h) => {
         const down = h.hp <= 0;
+        const injured = h.hp > 0 && !!h.injured;
         const hurt = h.hp > 0 && h.hp < h.maxHp;
         let actionBtn = `<span class="healer-ok">✅ Здоров</span>`;
         if (down) {
           actionBtn = `<button class="btn small primary" data-action="healer-revive" data-hero="${h.id}" ${gold >= 30 ? "" : "disabled"}>✨ Поднять · <span class="price">30🪙</span></button>`;
-        } else if (hurt) {
-          actionBtn = `<button class="btn small" data-action="healer-mend" data-hero="${h.id}" ${gold >= 12 ? "" : "disabled"}>🩹 Вылечить · <span class="price">12🪙</span></button>`;
+        } else if (hurt || injured) {
+          const lbl = injured && !hurt ? "🩹 Снять травму" : "🩹 Вылечить";
+          actionBtn = `<button class="btn small" data-action="healer-mend" data-hero="${h.id}" ${gold >= 12 ? "" : "disabled"}>${lbl} · <span class="price">12🪙</span></button>`;
         }
-        return `<div class="shop-item${down ? " healer-downed" : ""}">
+        return `<div class="shop-item${down || injured ? " healer-downed" : ""}">
           <span class="si-emoji">${h.emoji}</span>
           <div style="min-width:0">
-            <div class="si-name">${esc(h.name)}</div>
+            <div class="si-name">${esc(h.name)}${injured ? ` <span class="injury-tag">🩹 Травма</span>` : ""}</div>
             <div class="si-sub">${down ? "💔 Без сознания" : `ОЗ: ${h.hp}/${h.maxHp}`} · ⚡ ${h.focus ?? 0}/${h.maxFocus ?? 3}</div>
           </div>
           ${actionBtn}
@@ -22410,7 +23628,9 @@ function createView(game) {
     }
 
     const needRest = s.party.some(
-      (h) => h.hp > 0 && (h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3)),
+      (h) =>
+        h.hp > 0 &&
+        (h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3) || h.injured),
     );
     const downedWarn = downedCount
       ? ` · <span class="town-downed-warn">💔 Есть павшие — обратитесь к 🌿 Лекарю!</span>`
@@ -22722,7 +23942,7 @@ function createView(game) {
       body = `<ul class="help-list">
         <li><b>Цель:</b> дойти до Цитадели 👑 (компас на краю карты подскажет направление) и одолеть Лича-Короля. На ходу <b>${BOSS_WARN_TURN}</b> он пробуждается — счётчик виден в шапке.</li>
         <li><b>Движение:</b> 4 ОД на ход. Равнина/лес — 1 ОД, горы/топи — 2 ОД, вода непроходима. За <b>1 Фокус ⚡</b> можно взять +1 ОД прямо с карточки героя.</li>
-        <li><b>3 зоны мира:</b> Пограничье (Ур. 1) → Осенние земли (Ур. 2, появляются Кузницы) → Проклятые земли (Ур. 3).</li>
+        <li><b>4 зоны мира:</b> Пограничье (Ур. 1) → Осенние земли (Ур. 2, появляются Кузницы) → Проклятые земли (Ур. 3) → Морозный предел (Ур. 4, Цитадель Лича).</li>
         <li><b>День и ночь:</b> 1 ход = 3 часа. Ночью (20:00–05:00) обзор падает до <b>1 гекса</b>, а нежить получает +2 к урону, +1 к скорости и дальше чует отряд.</li>
         <li><b>Странствующие отряды:</b> враги ходят по карте и оценивают свою силу против вашей. <b>Зелёное кольцо</b> — слабее (убегают, простой лут), <b>жёлтое</b> — равны, <b>красное</b> — опаснее (преследуют, но дают +40% золота, осколки и повышенный шанс редкого лута и камня).</li>
         <li><b>Точки на карте:</b> 🏰 <b>Город</b> (лавка, ночлег, 🌿 Лекарь с лечением и поручениями, в 2–3 зоне Кузница), 💀 <b>Подземелье</b> (стражи и сундук), 🗿 <b>Святилище</b> (+1 к статам и полный Фокус), 📜 <b>Камень знаний</b> (опыт). Пройденные места отмечены <b>✓</b>.</li>
@@ -23085,6 +24305,36 @@ function createView(game) {
     }
     const laneNode = e.target.closest("[data-lane]");
     if (laneNode) setLaneHighlight(laneNode, true);
+    const enemyLine = e.target.closest("[data-target-lane]");
+    if (enemyLine) {
+      els.battleRoot
+        .querySelectorAll(
+          `.battle-grid.heroes [data-lane="${enemyLine.dataset.targetLane}"]`,
+        )
+        .forEach((node) => node.classList.add("danger-lane"));
+    }
+    const enemyCells = e.target.closest("[data-target-cells]");
+    if (enemyCells) {
+      for (const coord of enemyCells.dataset.targetCells.split(";")) {
+        const node = els.battleRoot.querySelector(
+          `.battle-grid.heroes [data-cell="${coord}"]`,
+        );
+        if (node) node.classList.add("danger-lane");
+      }
+    }
+    const enemySingle = e.target.closest("[data-target-uid]");
+    if (enemySingle) {
+      const targetNode = els.battleRoot.querySelector(
+        `.battle-grid.heroes .battle-unit[data-uid="${enemySingle.dataset.targetUid}"]:not(.dead)`,
+      );
+      if (targetNode) targetNode.classList.add("danger-target");
+    }
+    const enemyAll = e.target.closest("[data-target-all]");
+    if (enemyAll) {
+      els.battleRoot
+        .querySelectorAll(".battle-grid.heroes .battle-unit:not(.dead)")
+        .forEach((node) => node.classList.add("danger-target"));
+    }
     const hinted = e.target.closest("[data-hint]");
     const statusEl = els.battleRoot.querySelector(".battle-status");
     if (!statusEl || !hinted?.dataset.hint) return;
@@ -23104,6 +24354,34 @@ function createView(game) {
     const toLane = e.relatedTarget?.closest?.("[data-lane]");
     if (fromLane && fromLane !== toLane) {
       setLaneHighlight(fromLane, false);
+    }
+    const fromLine = e.target.closest("[data-target-lane]");
+    const toLine = e.relatedTarget?.closest?.("[data-target-lane]");
+    if (fromLine && fromLine !== toLine) {
+      els.battleRoot
+        .querySelectorAll(".battle-grid.heroes .danger-lane")
+        .forEach((node) => node.classList.remove("danger-lane"));
+    }
+    const fromCells = e.target.closest("[data-target-cells]");
+    const toCells = e.relatedTarget?.closest?.("[data-target-cells]");
+    if (fromCells && fromCells !== toCells) {
+      els.battleRoot
+        .querySelectorAll(".battle-grid.heroes .danger-lane")
+        .forEach((node) => node.classList.remove("danger-lane"));
+    }
+    const fromSingle = e.target.closest("[data-target-uid]");
+    const toSingle = e.relatedTarget?.closest?.("[data-target-uid]");
+    if (fromSingle && fromSingle !== toSingle) {
+      els.battleRoot
+        .querySelectorAll(".battle-grid.heroes .danger-target")
+        .forEach((node) => node.classList.remove("danger-target"));
+    }
+    const fromAll = e.target.closest("[data-target-all]");
+    const toAll = e.relatedTarget?.closest?.("[data-target-all]");
+    if (fromAll && fromAll !== toAll) {
+      els.battleRoot
+        .querySelectorAll(".battle-grid.heroes .danger-target")
+        .forEach((node) => node.classList.remove("danger-target"));
     }
     const fromHint = e.target.closest("[data-hint]");
     const toHint = e.relatedTarget?.closest?.("[data-hint]");
@@ -23625,7 +24903,9 @@ function createView(game) {
         !c.over &&
         !c.busy &&
         act &&
-        act.kind === "hero"
+        act.kind === "hero" &&
+        !act.ref.stunned &&
+        !act.ref.frozen
       );
       if (e.code === "Escape") {
         if (moveMode) {
@@ -23795,6 +25075,7 @@ class MapRenderer {
     this._order = [];
     this._tint = { r: 0, g: 0, b: 0, a: 0 };
     this.partyAnim = null; // плавная позиция фишки
+    this.patrolAnims = new Map(); // плавные позиции патрулей (id -> { x, y })
     this.centerOnParty();
     this.bindInput();
     this.resize();
@@ -23825,6 +25106,7 @@ class MapRenderer {
     this.camera.x = px.x;
     this.camera.y = px.y;
     this.partyAnim = { x: px.x, y: px.y };
+    this.patrolAnims.clear();
   }
 
   centerOnHex(q, r) {
@@ -24047,20 +25329,43 @@ class MapRenderer {
   drawPatrols(time) {
     const s = this.game.state;
     const patrols = s.patrols || [];
-    if (!patrols.length) return;
+    if (!patrols.length) {
+      this.patrolAnims.clear();
+      return;
+    }
 
     const ctx = this.ctx;
     const vis = visionRadius(s);
     const pulse = 0.5 + 0.5 * Math.sin(time / 340);
+    const aliveIds = new Set();
 
     for (const p of patrols) {
+      aliveIds.add(p.id);
+      const target = hexToPixel(p.q, p.r, this.size);
+      let anim = this.patrolAnims.get(p.id);
+      if (!anim) {
+        anim = { x: target.x, y: target.y };
+        this.patrolAnims.set(p.id, anim);
+      }
+
+      const distPx = Math.hypot(target.x - anim.x, target.y - anim.y);
+      if (distPx > this.size * 4) {
+        // Если патруль далеко/после телепорта — без перелёта через всю карту
+        anim.x = target.x;
+        anim.y = target.y;
+      } else {
+        anim.x += (target.x - anim.x) * 0.18;
+        anim.y += (target.y - anim.y) * 0.18;
+      }
+
       if (p.q === s.pos.q && p.r === s.pos.r) continue;
       if (hexDist(p.q, p.r, s.pos.q, s.pos.r) > vis) continue;
       const cell = s.map.cells.get(hexKey(p.q, p.r));
       if (!cell || !cell.seen) continue;
 
-      const wp = hexToPixel(p.q, p.r, this.size);
-      const sp = this.proj(wp.x, wp.y, this.tileElev(cell));
+      const moving = distPx > 1.5;
+      const hop = moving ? Math.abs(Math.sin(time / 110)) * 5 * this.zoom : 0;
+      const sp = this.proj(anim.x, anim.y, this.tileElev(cell));
       const r = this.size * this.zoom * 0.34;
       const mood = patrolMood(s, p);
       const bob = Math.sin(time / 520 + p.q * 1.7 + p.r) * 2.2 * this.zoom;
@@ -24092,7 +25397,7 @@ class MapRenderer {
       ctx.stroke();
 
       // Плашка с иконкой отряда
-      const cy = sp.y - r * 1.05 + bob;
+      const cy = sp.y - r * 1.05 + bob - hop;
       ctx.beginPath();
       ctx.arc(sp.x, cy, r * 0.92, 0, Math.PI * 2);
       ctx.fillStyle = "rgba(18, 22, 32, 0.92)";
@@ -24123,6 +25428,10 @@ class MapRenderer {
       }
 
       ctx.restore();
+    }
+
+    for (const id of this.patrolAnims.keys()) {
+      if (!aliveIds.has(id)) this.patrolAnims.delete(id);
     }
   }
 
@@ -24263,7 +25572,10 @@ class MapRenderer {
       const isZ2Wisp =
         cell.terrain === "autumn_forest" || cell.terrain === "autumn_swamp";
       const isZ3Wisp = cell.terrain === "deadwood" || cell.terrain === "blight";
-      if (!cell.seen || (!isZ1Wisp && !isZ2Wisp && !isZ3Wisp)) continue;
+      const isZ4Wisp =
+        cell.terrain === "snow_forest" || cell.terrain === "frozen_lake";
+      if (!cell.seen || (!isZ1Wisp && !isZ2Wisp && !isZ3Wisp && !isZ4Wisp))
+        continue;
       const h = hash2(cell.q, cell.r);
       const wp = hexToPixel(cell.q, cell.r, this.size);
       const fx = wp.x + Math.sin(time / 1300 + h * 40) * this.size * 0.55;
@@ -24274,11 +25586,13 @@ class MapRenderer {
         (0.25 + 0.45 * Math.max(0, Math.sin(time / 300 + h * 80))) * nightness;
       ctx.beginPath();
       ctx.arc(sp.x, sp.y, 1.7 * this.zoom, 0, Math.PI * 2);
-      ctx.fillStyle = isZ3Wisp
-        ? `rgba(210,120,255,${a.toFixed(3)})`
-        : isZ2Wisp
-          ? `rgba(255,175,75,${a.toFixed(3)})`
-          : `rgba(190,230,120,${a.toFixed(3)})`;
+      ctx.fillStyle = isZ4Wisp
+        ? `rgba(180,225,255,${a.toFixed(3)})`
+        : isZ3Wisp
+          ? `rgba(210,120,255,${a.toFixed(3)})`
+          : isZ2Wisp
+            ? `rgba(255,175,75,${a.toFixed(3)})`
+            : `rgba(190,230,120,${a.toFixed(3)})`;
       ctx.fill();
       count++;
     }
@@ -24413,6 +25727,38 @@ class MapRenderer {
         sp.x + (jitter - 0.7) * rs * 0.7,
         sp.y,
         1.8 * this.zoom,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    } else if (cell.terrain === "snow_forest") {
+      this.drawSnowPine(
+        sp.x - rs * 0.32 + jitter * rs * 0.12,
+        sp.y + rs * 0.02,
+        rs * 0.95,
+      );
+      this.drawSnowPine(sp.x + rs * 0.3, sp.y + rs * 0.24, rs * 0.68);
+    } else if (cell.terrain === "snow_mountain") {
+      this.drawIcePeak(sp, rs, jitter);
+    } else if (cell.terrain === "frozen_lake") {
+      ctx.strokeStyle = "rgba(220, 240, 255, 0.38)";
+      ctx.lineWidth = Math.max(1, 1.1 * this.zoom);
+      ctx.beginPath();
+      ctx.moveTo(sp.x - rs * 0.28, sp.y - rs * 0.06);
+      ctx.lineTo(sp.x - rs * 0.02, sp.y + rs * 0.04);
+      ctx.lineTo(sp.x + rs * 0.24, sp.y - rs * 0.04);
+      ctx.moveTo(sp.x - rs * 0.02, sp.y + rs * 0.04);
+      ctx.lineTo(sp.x + rs * 0.12, sp.y + rs * 0.18);
+      ctx.stroke();
+    } else if (cell.terrain === "snow_plains" && jitter > 0.42) {
+      ctx.fillStyle = "rgba(235, 245, 255, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(
+        sp.x + (jitter - 0.7) * rs * 0.75,
+        sp.y + rs * 0.02,
+        rs * 0.18,
+        rs * 0.07,
+        0,
         0,
         Math.PI * 2,
       );
@@ -24632,6 +25978,56 @@ class MapRenderer {
     ctx.stroke();
   }
 
+  drawSnowPine(x, y, h) {
+    const ctx = this.ctx;
+    ctx.fillStyle = "#362b26";
+    ctx.fillRect(x - h * 0.06, y - h * 0.16, h * 0.12, h * 0.18);
+    ctx.beginPath();
+    ctx.moveTo(x, y - h);
+    ctx.lineTo(x + h * 0.34, y - h * 0.32);
+    ctx.lineTo(x - h * 0.34, y - h * 0.32);
+    ctx.closePath();
+    ctx.fillStyle = "#2b4b59";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x, y - h * 0.72);
+    ctx.lineTo(x + h * 0.4, y - h * 0.1);
+    ctx.lineTo(x - h * 0.4, y - h * 0.1);
+    ctx.closePath();
+    ctx.fillStyle = "#213c47";
+    ctx.fill();
+    // Снежная шапка на верхушке
+    ctx.beginPath();
+    ctx.moveTo(x, y - h);
+    ctx.lineTo(x + h * 0.18, y - h * 0.62);
+    ctx.lineTo(x - h * 0.18, y - h * 0.62);
+    ctx.closePath();
+    ctx.fillStyle = "#dce8f2";
+    ctx.fill();
+  }
+
+  drawIcePeak(sp, rs, jitter) {
+    const ctx = this.ctx;
+    const px = sp.x + (jitter - 0.5) * rs * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(px, sp.y - rs);
+    ctx.lineTo(px + rs * 0.5, sp.y + rs * 0.15);
+    ctx.lineTo(px - rs * 0.5, sp.y + rs * 0.15);
+    ctx.closePath();
+    ctx.fillStyle = "#5a718a";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(180, 220, 245, 0.35)";
+    ctx.lineWidth = Math.max(1, this.zoom);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(px, sp.y - rs);
+    ctx.lineTo(px + rs * 0.22, sp.y - rs * 0.48);
+    ctx.lineTo(px - rs * 0.22, sp.y - rs * 0.48);
+    ctx.closePath();
+    ctx.fillStyle = "#e6f2fa";
+    ctx.fill();
+  }
+
   drawPawn(time) {
     const ctx = this.ctx;
     const s = this.game.state;
@@ -24761,7 +26157,6 @@ const CONSUMABLE_KINDS = new Set([
   "camp",
   "tool",
 ]);
-const MAX_ZONE = Math.max(...Object.keys(ZONES).map(Number));
 
 function validateContent() {
   const errs = [];
