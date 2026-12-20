@@ -1081,6 +1081,19 @@ kbd {
 #tile-tip .tip-zone.z1 { color: var(--green); }
 #tile-tip .tip-zone.z2 { color: #e8a856; }
 #tile-tip .tip-zone.z3 { color: #d69bf0; }
+#tile-tip .tip-patrol {
+  margin-top: 4px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: rgba(10, 14, 22, 0.65);
+  font-size: 11px;
+  line-height: 1.4;
+}
+#tile-tip .tip-patrol.chase { border-color: #9e3f38; color: #ff9c94; }
+#tile-tip .tip-patrol.wander { border-color: #8f722c; color: var(--gold-bright); }
+#tile-tip .tip-patrol.flee { border-color: #4b783c; color: #9ee082; }
+#tile-tip .tip-patrol-rew { color: var(--muted); }
 
 /* ---------- Особые клетки боевой сетки ---------- */
 .grid-empty.has-tile {

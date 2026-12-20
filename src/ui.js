@@ -50,6 +50,7 @@ import {
   xpNext,
   dayPhase,
   currentHour,
+  visionRadius,
   SAVE_KEY,
 } from "./state.js";
 import { sfx } from "./sfx.js";
@@ -64,7 +65,8 @@ import {
 } from "./anim.js";
 import { roll3dDice, hide3dDice, skip3dDice } from "./dice3d.js";
 import { getTileAt, getTileMods, battlefieldSig } from "./battlefield.js";
-import { hexNeighbors, hexKey } from "./hex.js";
+import { hexNeighbors, hexKey, hexDist } from "./hex.js";
+import { patrolAt, patrolMood, rewardTierForMood } from "./patrols.js";
 import {
   salvageValue,
   upgradeCost,
@@ -2346,6 +2348,9 @@ export function createView(game) {
         `💎 Найден камень: ${g.emoji} ${g.name}${g.kind === "weird" ? " (Странный!)" : ""}.`,
       );
     }
+    if (r.shards > 0) {
+      lines.push(`🔩 Получены осколки за опасный отряд: +${r.shards}.`);
+    }
     if (loot.chest) {
       lines.push(
         `🎁 Сундук подземелья: +${loot.chest.gold} золота, ${loot.chest.potions}× зелье, ${CONSUMABLES[loot.chest.bonusDrop].emoji} ${CONSUMABLES[loot.chest.bonusDrop].name}, +${loot.chest.xp} опыта.`,
@@ -2477,7 +2482,8 @@ export function createView(game) {
         <li><b>Цель:</b> дойти до Цитадели 👑 (компас на краю карты подскажет направление) и одолеть Лича-Короля. На ходу <b>${BOSS_WARN_TURN}</b> он пробуждается — счётчик виден в шапке.</li>
         <li><b>Движение:</b> 4 ОД на ход. Равнина/лес — 1 ОД, горы/топи — 2 ОД, вода непроходима. За <b>1 Фокус ⚡</b> можно взять +1 ОД прямо с карточки героя.</li>
         <li><b>3 зоны мира:</b> Пограничье (Ур. 1) → Осенние земли (Ур. 2, появляются Кузницы) → Проклятые земли (Ур. 3).</li>
-        <li><b>День и ночь:</b> 1 ход = 3 часа. Ночью (20:00–05:00) обзор падает до <b>1 гекса</b>, засады случаются чаще, а нежить получает +2 к урону и +1 к скорости.</li>
+        <li><b>День и ночь:</b> 1 ход = 3 часа. Ночью (20:00–05:00) обзор падает до <b>1 гекса</b>, а нежить получает +2 к урону, +1 к скорости и дальше чует отряд.</li>
+        <li><b>Странствующие отряды:</b> враги ходят по карте и оценивают свою силу против вашей. <b>Зелёное кольцо</b> — слабее (убегают, простой лут), <b>жёлтое</b> — равны, <b>красное</b> — опаснее (преследуют, но дают +40% золота, осколки и повышенный шанс редкого лута и камня).</li>
         <li><b>Точки на карте:</b> 🏰 <b>Город</b> (лавка, ночлег, 🌿 Лекарь с лечением и поручениями, в 2–3 зоне Кузница), 💀 <b>Подземелье</b> (стражи и сундук), 🗿 <b>Святилище</b> (+1 к статам и полный Фокус), 📜 <b>Камень знаний</b> (опыт). Пройденные места отмечены <b>✓</b>.</li>
         <li><b>Привал в пути:</b> ⛺ <b>Походный шатёр</b> (продаётся в городе) тратит ход (≥2 ОД), поднимает павших героев и восстанавливает часть ОЗ и +1 ⚡ прямо на карте.</li>
         <li><b>Кубики судьбы:</b> 5×d6, порог успеха зависит от характеристики. Фокус ⚡ гарантирует успехи ещё до броска.</li>
@@ -2706,6 +2712,29 @@ export function createView(game) {
       if (targetCt) {
         parts.push(
           `<div class="tip-sub" style="color:var(--gold-bright)">📜 Цель поручения: «${esc(targetCt.title)}»</div>`,
+        );
+      }
+      const patrol =
+        hexDist(cell.q, cell.r, s.pos.q, s.pos.r) <= visionRadius(s)
+          ? patrolAt(s, cell.q, cell.r)
+          : null;
+      if (patrol) {
+        const mood = patrolMood(s, patrol);
+        const rTier = rewardTierForMood(mood);
+        const moodText =
+          mood === "chase"
+            ? "⚠️ Опаснее отряда — преследует"
+            : mood === "flee"
+              ? "🏃 Слабее отряда — попытается скрыться"
+              : "⚔️ Равные силы — патрулирует";
+        const rewText =
+          rTier === "high"
+            ? "🎁 Богатый трофей (+40%🪙, осколки, шанс редкого лута и камня)"
+            : rTier === "low"
+              ? "🎁 Простая добыча"
+              : "🎁 Обычная добыча";
+        parts.push(
+          `<div class="tip-patrol ${mood}"><b>${patrol.emoji} ${esc(patrol.name)}</b> (${patrol.enemies.length} вр.)<br>${moodText}<br><span class="tip-patrol-rew">${rewText}</span></div>`,
         );
       }
       if (cell.terrain !== "water")

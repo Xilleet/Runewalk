@@ -375,6 +375,8 @@ export function startCombat(state, enemyIds, opts = {}) {
     biome: opts.biome || "plains",
     boss: !!opts.boss,
     dungeonKey: opts.dungeonKey || null,
+    patrolId: opts.patrolId || null,
+    patrolReward: opts.patrolReward || null,
     tiles: null,
     pendingTileFx: [],
     log: [],
@@ -1481,19 +1483,26 @@ export function executeEnemyTurn(state, enemy) {
 
 export function combatRewards(state) {
   const c = state.combat;
+  const pReward = c.patrolReward;
   const goldMult =
-    1 +
-    state.party
-      .filter((h) => h.hp > 0)
-      .reduce((s, h) => s + heroCombatStats(h).goldBonus, 0);
-  const gold = Math.round(c.enemies.reduce((s, e) => s + e.gold, 0) * goldMult);
+    (1 +
+      state.party
+        .filter((h) => h.hp > 0)
+        .reduce((s, h) => s + heroCombatStats(h).goldBonus, 0)) *
+    (pReward === "high" ? 1.4 : pReward === "low" ? 0.8 : 1);
+  const gold = Math.max(
+    1,
+    Math.round(c.enemies.reduce((s, e) => s + e.gold, 0) * goldMult),
+  );
   const xpTotal = c.enemies.reduce((s, e) => s + e.xp, 0);
-  const share = Math.ceil(xpTotal / state.party.length);
+  const share = Math.ceil(
+    (xpTotal / state.party.length) * (pReward === "high" ? 1.3 : 1),
+  );
   state.gold += gold;
   for (const h of state.party) gainXp(state, h, share);
 
   let drop = null;
-  if (state.rng.chance(0.4)) {
+  if (state.rng.chance(pReward === "high" ? 0.65 : 0.4)) {
     drop = state.rng.pick([
       "potion",
       "bomb",
@@ -1508,28 +1517,51 @@ export function combatRewards(state) {
   const items = [];
   const tier = enemyTier(state);
   const z = currentZone(state);
-  const gearChance = Math.min(
+  const baseGearChance = Math.min(
     BAL.gearDrop.cap,
     (BAL.gearDrop[z] ?? BAL.gearDrop[1]) +
       c.enemies.length * BAL.gearDrop.perEnemy,
   );
+  const gearChance =
+    pReward === "high"
+      ? Math.min(0.95, baseGearChance + 0.25)
+      : pReward === "low"
+        ? Math.max(0.15, baseGearChance - 0.15)
+        : baseGearChance;
+  const minRarity =
+    pReward === "high"
+      ? z === 3
+        ? "epic"
+        : "rare"
+      : z === 3
+        ? "rare"
+        : z === 2 || tier >= 3
+          ? "uncommon"
+          : "common";
   if (state.rng.chance(gearChance)) {
-    const it = rollLootItem(
-      state.rng,
-      tier,
-      z === 3 ? "rare" : z === 2 || tier >= 3 ? "uncommon" : "common",
-      z,
-    );
+    const it = rollLootItem(state.rng, tier, minRarity, z);
     state.stash.push(it);
     items.push(it);
   }
 
   let gem = null;
-  const gemChance = BAL.gemDrop[z] ?? BAL.gemDrop[1];
+  const baseGemChance = BAL.gemDrop[z] ?? BAL.gemDrop[1];
+  const gemChance =
+    pReward === "high"
+      ? Math.min(0.85, baseGemChance + 0.25)
+      : pReward === "low"
+        ? Math.max(0.05, baseGemChance - 0.08)
+        : baseGemChance;
   if (state.rng.chance(gemChance)) {
-    gem = rollGem(state.rng, z, c.enemies.length >= 3);
+    gem = rollGem(state.rng, z, pReward === "high" || c.enemies.length >= 3);
     state.gems = state.gems || [];
     state.gems.push(gem);
+  }
+
+  let shards = 0;
+  if (pReward === "high") {
+    shards = 3 + z * 2;
+    state.shards = (state.shards || 0) + shards;
   }
 
   const dropTxt = drop
@@ -1539,12 +1571,13 @@ export function combatRewards(state) {
     ? `, трофей: ${items[0].emoji} ${items[0].name}`
     : "";
   const gemTxt = gem ? `, камень: ${GEMS[gem].emoji} ${GEMS[gem].name}` : "";
+  const shardTxt = shards ? `, +${shards}🔩 осколков` : "";
   addLog(
     state,
-    `🏆 Победа! +${gold} золота, +${share} опыта${dropTxt}${gearTxt}${gemTxt}.`,
+    `🏆 Победа! +${gold} золота, +${share} опыта${dropTxt}${gearTxt}${gemTxt}${shardTxt}.`,
     "gold",
   );
-  return { gold, xp: share, drop, items, gem };
+  return { gold, xp: share, drop, items, gem, shards };
 }
 
 export function attemptFlee(state) {

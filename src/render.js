@@ -9,6 +9,7 @@
 import { hexKey, hexToPixel, hexDist } from "./hex.js";
 import { TERRAINS, POI_META, TILE_HEIGHTS, POI_HEIGHT_BONUS } from "./data.js";
 import { dayPhase, visionRadius } from "./state.js";
+import { patrolMood } from "./patrols.js";
 
 const TINT_TARGETS = {
   day: { r: 0, g: 0, b: 0, a: 0 },
@@ -64,6 +65,7 @@ export class MapRenderer {
     this._order = [];
     this._tint = { r: 0, g: 0, b: 0, a: 0 };
     this.partyAnim = null; // плавная позиция фишки
+    this.patrolAnims = new Map(); // плавные позиции патрулей (id -> { x, y })
     this.centerOnParty();
     this.bindInput();
     this.resize();
@@ -94,6 +96,7 @@ export class MapRenderer {
     this.camera.x = px.x;
     this.camera.y = px.y;
     this.partyAnim = { x: px.x, y: px.y };
+    this.patrolAnims.clear();
   }
 
   centerOnHex(q, r) {
@@ -308,8 +311,118 @@ export class MapRenderer {
     }
     if (!pawnDrawn) this.drawPawn(time);
 
+    this.drawPatrols(time);
     this.drawTimeOfDay(time, order);
     this.drawBossCompass(time);
+  }
+
+  drawPatrols(time) {
+    const s = this.game.state;
+    const patrols = s.patrols || [];
+    if (!patrols.length) {
+      this.patrolAnims.clear();
+      return;
+    }
+
+    const ctx = this.ctx;
+    const vis = visionRadius(s);
+    const pulse = 0.5 + 0.5 * Math.sin(time / 340);
+    const aliveIds = new Set();
+
+    for (const p of patrols) {
+      aliveIds.add(p.id);
+      const target = hexToPixel(p.q, p.r, this.size);
+      let anim = this.patrolAnims.get(p.id);
+      if (!anim) {
+        anim = { x: target.x, y: target.y };
+        this.patrolAnims.set(p.id, anim);
+      }
+
+      const distPx = Math.hypot(target.x - anim.x, target.y - anim.y);
+      if (distPx > this.size * 4) {
+        // Если патруль далеко/после телепорта — без перелёта через всю карту
+        anim.x = target.x;
+        anim.y = target.y;
+      } else {
+        anim.x += (target.x - anim.x) * 0.18;
+        anim.y += (target.y - anim.y) * 0.18;
+      }
+
+      if (p.q === s.pos.q && p.r === s.pos.r) continue;
+      if (hexDist(p.q, p.r, s.pos.q, s.pos.r) > vis) continue;
+      const cell = s.map.cells.get(hexKey(p.q, p.r));
+      if (!cell || !cell.seen) continue;
+
+      const moving = distPx > 1.5;
+      const hop = moving ? Math.abs(Math.sin(time / 110)) * 5 * this.zoom : 0;
+      const sp = this.proj(anim.x, anim.y, this.tileElev(cell));
+      const r = this.size * this.zoom * 0.34;
+      const mood = patrolMood(s, p);
+      const bob = Math.sin(time / 520 + p.q * 1.7 + p.r) * 2.2 * this.zoom;
+
+      const ringColor =
+        mood === "chase" ? "#e05850" : mood === "flee" ? "#7cc468" : "#e6bc5a";
+
+      ctx.save();
+      // Тень на земле
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + r * 0.12, r * 1.15, r * 0.48, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(0,0,0,0.4)";
+      ctx.fill();
+
+      // Цветовое кольцо отношения силы
+      ctx.beginPath();
+      const ringScale = mood === "chase" ? 1.15 + pulse * 0.25 : 1.1;
+      ctx.ellipse(
+        sp.x,
+        sp.y + r * 0.12,
+        r * ringScale,
+        r * 0.46 * ringScale,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.strokeStyle = ringColor;
+      ctx.lineWidth = Math.max(1.5, 2.2 * this.zoom);
+      ctx.stroke();
+
+      // Плашка с иконкой отряда
+      const cy = sp.y - r * 1.05 + bob - hop;
+      ctx.beginPath();
+      ctx.arc(sp.x, cy, r * 0.92, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(18, 22, 32, 0.92)";
+      ctx.fill();
+      ctx.strokeStyle = ringColor;
+      ctx.lineWidth = Math.max(1.2, 1.8 * this.zoom);
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `${Math.round(r * 1.18)}px serif`;
+      ctx.fillText(p.emoji, sp.x, cy + 0.5);
+
+      // Значок намерения (только для охоты и бегства)
+      if (mood === "chase" || mood === "flee") {
+        const bx = sp.x + r * 0.72;
+        const by = cy - r * 0.72;
+        const br = Math.max(5.5, r * 0.45);
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fillStyle = mood === "chase" ? "#3b1518" : "#182b18";
+        ctx.fill();
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = Math.max(1, 1.2 * this.zoom);
+        ctx.stroke();
+        ctx.font = `${Math.round(br * 1.2)}px serif`;
+        ctx.fillText(mood === "chase" ? "❗" : "🏃", bx, by + 0.5);
+      }
+
+      ctx.restore();
+    }
+
+    for (const id of this.patrolAnims.keys()) {
+      if (!aliveIds.has(id)) this.patrolAnims.delete(id);
+    }
   }
 
   drawBossCompass(time) {

@@ -76,11 +76,22 @@ import {
 import { rollSkillCheck } from "./dice.js";
 import { igniteAllBushes } from "./battlefield.js";
 import { salvageItem, upgradeItem, transferAffix } from "./forge.js";
+import {
+  spawnInitialPatrols,
+  maybeRespawnPatrol,
+  stepPatrols,
+  patrolAt,
+  patrolMood,
+  rewardTierForMood,
+  removePatrol,
+  onPatrolFled,
+} from "./patrols.js";
 import { sfx } from "./sfx.js";
 
 export class Game {
   constructor(seed, partyClasses) {
     this.state = newGameState(seed, partyClasses);
+    spawnInitialPatrols(this.state);
     this.view = null; // инъекция: объект из ui.js
     this.timers = new Set();
     this.moving = false;
@@ -201,7 +212,9 @@ export class Game {
       this._reachable = null;
       if (this.view) this.view.refresh();
       const mustStop =
-        cell.poi === "boss" || (cell.poi === "dungeon" && !cell.used);
+        cell.poi === "boss" ||
+        (cell.poi === "dungeon" && !cell.used) ||
+        !!patrolAt(s, cq, cr);
       if (i + 1 < path.length && !mustStop) {
         this.delay(() => step(i + 1), 150);
       } else {
@@ -222,6 +235,11 @@ export class Game {
       s.enteredZones.add(cell.zone);
       addLog(s, zc.entry.log, zc.entry.cls || "epic");
       this.toast(zc.entry.toast);
+    }
+    const patrol = patrolAt(s, cell.q, cell.r);
+    if (patrol) {
+      this.engagePatrol(patrol, false);
+      return;
     }
     switch (cell.poi) {
       case "town":
@@ -335,6 +353,12 @@ export class Game {
     }
     if (s.rng.chance(0.3))
       addLog(s, "🌙 " + s.rng.pick(NIGHT_FLAVOR), "system");
+    maybeRespawnPatrol(s);
+    const caught = stepPatrols(s);
+    if (caught && s.phase === "explore") {
+      this.engagePatrol(caught, true);
+      return;
+    }
     this.refresh();
   }
 
@@ -351,6 +375,23 @@ export class Game {
     startCombat(this.state, enemyIds, { ...opts, biome });
     this.refresh();
     this.scheduleEnemy();
+  }
+
+  engagePatrol(patrol, ambushed = false) {
+    const s = this.state;
+    const mood = patrolMood(s, patrol);
+    const rewardTier = rewardTierForMood(mood);
+    addLog(
+      s,
+      ambushed
+        ? `⚠️ ${patrol.emoji} ${patrol.name} настигает отряд!`
+        : `⚔️ Отряд перехватывает ${patrol.emoji} ${patrol.name}!`,
+      "combat",
+    );
+    this.beginCombat([...patrol.enemies], {
+      patrolId: patrol.id,
+      patrolReward: rewardTier,
+    });
   }
 
   scheduleEnemy() {
@@ -727,6 +768,7 @@ export class Game {
     let loot = null;
     if (result === "victory") {
       s.stats.kills += c.enemies.length;
+      if (c.patrolId) removePatrol(s, c.patrolId);
       const rewards = combatRewards(s);
       reviveDowned(s);
       let chest = null;
@@ -760,6 +802,7 @@ export class Game {
       sfx.lose();
       addLog(s, "💀 Отряд пал. Тьма накрывает королевство…", "bad");
     } else {
+      if (c.patrolId) onPatrolFled(s, c.patrolId);
       for (const h of s.party) {
         h.defending = false;
         delete h.cds;
@@ -1334,6 +1377,7 @@ export class Game {
       const state = deserializeState(json);
       this.clearTimers();
       this.state = state;
+      if (!Array.isArray(JSON.parse(json).patrols)) spawnInitialPatrols(state);
       addLog(state, "📂 Поход продолжается из сохранения.", "system");
       if (this.view) this.view.afterStateSwap();
       this.refresh();
@@ -1349,6 +1393,7 @@ export class Game {
   restart(seed, partyClasses) {
     this.clearTimers();
     this.state = newGameState(seed, partyClasses);
+    spawnInitialPatrols(this.state);
     welcomeLog(this.state);
     if (this.view) this.view.afterStateSwap();
     this.refresh();

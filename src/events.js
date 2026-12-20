@@ -7,24 +7,18 @@ import {
   DICE_EVENTS,
   CONSUMABLES,
   LORE_TEXTS,
-  NIGHT_AMBUSH_BONUS,
   CLASSES,
   STAT_META,
 } from "./data.js";
-import { addLog, gainXp, partyAlive, isNight } from "./state.js";
+import { addLog, gainXp, partyAlive } from "./state.js";
 import { rollLootItem } from "./loot.js";
 import { enemyTier, currentZone } from "./combat.js";
 import { rollGem, GEMS } from "./sockets.js";
 
 // Что случается, когда отряд встаёт на пустую клетку суши
+// Слепые засады убраны: враги теперь физически ходят по карте (patrols.js)
 export function pickArrivalEvent(state) {
-  const r = state.rng.next();
-  const ambushP = Math.min(
-    0.35,
-    0.14 + state.threat * 0.004 + (isNight(state) ? NIGHT_AMBUSH_BONUS : 0),
-  );
-  if (r < ambushP) return { kind: "combat" };
-  if (r < ambushP + 0.14) {
+  if (state.rng.next() < 0.16) {
     const z = currentZone(state);
     const pool = DICE_EVENTS.filter((ev) => !ev.minZone || ev.minZone <= z);
     return { kind: "dice", def: state.rng.pick(pool) };
