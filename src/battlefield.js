@@ -57,6 +57,10 @@ const BIOME_POOLS = {
   forest: ["bush", "bush", "highground"],
   swamp: ["mire", "mire", "bush"],
   mountain: ["highground", "shards", "shards"],
+  autumn_plains: ["bush", "highground"],
+  autumn_forest: ["bush", "bush", "shards"],
+  autumn_mountain: ["highground", "shards", "shards"],
+  autumn_swamp: ["mire", "mire", "bush"],
   ash: ["fire", "shards", "bush"],
   deadwood: ["bush", "mire", "shards"],
   obsidian: ["shards", "highground", "fire"],
@@ -145,10 +149,19 @@ export function getTileMods(combat, side, unit) {
   };
 }
 
-function applyTileDamage(state, side, unit, dmg, kind, msg) {
+function applyTileDamage(state, side, unit, rawDmg, kind, msgFn, resist = 0) {
   const c = state.combat;
+  const r = Math.min(1, Math.max(0, resist));
+  if (r >= 1) {
+    c.log.push({
+      text: `🛡️ ${unit.name} невосприимчив к ${kind === "fire" ? "огню" : "камням"}!`,
+      cls: "cl-heal",
+    });
+    return;
+  }
+  const dmg = r > 0 ? Math.max(1, Math.round(rawDmg * (1 - r))) : rawDmg;
   unit.hp = Math.max(0, unit.hp - dmg);
-  c.log.push({ text: msg, cls: "cl-hit" });
+  c.log.push({ text: msgFn(dmg), cls: "cl-hit" });
   c.pendingTileFx = c.pendingTileFx || [];
   c.pendingTileFx.push({
     uid: side === "hero" ? unit.id : unit.uid,
@@ -166,30 +179,30 @@ function applyTileDamage(state, side, unit, dmg, kind, msg) {
   }
 }
 
-export function onUnitEnterTile(state, side, unit, tier) {
+export function onUnitEnterTile(state, side, unit, tier, resist = 0) {
   if (!unit || unit.hp <= 0) return;
   const t = getTileAt(state.combat, side, unit);
   if (!t) return;
 
   if (t.type === "fire") {
-    const dmg = 3 + tier;
     applyTileDamage(
       state,
       side,
       unit,
-      dmg,
+      3 + tier,
       "fire",
-      `🔥 ${unit.name} попадает в огонь: −${dmg} ОЗ!`,
+      (d) => `🔥 ${unit.name} попадает в огонь: −${d} ОЗ!`,
+      resist,
     );
   } else if (t.type === "shards") {
-    const dmg = 4 + tier;
     applyTileDamage(
       state,
       side,
       unit,
-      dmg,
+      4 + tier,
       "shards",
-      `🪨 ${unit.name} налетает на острые камни: −${dmg} ОЗ!`,
+      (d) => `🪨 ${unit.name} налетает на острые камни: −${d} ОЗ!`,
+      resist,
     );
   } else if (t.type === "mire" && side === "enemy") {
     unit.weakened = true;
@@ -200,22 +213,36 @@ export function onUnitEnterTile(state, side, unit, tier) {
   }
 }
 
-export function onUnitStartTurnTile(state, side, unit, tier) {
+export function onUnitStartTurnTile(state, side, unit, tier, resist = 0) {
   if (!unit || unit.hp <= 0) return;
   const t = getTileAt(state.combat, side, unit);
   if (!t) return;
 
   if (t.type === "fire") {
-    const dmg = 3 + tier;
     applyTileDamage(
       state,
       side,
       unit,
-      dmg,
+      3 + tier,
       "fire",
-      `🔥 Пламя обжигает ${unit.name}: −${dmg} ОЗ!`,
+      (d) => `🔥 Пламя обжигает ${unit.name}: −${d} ОЗ!`,
+      resist,
     );
   }
+}
+
+export function igniteTileAt(state, side, pos, reason = "Пламя") {
+  const c = state.combat;
+  if (!c?.tiles?.[side] || !pos) return false;
+  const k = tileKey(pos.row, pos.col);
+  const cur = c.tiles[side][k];
+  if (cur?.type === "fire" || cur?.type === "mire") return false;
+  c.tiles[side][k] = { type: "fire", ttl: 3 };
+  c.log.push({
+    text: `🔥 ${reason} поджигает клетку!`,
+    cls: "cl-hit",
+  });
+  return true;
 }
 
 export function tickBattlefieldRound(state) {

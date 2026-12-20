@@ -24,6 +24,10 @@ const TILE_HEIGHTS = {
   forest: 11,
   swamp: 6,
   mountain: 24,
+  autumn_plains: 9,
+  autumn_forest: 11,
+  autumn_swamp: 6,
+  autumn_mountain: 24,
   ash: 9,
   deadwood: 11,
   blight: 6,
@@ -370,8 +374,10 @@ export class MapRenderer {
     for (const cell of order) {
       if (count >= 14) break;
       const isZ1Wisp = cell.terrain === "forest" || cell.terrain === "swamp";
-      const isZ2Wisp = cell.terrain === "deadwood" || cell.terrain === "blight";
-      if (!cell.seen || (!isZ1Wisp && !isZ2Wisp)) continue;
+      const isZ2Wisp =
+        cell.terrain === "autumn_forest" || cell.terrain === "autumn_swamp";
+      const isZ3Wisp = cell.terrain === "deadwood" || cell.terrain === "blight";
+      if (!cell.seen || (!isZ1Wisp && !isZ2Wisp && !isZ3Wisp)) continue;
       const h = hash2(cell.q, cell.r);
       const wp = hexToPixel(cell.q, cell.r, this.size);
       const fx = wp.x + Math.sin(time / 1300 + h * 40) * this.size * 0.55;
@@ -382,9 +388,11 @@ export class MapRenderer {
         (0.25 + 0.45 * Math.max(0, Math.sin(time / 300 + h * 80))) * nightness;
       ctx.beginPath();
       ctx.arc(sp.x, sp.y, 1.7 * this.zoom, 0, Math.PI * 2);
-      ctx.fillStyle = isZ2Wisp
+      ctx.fillStyle = isZ3Wisp
         ? `rgba(210,120,255,${a.toFixed(3)})`
-        : `rgba(190,230,120,${a.toFixed(3)})`;
+        : isZ2Wisp
+          ? `rgba(255,175,75,${a.toFixed(3)})`
+          : `rgba(190,230,120,${a.toFixed(3)})`;
       ctx.fill();
       count++;
     }
@@ -440,7 +448,7 @@ export class MapRenderer {
       ctx.stroke();
     }
 
-    // декор: сосны, мёртвые рощи, горные и обсидиановые пики
+    // декор: сосны, осенние рощи, мёртвые деревья, горные/ржавые/обсидиановые пики
     if (cell.terrain === "forest") {
       this.drawPine(
         sp.x - rs * 0.32 + jitter * rs * 0.12,
@@ -448,6 +456,48 @@ export class MapRenderer {
         rs * 0.95,
       );
       this.drawPine(sp.x + rs * 0.3, sp.y + rs * 0.24, rs * 0.68);
+    } else if (cell.terrain === "autumn_forest") {
+      this.drawAutumnTree(
+        sp.x - rs * 0.3 + jitter * rs * 0.12,
+        sp.y + rs * 0.04,
+        rs * 0.9,
+        jitter,
+      );
+      this.drawAutumnTree(
+        sp.x + rs * 0.28,
+        sp.y + rs * 0.24,
+        rs * 0.66,
+        (jitter + 0.37) % 1,
+      );
+    } else if (cell.terrain === "autumn_mountain") {
+      this.drawAutumnPeak(sp, rs, jitter);
+    } else if (cell.terrain === "autumn_swamp") {
+      ctx.globalAlpha = 0.9;
+      ctx.font = `${Math.round(rs * 0.48)}px serif`;
+      ctx.fillText("🍄", sp.x + rs * 0.2, sp.y - rs * 0.12);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "rgba(225, 130, 50, 0.65)";
+      ctx.beginPath();
+      ctx.arc(
+        sp.x - rs * 0.22,
+        sp.y + rs * 0.04,
+        2.2 * this.zoom,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    } else if (cell.terrain === "autumn_plains" && jitter > 0.38) {
+      ctx.fillStyle =
+        jitter > 0.7 ? "rgba(215, 100, 42, 0.55)" : "rgba(232, 175, 62, 0.55)";
+      ctx.beginPath();
+      ctx.arc(
+        sp.x + (jitter - 0.68) * rs * 0.8,
+        sp.y + rs * 0.04,
+        2 * this.zoom,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
     } else if (cell.terrain === "deadwood") {
       this.drawDeadTree(
         sp.x - rs * 0.28 + jitter * rs * 0.12,
@@ -598,6 +648,48 @@ export class MapRenderer {
     ctx.moveTo(x, y - h * 0.56);
     ctx.lineTo(x + h * 0.24, y - h * 0.8);
     ctx.stroke();
+  }
+
+  drawAutumnTree(x, y, h, jitter) {
+    const ctx = this.ctx;
+    ctx.fillStyle = "#3d2618";
+    ctx.fillRect(x - h * 0.07, y - h * 0.38, h * 0.14, h * 0.4);
+    const palette =
+      jitter > 0.66
+        ? ["#a82f24", "#d95b2b"]
+        : jitter > 0.33
+          ? ["#c96420", "#eb9e34"]
+          : ["#b87d1e", "#f0c24c"];
+    ctx.fillStyle = palette[0];
+    ctx.beginPath();
+    ctx.arc(x, y - h * 0.6, h * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = palette[1];
+    ctx.beginPath();
+    ctx.arc(x - h * 0.12, y - h * 0.68, h * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  drawAutumnPeak(sp, rs, jitter) {
+    const ctx = this.ctx;
+    const px = sp.x + (jitter - 0.5) * rs * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(px, sp.y - rs * 0.95);
+    ctx.lineTo(px + rs * 0.5, sp.y + rs * 0.15);
+    ctx.lineTo(px - rs * 0.5, sp.y + rs * 0.15);
+    ctx.closePath();
+    ctx.fillStyle = "#6e5044";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.28)";
+    ctx.lineWidth = Math.max(1, this.zoom);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(px, sp.y - rs * 0.95);
+    ctx.lineTo(px + rs * 0.18, sp.y - rs * 0.58);
+    ctx.lineTo(px - rs * 0.18, sp.y - rs * 0.58);
+    ctx.closePath();
+    ctx.fillStyle = "#d9c2a3";
+    ctx.fill();
   }
 
   drawObsidianPeak(sp, rs, jitter) {

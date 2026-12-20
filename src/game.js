@@ -193,24 +193,32 @@ export class Game {
       s.enteredZone2 = true;
       addLog(
         s,
-        "🌋 Отряд пересекает границу и ступает в Проклятые земли (Уровень 2). Враги опаснее, но и добыча богаче!",
+        "🍂 Отряд ступает в Осенние земли (Уровень 2). Багровая листва кружит над тропами, враги крепче, а добыча богаче!",
         "epic",
       );
-      this.toast("⚠️ Вы вошли в Проклятые земли (Уровень 2)!");
+      this.toast("🍂 Вы вошли в Осенние земли (Уровень 2)!");
+    } else if (cell.zone === 3 && !s.enteredZone3) {
+      s.enteredZone3 = true;
+      addLog(
+        s,
+        "🌋 Отряд пересекает чёрную границу и входит в Проклятые земли (Уровень 3). Цитадель Лича близко!",
+        "epic",
+      );
+      this.toast("⚠️ Вы вошли в Проклятые земли (Уровень 3)!");
     }
     switch (cell.poi) {
       case "town":
         if (!cell.shop) {
-          const z2 = cell.zone === 2;
+          const z = cell.zone || 1;
           const tier = Math.min(
             4,
-            1 + Math.floor((s.turn - 1) / 8) + (z2 ? 1 : 0),
+            1 + Math.floor((s.turn - 1) / 8) + (z === 3 ? 2 : z === 2 ? 1 : 0),
           );
           cell.shop = [
-            rollLootItem(s.rng, tier, z2 ? "rare" : "uncommon"),
-            rollLootItem(s.rng, tier, "rare"),
-            rollLootItem(s.rng, tier, z2 ? "rare" : "uncommon"),
-            rollLootItem(s.rng, tier + 1, z2 ? "rare" : "uncommon"),
+            rollLootItem(s.rng, tier, z >= 2 ? "rare" : "uncommon", z),
+            rollLootItem(s.rng, tier, z === 3 ? "epic" : "rare", z),
+            rollLootItem(s.rng, tier, z >= 2 ? "rare" : "uncommon", z),
+            rollLootItem(s.rng, tier + 1, z >= 2 ? "rare" : "uncommon", z),
           ];
         }
         s.phase = "town";

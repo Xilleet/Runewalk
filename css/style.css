@@ -920,15 +920,20 @@ kbd {
   font-weight: 600;
 }
 
-/* ---------- Зона 2: арены и подсказка тайла ---------- */
-.battle-stage.biome-ash      { background: radial-gradient(900px 420px at 50% 45%, #342429 0%, #120d10 75%); }
-.battle-stage.biome-deadwood { background: radial-gradient(900px 420px at 50% 45%, #281e30 0%, #0e0b14 75%); }
-.battle-stage.biome-obsidian { background: radial-gradient(900px 420px at 50% 45%, #2e2938 0%, #100e16 75%); }
-.battle-stage.biome-blight   { background: radial-gradient(900px 420px at 50% 45%, #27301b 0%, #0f130c 75%); }
+/* ---------- Зоны 2 (Осень) и 3 (Проклятые земли): арены и подсказка тайла ---------- */
+.battle-stage.biome-autumn_plains   { background: radial-gradient(900px 420px at 50% 45%, #47361e 0%, #17110a 75%); }
+.battle-stage.biome-autumn_forest   { background: radial-gradient(900px 420px at 50% 45%, #452319 0%, #160c09 75%); }
+.battle-stage.biome-autumn_mountain { background: radial-gradient(900px 420px at 50% 45%, #3d2c24 0%, #140f0c 75%); }
+.battle-stage.biome-autumn_swamp    { background: radial-gradient(900px 420px at 50% 45%, #3c3219 0%, #120f09 75%); }
+.battle-stage.biome-ash             { background: radial-gradient(900px 420px at 50% 45%, #342429 0%, #120d10 75%); }
+.battle-stage.biome-deadwood        { background: radial-gradient(900px 420px at 50% 45%, #281e30 0%, #0e0b14 75%); }
+.battle-stage.biome-obsidian        { background: radial-gradient(900px 420px at 50% 45%, #2e2938 0%, #100e16 75%); }
+.battle-stage.biome-blight          { background: radial-gradient(900px 420px at 50% 45%, #27301b 0%, #0f130c 75%); }
 
 #tile-tip .tip-zone { font-size: 10.5px; margin: 2px 0; font-weight: 600; }
 #tile-tip .tip-zone.z1 { color: var(--green); }
-#tile-tip .tip-zone.z2 { color: #d69bf0; }
+#tile-tip .tip-zone.z2 { color: #e8a856; }
+#tile-tip .tip-zone.z3 { color: #d69bf0; }
 
 /* ---------- Особые клетки боевой сетки ---------- */
 .grid-empty.has-tile {

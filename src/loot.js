@@ -90,27 +90,42 @@ function mergeBonus(dst, src) {
   }
 }
 
-export function rollLootItem(rng, tier = 1, minRarity = "common") {
+export function rollLootItem(rng, tier = 1, minRarity = "common", zone = 1) {
   const rarity = rollRarity(rng, tier, minRarity);
   if (rarity === "legendary") {
-    const u = rng.pick(UNIQUES);
+    const uPool = UNIQUES.filter((u) => !u.minZone || u.minZone <= zone);
+    const u = rng.pick(uPool);
     return {
       ...u,
       stats: u.stats ? { ...u.stats } : undefined,
+      affixes: [],
       uid: "it" + ++lootUid,
     };
   }
 
   const meta = RARITIES[rarity];
   const slot = rng.pick(["weapon", "weapon", "armor", "trinket"]);
-  const bases =
+  const rawBases =
     slot === "weapon"
-      ? Object.entries(WEAPONS).filter(([k]) => k !== "rusty")
+      ? Object.entries(WEAPONS).filter(
+          ([k, b]) => k !== "rusty" && (!b.minZone || b.minZone <= zone),
+        )
       : slot === "armor"
-        ? Object.entries(ARMORS).filter(([k]) => k !== "none")
-        : Object.entries(TRINKETS);
+        ? Object.entries(ARMORS).filter(
+            ([k, b]) => k !== "none" && (!b.minZone || b.minZone <= zone),
+          )
+        : Object.entries(TRINKETS).filter(
+            ([, b]) => !b.minZone || b.minZone <= zone,
+          );
 
-  const [baseId, base] = rng.pick(bases);
+  const weightedBases = [];
+  for (const entry of rawBases) {
+    const mz = entry[1].minZone || 1;
+    const w = mz === zone && zone >= 2 ? 3 : mz >= 2 ? 2 : 1;
+    for (let i = 0; i < w; i++) weightedBases.push(entry);
+  }
+
+  const [baseId, base] = rng.pick(weightedBases);
   const item = {
     uid: "it" + ++lootUid,
     baseId,
@@ -119,6 +134,7 @@ export function rollLootItem(rng, tier = 1, minRarity = "common") {
     emoji: base.emoji,
     name: base.name,
     price: Math.round((base.price || 25) * meta.priceMult),
+    affixes: [],
   };
 
   if (slot === "weapon") {
@@ -127,22 +143,49 @@ export function rollLootItem(rng, tier = 1, minRarity = "common") {
       base.dmg[0] + Math.floor(meta.power / 2),
       base.dmg[1] + meta.power,
     ];
-    if (base.crit) item.crit = base.crit;
-    if (base.pierce) item.pierce = base.pierce;
-    if (base.cleave) item.cleave = base.cleave;
+    for (const k of [
+      "crit",
+      "pierce",
+      "cleave",
+      "acc",
+      "ignite",
+      "knockback",
+      "focusGain",
+    ]) {
+      if (base[k]) item[k] = base[k];
+    }
   } else if (slot === "armor") {
     item.def = (base.def || 0) + Math.ceil(meta.power / 2);
-    if (base.eva) item.eva = base.eva;
-    if (base.hpBonus) item.hpBonus = base.hpBonus;
+    for (const k of [
+      "eva",
+      "hpBonus",
+      "thorns",
+      "focusBonus",
+      "hazardResist",
+    ]) {
+      if (base[k]) item[k] = base[k];
+    }
   } else {
     mergeBonus(item, base.bonus || {});
   }
 
-  // Накидываем процедурные аффиксы по редкости
+  // Накидываем процедурные аффиксы по редкости и зоне
   const affixPool = rng.shuffle(
-    AFFIXES.filter((a) => !a.slots || a.slots.includes(slot)),
+    AFFIXES.filter(
+      (a) =>
+        (!a.slots || a.slots.includes(slot)) &&
+        (!a.minZone || a.minZone <= zone),
+    ),
   );
   const chosen = affixPool.slice(0, meta.affixes);
+  item.affixes = chosen.map((af) => ({
+    prefix: af.prefix,
+    suffix: af.suffix,
+    slots: af.slots ? [...af.slots] : null,
+    bonus: af.bonus.stats
+      ? { ...af.bonus, stats: { ...af.bonus.stats } }
+      : { ...af.bonus },
+  }));
   for (const af of chosen) {
     mergeBonus(item, af.bonus);
   }
@@ -153,7 +196,6 @@ export function rollLootItem(rng, tier = 1, minRarity = "common") {
 
   return item;
 }
-
 export function swapEquip(hero, newRef) {
   const newItem = getItem(newRef);
   const slot =
@@ -182,6 +224,19 @@ export function swapEquip(hero, newRef) {
     hero.hp = Math.min(
       hero.maxHp,
       Math.max(1, hero.hp - oldHpBonus + newHpBonus),
+    );
+  }
+
+  const oldFocusBonus = oldItem?.focusBonus || 0;
+  const newFocusBonus = newItem.focusBonus || 0;
+  if (oldFocusBonus || newFocusBonus) {
+    const curMax = hero.maxFocus ?? 3;
+    const curF = hero.focus ?? curMax;
+    const nextMax = Math.max(1, curMax - oldFocusBonus + newFocusBonus);
+    hero.maxFocus = nextMax;
+    hero.focus = Math.min(
+      nextMax,
+      Math.max(0, curF - oldFocusBonus + newFocusBonus),
     );
   }
 
@@ -217,6 +272,25 @@ export function itemDesc(ref) {
   if (item.regen) parts.push(`+${item.regen} ОЗ после боя`);
   if (item.goldBonus)
     parts.push(`+${Math.round(item.goldBonus * 100)}% золота`);
+  if (item.ignite)
+    parts.push(`поджог ${Math.round(Math.min(1, item.ignite) * 100)}%`);
+  if (item.knockback)
+    parts.push(
+      item.knockback >= 1
+        ? "отбрасывание при крите"
+        : `отбрасывание при крите (${Math.round(item.knockback * 100)}%)`,
+    );
+  if (item.hazardResist)
+    parts.push(
+      item.hazardResist >= 1
+        ? "иммунитет к огню/камням"
+        : `−${Math.round(item.hazardResist * 100)}% урона от огня/камней`,
+    );
+  if (item.focusGain)
+    parts.push(
+      `+1 ⚡ при крите/убийстве (${Math.round(Math.min(1, item.focusGain) * 100)}%)`,
+    );
+  if (item.focusBonus) parts.push(`+${item.focusBonus} макс. Фокус`);
   return parts.join(" · ") || "без эффектов";
 }
 
@@ -227,6 +301,10 @@ const CMP_PCT_FIELDS = [
   ["lifesteal", "вампиризм"],
   ["cleave", "рассечение"],
   ["stun", "оглушение"],
+  ["ignite", "поджог"],
+  ["knockback", "отбрасывание"],
+  ["hazardResist", "защ. от огня/камней"],
+  ["focusGain", "шанс +⚡"],
   ["goldBonus", "золото"],
 ];
 
@@ -237,6 +315,7 @@ const CMP_INT_FIELDS = [
   ["pierce", "пробитие"],
   ["thorns", "шипы"],
   ["regen", "реген ОЗ"],
+  ["focusBonus", "макс. Фокус"],
 ];
 
 export function compareItems(newRef, oldRef) {

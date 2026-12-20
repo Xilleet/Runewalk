@@ -11,7 +11,7 @@ import {
 } from "./data.js";
 import { addLog, gainXp, partyAlive, isNight } from "./state.js";
 import { rollLootItem } from "./loot.js";
-import { enemyTier } from "./combat.js";
+import { enemyTier, currentZone } from "./combat.js";
 
 // Что случается, когда отряд встаёт на пустую клетку суши
 export function pickArrivalEvent(state) {
@@ -87,10 +87,12 @@ export function chestLoot(state) {
     "focus_crystal",
   ]);
   const xp = 12;
+  const z = currentZone(state);
   const item = rollLootItem(
     state.rng,
     Math.min(3, enemyTier(state) + 1),
-    "rare",
+    z === 3 ? "epic" : "rare",
+    z,
   );
 
   state.gold += gold;

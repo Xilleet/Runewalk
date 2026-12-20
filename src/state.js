@@ -17,7 +17,7 @@ import {
 } from "./data.js";
 import { sfx } from "./sfx.js";
 import { syncLootUid } from "./loot.js";
-import { generateMap, applyZones } from "./mapgen.js";
+import { generateMap } from "./mapgen.js";
 import { SAVE_KEY, SAVE_VERSION, MIN_SAVE_VERSION } from "./version.js";
 
 export { SAVE_KEY };
@@ -68,7 +68,7 @@ export function makeHero(classId, rng, idx) {
 
 export function newGameState(seedStr) {
   const rng = makeRng(seedStr);
-  const map = generateMap(rng, 9);
+  const map = generateMap(rng, 12);
   const party = ["warrior", "ranger", "mage"].map((c, i) =>
     makeHero(c, rng, i),
   );
@@ -208,12 +208,6 @@ export function deserializeState(json) {
     townKey: null,
     phase: "explore",
   };
-
-  // Миграция v1 -> v2: доразмечаем Зону 2 на старых картах
-  const hasZone2 = [...state.map.cells.values()].some((c) => c.zone === 2);
-  if (!hasZone2 && state.map.start) {
-    applyZones(state.map.cells, state.map.start);
-  }
 
   state.stash = state.stash || [];
   for (const h of state.party) {

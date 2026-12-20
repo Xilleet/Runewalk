@@ -85,6 +85,25 @@ const PRESETS = {
       },
     },
   },
+  leaves: {
+    background: { opacity: 0 },
+    fullScreen: { enable: false },
+    fpsLimit: 60,
+    particles: {
+      number: { value: 34, density: { enable: true } },
+      color: { value: ["#d96a2b", "#c93b2b", "#e8a838", "#a84420"] },
+      shape: { type: "circle" },
+      opacity: { value: { min: 0.35, max: 0.85 } },
+      size: { value: { min: 2, max: 4.2 } },
+      move: {
+        enable: true,
+        speed: { min: 0.7, max: 1.5 },
+        direction: "bottom-right",
+        random: true,
+        outModes: "out",
+      },
+    },
+  },
 };
 
 export async function setParticleMode(mode) {

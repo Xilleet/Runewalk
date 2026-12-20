@@ -6,5 +6,5 @@
 // ============================================================
 
 export const SAVE_KEY = "royal-quest-save-v1";
-export const SAVE_VERSION = 3;
-export const MIN_SAVE_VERSION = 1;
+export const SAVE_VERSION = 4;
+export const MIN_SAVE_VERSION = 4;

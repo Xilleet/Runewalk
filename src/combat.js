@@ -5,7 +5,7 @@
 
 import {
   ENEMIES,
-  AMBUSH_POOLS,
+  ZONE_POOLS,
   NIGHT_UNDEAD_BONUS,
   CONSUMABLES,
   SKILLS,
@@ -20,6 +20,7 @@ import {
   onUnitStartTurnTile,
   tickBattlefieldRound,
   igniteBushesAt,
+  igniteTileAt,
   extinguishTileAt,
 } from "./battlefield.js";
 
@@ -34,7 +35,10 @@ export function currentZone(state) {
 
 export function enemyTier(state) {
   const base = Math.min(3, 1 + Math.floor((state.turn - 1) / 8));
-  return currentZone(state) === 2 ? Math.min(4, Math.max(3, base + 1)) : base;
+  const z = currentZone(state);
+  if (z === 3) return Math.min(4, Math.max(3, base + 1));
+  if (z === 2) return Math.min(3, Math.max(2, base));
+  return Math.min(2, base);
 }
 
 export function makeEnemy(id, rng, tier, empowered = false, night = false) {
@@ -67,19 +71,26 @@ export function makeEnemy(id, rng, tier, empowered = false, night = false) {
 }
 
 export function pickAmbush(state) {
+  const z = currentZone(state);
   const tier = enemyTier(state);
-  const pool = AMBUSH_POOLS[tier];
+  const zPool = ZONE_POOLS[z] || ZONE_POOLS[1];
+  const isLate =
+    (z === 1 && tier >= 2) || (z === 2 && tier >= 3) || (z === 3 && tier >= 4);
+  const pool = isLate ? zPool.late : zPool.early;
   const count =
-    tier === 1 ? state.rng.int(1, 2) : tier === 2 ? 2 : state.rng.int(2, 3);
+    z === 1 && tier === 1
+      ? state.rng.int(1, 2)
+      : z === 3
+        ? state.rng.int(2, 3)
+        : 2;
   return Array.from({ length: count }, () => state.rng.pick(pool));
 }
 
 export function dungeonGuardians(state) {
-  const tier = Math.min(4, enemyTier(state) + 1);
-  const pool = AMBUSH_POOLS[tier];
-  return Array.from({ length: currentZone(state) === 2 ? 3 : 2 }, () =>
-    state.rng.pick(pool),
-  );
+  const z = currentZone(state);
+  const zPool = ZONE_POOLS[z] || ZONE_POOLS[1];
+  const count = z === 3 ? 3 : z === 2 ? state.rng.int(2, 3) : 2;
+  return Array.from({ length: count }, () => state.rng.pick(zPool.dungeon));
 }
 
 const FRONT_ENEMIES = new Set([
@@ -88,6 +99,10 @@ const FRONT_ENEMIES = new Set([
   "goblin",
   "skeleton",
   "bandit",
+  "boar",
+  "stag",
+  "leshy",
+  "reaver",
   "troll",
   "ghoul",
   "gargoyle",
@@ -260,6 +275,18 @@ function rollEnemyIntent(state, enemy) {
     type = r < 0.3 ? "guard" : r < 0.55 ? "heavy" : "attack";
   } else if (enemy.id === "cultist") {
     type = r < 0.35 ? "aoe" : r < 0.6 ? "heavy" : "attack";
+  } else if (enemy.id === "boar") {
+    type = r < 0.4 ? "heavy" : "attack";
+  } else if (enemy.id === "crow") {
+    type = r < 0.25 ? "aoe" : r < 0.4 ? "heavy" : "attack";
+  } else if (enemy.id === "stag") {
+    type = r < 0.3 ? "heavy" : r < 0.45 ? "guard" : "attack";
+  } else if (enemy.id === "leshy") {
+    type = r < 0.38 ? "guard" : r < 0.68 ? "heavy" : "attack";
+  } else if (enemy.id === "bog_witch") {
+    type = r < 0.35 ? "aoe" : r < 0.6 ? "heavy" : "attack";
+  } else if (enemy.id === "reaver") {
+    type = r < 0.32 ? "heavy" : r < 0.52 ? "guard" : "attack";
   } else if (enemy.id === "death_knight") {
     type = r < 0.35 ? "heavy" : r < 0.5 ? "guard" : "attack";
   }
@@ -398,7 +425,9 @@ function startUnitTurn(state, u) {
       if (u.ref.cds[k] > 0) u.ref.cds[k]--;
     }
   }
-  onUnitStartTurnTile(state, u.kind, u.ref, enemyTier(state));
+  const resist =
+    u.kind === "hero" ? heroCombatStats(u.ref).hazardResist || 0 : 0;
+  onUnitStartTurnTile(state, u.kind, u.ref, enemyTier(state), resist);
 }
 
 function buildOrder(state) {
@@ -481,6 +510,11 @@ export function heroCombatStats(h) {
     thorns: sum("thorns"),
     goldBonus: sum("goldBonus"),
     regen: sum("regen"),
+    ignite: sum("ignite"),
+    knockback: sum("knockback"),
+    hazardResist: sum("hazardResist"),
+    focusGain: sum("focusGain"),
+    focusBonus: sum("focusBonus"),
   };
 }
 
@@ -528,6 +562,7 @@ export function performAttack(state, attacker, target, opts = {}) {
     killed: false,
     healed: 0,
     stunned: false,
+    focusGained: 0,
     splash: [],
     thornsDmg: 0,
     covered: cover.covered,
@@ -579,6 +614,78 @@ export function performAttack(state, attacker, target, opts = {}) {
       target.ref.stunned = true;
       target.ref.intent = { type: "stunned" };
       result.stunned = true;
+    }
+
+    // Пиромантический аффикс: поджог клетки цели
+    if (
+      attacker.kind === "hero" &&
+      target.kind === "enemy" &&
+      a.ignite > 0 &&
+      rng.chance(Math.min(1, a.ignite))
+    ) {
+      igniteTileAt(state, "enemy", target.ref.grid, "Пламя оружия");
+    }
+
+    // Таранный аффикс: отбрасывание при крите
+    if (
+      result.crit &&
+      !result.killed &&
+      !opts.noKnockback &&
+      attacker.kind === "hero" &&
+      target.kind === "enemy" &&
+      target.ref.grid?.row === 0 &&
+      a.knockback > 0 &&
+      rng.chance(Math.min(1, a.knockback))
+    ) {
+      const col = target.ref.grid.col;
+      const back = c.enemies.find(
+        (e) => e.hp > 0 && e.grid?.row === 1 && e.grid?.col === col,
+      );
+      if (!back) {
+        moveUnitToCell(c.enemies, target.ref, 1, col);
+        c.log.push({
+          text: `💥 Крит отбрасывает ${target.ref.name} в тыл!`,
+          cls: "cl-hit",
+        });
+        onUnitEnterTile(state, "enemy", target.ref, enemyTier(state));
+        if (target.ref.hp <= 0) result.killed = true;
+      } else {
+        const colDmg = 3 + enemyTier(state);
+        target.ref.hp = Math.max(0, target.ref.hp - colDmg);
+        back.hp = Math.max(0, back.hp - colDmg);
+        result.dmg += colDmg;
+        result.splash.push({
+          uid: back.uid,
+          dmg: colDmg,
+          killed: back.hp <= 0,
+          name: back.name,
+        });
+        if (target.ref.hp <= 0) result.killed = true;
+        c.log.push({
+          text: `💥 Крит сталкивает ${target.ref.name} с ${back.name} (−${colDmg} ОЗ обоим)!`,
+          cls: "cl-hit",
+        });
+        if (back.hp <= 0) {
+          c.log.push({ text: `☠️ ${back.name} повержен!`, cls: "cl-death" });
+          addLog(state, `☠️ ${back.name} повержен!`, "good");
+        }
+      }
+    }
+
+    // Фокусный аффикс: шанс вернуть +1 Фокуса при крите или убийстве
+    if (
+      attacker.kind === "hero" &&
+      a.focusGain > 0 &&
+      (result.crit || result.killed) &&
+      (attacker.ref.focus ?? 0) < (attacker.ref.maxFocus ?? 3) &&
+      rng.chance(Math.min(1, a.focusGain))
+    ) {
+      attacker.ref.focus = (attacker.ref.focus ?? 0) + 1;
+      result.focusGained = 1;
+      c.log.push({
+        text: `⚡ ${attacker.ref.name} восстанавливает +1 Фокуса!`,
+        cls: "cl-heal",
+      });
     }
 
     // Рассечение (урон остальным врагам только от обычной атаки оружием)
@@ -712,14 +819,25 @@ export function performSkill(
       text: `🧱 ${hero.name} занимает Оплот${movedTo ? ` перед ${movedTo.name}` : ""}: защита ×2${heal > 0 ? `, +${heal} ОЗ` : ""}.`,
       cls: "cl-heal",
     });
-    onUnitEnterTile(state, "hero", hero, enemyTier(state));
+    onUnitEnterTile(
+      state,
+      "hero",
+      hero,
+      enemyTier(state),
+      heroCombatStats(hero).hazardResist || 0,
+    );
     return { hit: true, healed: heal };
   }
 
   const target = { kind: "enemy", ref: targetEnemy };
   let opts = {};
   if (skillId === "shield_bash")
-    opts = { dmgMult: 0.85, accBonus: 0.1, noCleave: true };
+    opts = {
+      dmgMult: 0.85,
+      accBonus: 0.1,
+      noCleave: true,
+      noKnockback: true,
+    };
   else if (skillId === "harpoon")
     opts = { dmgMult: 0.85, accBonus: 0.1, ignoreCover: true, noCleave: true };
   else if (skillId === "snipe")
@@ -888,7 +1006,8 @@ export function performMove(state, unitWrapper, row, col) {
     text: `👣 ${unit.name} переходит в ${row === 0 ? "авангард" : "тыл"}${tile ? ` (${tile.meta.emoji} ${tile.meta.name})` : ""}.`,
     cls: "cl-heal",
   });
-  onUnitEnterTile(state, side, unit, enemyTier(state));
+  const resist = side === "hero" ? heroCombatStats(unit).hazardResist || 0 : 0;
+  onUnitEnterTile(state, side, unit, enemyTier(state), resist);
 }
 
 export function executeEnemyTurn(state, enemy) {
@@ -984,16 +1103,17 @@ export function combatRewards(state) {
 
   const items = [];
   const tier = enemyTier(state);
-  const z2 = currentZone(state) === 2;
+  const z = currentZone(state);
   const gearChance = Math.min(
     0.92,
-    (z2 ? 0.5 : 0.35) + c.enemies.length * 0.14,
+    (z === 3 ? 0.58 : z === 2 ? 0.45 : 0.35) + c.enemies.length * 0.14,
   );
   if (state.rng.chance(gearChance)) {
     const it = rollLootItem(
       state.rng,
       tier,
-      z2 || tier >= 3 ? "uncommon" : "common",
+      z === 3 ? "rare" : z === 2 || tier >= 3 ? "uncommon" : "common",
+      z,
     );
     state.stash.push(it);
     items.push(it);

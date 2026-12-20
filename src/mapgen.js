@@ -8,6 +8,13 @@ import { hexesInRadius, hexKey, hexNeighbors, hexDist } from "./hex.js";
 import { TOWN_NAMES } from "./data.js";
 
 export const ZONE2_TERRAIN = {
+  plains: "autumn_plains",
+  forest: "autumn_forest",
+  mountain: "autumn_mountain",
+  swamp: "autumn_swamp",
+};
+
+export const ZONE3_TERRAIN = {
   plains: "ash",
   forest: "deadwood",
   mountain: "obsidian",
@@ -21,18 +28,24 @@ export function applyZones(cells, start) {
       maxD = Math.max(maxD, hexDist(c.q, c.r, start.q, start.r));
     }
   }
-  const z1Radius = Math.max(5, Math.floor(maxD * 0.48));
+  const z1Max = Math.max(5, Math.floor(maxD * 0.34));
+  const z2Max = Math.max(z1Max + 4, Math.floor(maxD * 0.68));
   for (const c of cells.values()) {
     const ds = hexDist(c.q, c.r, start.q, start.r);
-    c.zone = ds <= z1Radius ? 1 : 2;
-    if (c.zone === 2 && ZONE2_TERRAIN[c.terrain]) {
-      c.terrain = ZONE2_TERRAIN[c.terrain];
+    if (ds <= z1Max) {
+      c.zone = 1;
+    } else if (ds <= z2Max) {
+      c.zone = 2;
+      if (ZONE2_TERRAIN[c.terrain]) c.terrain = ZONE2_TERRAIN[c.terrain];
+    } else {
+      c.zone = 3;
+      if (ZONE3_TERRAIN[c.terrain]) c.terrain = ZONE3_TERRAIN[c.terrain];
     }
   }
   return maxD;
 }
 
-export function generateMap(rng, radius = 9) {
+export function generateMap(rng, radius = 12) {
   const cells = new Map();
   for (const [q, r] of hexesInRadius(radius)) {
     cells.set(hexKey(q, r), {
@@ -92,14 +105,16 @@ export function generateMap(rng, radius = 9) {
 
   // --- Старт в юго-западном углу, Босс — на противоположном краю ---
   const land = [...reachable].map((k) => cells.get(k));
+  const cornerQ = -Math.round(radius * 0.67);
+  const cornerR = Math.round(radius * 0.33);
   const start =
     pickCell(
       land,
       (c) => {
         const dc = hexDist(c.q, c.r, 0, 0);
-        return dc >= 4 && dc <= radius - 2;
+        return dc >= Math.max(4, radius - 5) && dc <= radius - 2;
       },
-      (c) => hexDist(c.q, c.r, -6, 3),
+      (c) => hexDist(c.q, c.r, cornerQ, cornerR),
       rng,
     ) || land[0];
   start.terrain = "plains";
@@ -119,7 +134,8 @@ export function generateMap(rng, radius = 9) {
   // Делим карту на Зону 1 (угол старта) и Зону 2 (остальная территория к Цитадели)
   applyZones(cells, start);
 
-  boss.terrain = boss.zone === 2 ? "ash" : "plains";
+  boss.terrain =
+    boss.zone === 3 ? "ash" : boss.zone === 2 ? "autumn_plains" : "plains";
   boss.poi = "boss";
 
   const taken = [start, boss];
@@ -134,7 +150,8 @@ export function generateMap(rng, radius = 9) {
       if (!cand.length) cand = land.filter((c) => !c.poi && zoneFilter(c));
       if (!cand.length) return;
       const c = rng.pick(cand);
-      c.terrain = c.zone === 2 ? "ash" : "plains";
+      c.terrain =
+        c.zone === 3 ? "ash" : c.zone === 2 ? "autumn_plains" : "plains";
       c.poi = poi;
       if (nameFn) c.name = nameFn(i);
       taken.push(c);
@@ -143,24 +160,27 @@ export function generateMap(rng, radius = 9) {
 
   placePoi(
     "town",
-    1,
-    (c) => c.zone === 1 && hexDist(c.q, c.r, start.q, start.r) >= 4,
-    3,
-    () => TOWN_NAMES[1],
+    2,
+    (c) => c.zone === 2,
+    4,
+    (i) => TOWN_NAMES[1 + i],
   );
   placePoi(
     "town",
     1,
-    (c) => c.zone === 2 && hexDist(c.q, c.r, boss.q, boss.r) >= 3,
+    (c) => c.zone === 3 && hexDist(c.q, c.r, boss.q, boss.r) >= 3,
     4,
-    () => TOWN_NAMES[2],
+    () => TOWN_NAMES[3],
   );
   placePoi("dungeon", 2, (c) => c.zone === 1, 2);
   placePoi("dungeon", 2, (c) => c.zone === 2, 3);
+  placePoi("dungeon", 2, (c) => c.zone === 3, 3);
   placePoi("shrine", 2, (c) => c.zone === 1, 2);
   placePoi("shrine", 2, (c) => c.zone === 2, 3);
+  placePoi("shrine", 2, (c) => c.zone === 3, 3);
   placePoi("lore", 2, (c) => c.zone === 1, 2);
-  placePoi("lore", 2, (c) => c.zone === 2, 2);
+  placePoi("lore", 2, (c) => c.zone === 2, 3);
+  placePoi("lore", 2, (c) => c.zone === 3, 3);
 
   // Служебные поля шума больше не нужны
   for (const c of cells.values()) {

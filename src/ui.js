@@ -128,10 +128,15 @@ export function createView(game) {
     openLoot,
     openHelp: () => openLocal("help", helpHtml()),
   };
-  const touchesOtherZone = (s, q, r, otherZone) =>
+  const touchesZone3 = (s, q, r) =>
     hexNeighbors(q, r).some(([nq, nr]) => {
       const n = s.map.cells.get(hexKey(nq, nr));
-      return n && n.terrain !== "water" && n.zone === otherZone;
+      return n && n.terrain !== "water" && n.zone === 3;
+    });
+  const touchesNotZone3 = (s, q, r) =>
+    hexNeighbors(q, r).some(([nq, nr]) => {
+      const n = s.map.cells.get(hexKey(nq, nr));
+      return n && n.terrain !== "water" && n.zone !== 3;
     });
 
   const desiredTrack = () => {
@@ -139,13 +144,13 @@ export function createView(game) {
     if (s.phase === "combat") return s.combat?.boss ? "boss" : "combat";
     const cell = s.map.cells.get(hexKey(s.pos.q, s.pos.r));
     if (s.phase === "town") {
-      if (cell) exploreTrack = cell.zone === 2 ? "explore2" : "explore";
+      if (cell) exploreTrack = cell.zone === 3 ? "explore2" : "explore";
       return "town";
     }
     if (!game.moving && cell) {
-      if (cell.zone === 2 && !touchesOtherZone(s, s.pos.q, s.pos.r, 1)) {
+      if (cell.zone === 3 && !touchesNotZone3(s, s.pos.q, s.pos.r)) {
         exploreTrack = "explore2";
-      } else if (cell.zone === 1 && !touchesOtherZone(s, s.pos.q, s.pos.r, 2)) {
+      } else if (cell.zone !== 3 && !touchesZone3(s, s.pos.q, s.pos.r)) {
         exploreTrack = "explore";
       }
     }
@@ -185,7 +190,8 @@ export function createView(game) {
       setParticleMode(b === "boss" || b === "dungeon" ? "sparks" : "ash");
     } else {
       const cell = s.map.cells.get(`${s.pos.q},${s.pos.r}`);
-      if (cell?.zone === 2) setParticleMode("ash");
+      if (cell?.zone === 3) setParticleMode("ash");
+      else if (cell?.zone === 2) setParticleMode("leaves");
       else if (cell?.terrain === "mountain") setParticleMode("snow");
       else if (s.turn >= 28 || s.bossEmpowered) setParticleMode("ash");
       else if (cell?.terrain === "forest" || cell?.terrain === "swamp")
@@ -523,6 +529,26 @@ export function createView(game) {
           a: [0.16, 0.24, 0.36],
           b: [0.22, 0.26, 0.34],
           strength: 0.22,
+        },
+        autumn_plains: {
+          a: [0.36, 0.24, 0.12],
+          b: [0.28, 0.18, 0.1],
+          strength: 0.24,
+        },
+        autumn_forest: {
+          a: [0.36, 0.16, 0.1],
+          b: [0.24, 0.1, 0.08],
+          strength: 0.28,
+        },
+        autumn_mountain: {
+          a: [0.34, 0.22, 0.16],
+          b: [0.22, 0.14, 0.12],
+          strength: 0.26,
+        },
+        autumn_swamp: {
+          a: [0.32, 0.24, 0.1],
+          b: [0.2, 0.16, 0.08],
+          strength: 0.32,
         },
         ash: { a: [0.32, 0.14, 0.16], b: [0.18, 0.12, 0.22], strength: 0.34 },
         deadwood: {
@@ -901,6 +927,7 @@ export function createView(game) {
             ev.crit ? "crit" : "dmg",
           );
           if (ev.healed) spawnFloat(ev.a, `+${ev.healed} ОЗ`, "heal");
+          if (ev.focusGained) spawnFloat(ev.a, `+${ev.focusGained} ⚡`, "crit");
           if (ev.stunned) spawnFloat(ev.t, "💫 Оглушён!", "crit");
           if (ev.thornsDmg) {
             pulseClass(ev.a, "fx-hit", 380);
@@ -1593,9 +1620,11 @@ export function createView(game) {
       ];
       if (cell.terrain !== "water") {
         parts.push(
-          cell.zone === 2
-            ? `<div class="tip-zone z2">⚠️ Проклятые земли (Ур. 2)</div>`
-            : `<div class="tip-zone z1">Пограничье (Ур. 1)</div>`,
+          cell.zone === 3
+            ? `<div class="tip-zone z3">⚠️ Проклятые земли (Ур. 3)</div>`
+            : cell.zone === 2
+              ? `<div class="tip-zone z2">🍂 Осенние земли (Ур. 2)</div>`
+              : `<div class="tip-zone z1">Пограничье (Ур. 1)</div>`,
         );
       }
       if (cell.poi)
@@ -1647,7 +1676,7 @@ export function createView(game) {
     const cell = game.state.map.cells.get(
       hexKey(game.state.pos.q, game.state.pos.r),
     );
-    exploreTrack = cell?.zone === 2 ? "explore2" : "explore";
+    exploreTrack = cell?.zone === 3 ? "explore2" : "explore";
     hide3dDice();
     if (stopBattleShader) {
       stopBattleShader();
