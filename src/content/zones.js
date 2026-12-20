@@ -32,6 +32,7 @@ export const ZONES = {
     tier: { min: 1, max: 2, bonus: 0 },
     ambush: { lateTier: 2, earlyCount: [1, 2], lateCount: [2, 2] },
     dungeonCount: [2, 2],
+    patrolLimit: 3,
     music: { explore: "explore", combat: "combat" },
     mapParticles: null,
     hasForge: false,
@@ -59,6 +60,7 @@ export const ZONES = {
     tier: { min: 2, max: 3, bonus: 0 },
     ambush: { lateTier: 3, earlyCount: [2, 2], lateCount: [2, 2] },
     dungeonCount: [2, 3],
+    patrolLimit: 3,
     music: { explore: "explore_autumn", combat: "combat_autumn" },
     mapParticles: "leaves",
     hasForge: true,
@@ -91,6 +93,7 @@ export const ZONES = {
     tier: { min: 3, max: 4, bonus: 1 },
     ambush: { lateTier: 4, earlyCount: [2, 3], lateCount: [2, 3] },
     dungeonCount: [3, 3],
+    patrolLimit: 2,
     music: { explore: "explore2", combat: "combat" },
     mapParticles: "ash",
     hasForge: true,
@@ -100,12 +103,60 @@ export const ZONES = {
       night: { a: [0.22, 0.08, 0.28], b: [0.36, 0.1, 0.24], strength: 0.46 },
     },
     entry: {
-      log: "🌋 Отряд пересекает чёрную границу и входит в Проклятые земли (Уровень 3). Цитадель Лича близко!",
+      log: "🌋 Отряд пересекает чёрную границу и входит в Проклятые земли (Уровень 3). За ними лежат ледяные рубежи Цитадели.",
       toast: "⚠️ Вы вошли в Проклятые земли (Уровень 3)!",
       cls: "epic",
     },
   },
+  4: {
+    name: "Морозный предел",
+    tip: { cls: "z4", label: "❄️ Морозный предел (Ур. 4)" },
+    terrainMap: {
+      plains: "snow_plains",
+      forest: "snow_forest",
+      mountain: "snow_mountain",
+      swamp: "frozen_lake",
+    },
+    poiTerrain: "snow_plains",
+    pools: {
+      early: ["frost_wolf", "draugr_archer", "blizzard_wraith"],
+      late: [
+        "frost_wolf",
+        "frost_golem",
+        "cryomancer",
+        "draugr_archer",
+        "blizzard_wraith",
+        "frost_giant",
+      ],
+      dungeon: ["frost_golem", "cryomancer", "draugr_archer", "frost_giant"],
+    },
+    tier: { min: 4, max: 5, bonus: 1 },
+    ambush: { lateTier: 5, earlyCount: [2, 3], lateCount: [3, 3] },
+    dungeonCount: [3, 3],
+    patrolLimit: 2,
+    music: { explore: "explore2", combat: "combat" },
+    mapParticles: "snow",
+    hasForge: true,
+    fog: {
+      day: { a: [0.42, 0.56, 0.72], b: [0.3, 0.42, 0.58], strength: 0.22 },
+      dusk: { a: [0.34, 0.42, 0.62], b: [0.24, 0.3, 0.5], strength: 0.32 },
+      night: { a: [0.14, 0.22, 0.44], b: [0.08, 0.16, 0.36], strength: 0.46 },
+    },
+    entry: {
+      log: "❄️ Ледяной ветер бьёт в лицо: отряд вступает в Морозный предел (Уровень 4). Цитадель Лича ждёт среди снегов!",
+      toast: "❄️ Вы вошли в Морозный предел (Уровень 4)!",
+      cls: "epic",
+    },
+  },
 };
+
+// Единый источник списка и числа зон — вычисляется из ZONES автоматически.
+// При добавлении следующей зоны (5, 6, …) просто допишите запись в ZONES выше:
+// mapgen.js, combat.js, patrols.js, contracts.js, events.js и game.js подхватят её сами.
+export const ZONE_IDS = Object.keys(ZONES)
+  .map(Number)
+  .sort((a, b) => a - b);
+export const MAX_ZONE = Math.max(...ZONE_IDS);
 
 // Пулы врагов по зонам (ранее ZONE_POOLS в data.js) — собран из ZONES
 // для обратной совместимости: combat.js и валидатор читают ZONES напрямую.
@@ -144,4 +195,10 @@ export const POI_META = {
 };
 
 // Имена городов при генерации карты (mapgen.js).
-export const TOWN_NAMES = ["Брантфорд", "Ольхольм", "Вейлмур", "Тихая Гавань"];
+export const TOWN_NAMES = [
+  "Брантфорд",
+  "Ольхольм",
+  "Вейлмур",
+  "Тихая Гавань",
+  "Северный Дозор",
+];

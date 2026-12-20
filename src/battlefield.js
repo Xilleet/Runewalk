@@ -36,7 +36,7 @@ export function generateBattlefield(biome, rng, heroes, enemies) {
     const busy = occupied(heroes, r, c);
     const candidates = busy
       ? pool.filter((t) => SAFE_HERO_TILES.has(t))
-      : pool.filter((t) => t !== "fire");
+      : pool.filter((t) => t !== "fire" && t !== "ice");
     if (!candidates.length) continue;
     tiles.hero[tileKey(r, c)] = { type: rng.pick(candidates), ttl: null };
     placed++;
@@ -153,6 +153,19 @@ export function onUnitEnterTile(state, side, unit, tier, resist = 0) {
       text: `🫧 ${unit.name} вязнет в трясине (−40% к след. атаке)!`,
       cls: "cl-hit",
     });
+  } else if (t.type === "ice") {
+    unit.chilled = Math.max(unit.chilled || 0, 2);
+    state.combat.log.push({
+      text: `🧊 ${unit.name} скользит по льду и получает 🥶 Озноб!`,
+      cls: "cl-hit",
+    });
+  } else if (t.type === "bonfire" && (unit.chilled > 0 || unit.frozen)) {
+    unit.chilled = 0;
+    unit.frozen = false;
+    state.combat.log.push({
+      text: `🪔 Жаровня согревает ${unit.name}: холод снят!`,
+      cls: "cl-heal",
+    });
   }
 }
 
@@ -162,6 +175,14 @@ export function onUnitStartTurnTile(state, side, unit, tier, resist = 0) {
   if (!t) return;
 
   if (t.type === "fire") {
+    if (unit.chilled > 0 || unit.frozen) {
+      unit.chilled = 0;
+      unit.frozen = false;
+      state.combat.log.push({
+        text: `🔥 Пламя растапливает лёд на ${unit.name}!`,
+        cls: "cl-heal",
+      });
+    }
     applyTileDamage(
       state,
       side,
@@ -171,6 +192,13 @@ export function onUnitStartTurnTile(state, side, unit, tier, resist = 0) {
       (d) => `🔥 Пламя обжигает ${unit.name}: −${d} ОЗ!`,
       resist,
     );
+  } else if (t.type === "bonfire" && (unit.chilled > 0 || unit.frozen)) {
+    unit.chilled = 0;
+    unit.frozen = false;
+    state.combat.log.push({
+      text: `🪔 Жаровня согревает ${unit.name}: холод снят!`,
+      cls: "cl-heal",
+    });
   }
 }
 
@@ -179,7 +207,16 @@ export function igniteTileAt(state, side, pos, reason = "Пламя") {
   if (!c?.tiles?.[side] || !pos) return false;
   const k = tileKey(pos.row, pos.col);
   const cur = c.tiles[side][k];
-  if (cur?.type === "fire" || cur?.type === "mire") return false;
+  if (cur?.type === "fire" || cur?.type === "mire" || cur?.type === "bonfire")
+    return false;
+  if (cur?.type === "snowdrift") {
+    c.tiles[side][k] = { type: "mire", ttl: 4 };
+    c.log.push({
+      text: `💧 ${reason} растапливает сугроб в трясину!`,
+      cls: "cl-hit",
+    });
+    return true;
+  }
   c.tiles[side][k] = { type: "fire", ttl: 3 };
   c.log.push({
     text: `🔥 ${reason} поджигает клетку!`,
@@ -205,12 +242,16 @@ export function igniteBushesAt(state, side, coords, reason = "Молния") {
   const c = state.combat;
   if (!c?.tiles?.[side]) return false;
   let ignited = false;
+  let melted = false;
   for (const pos of coords) {
     if (!pos) continue;
     const k = tileKey(pos.row, pos.col);
     if (c.tiles[side][k]?.type === "bush") {
       c.tiles[side][k] = { type: "fire", ttl: 3 };
       ignited = true;
+    } else if (c.tiles[side][k]?.type === "snowdrift") {
+      c.tiles[side][k] = { type: "mire", ttl: 4 };
+      melted = true;
     }
   }
   if (ignited) {
@@ -219,17 +260,27 @@ export function igniteBushesAt(state, side, coords, reason = "Молния") {
       cls: "cl-hit",
     });
   }
-  return ignited;
+  if (melted) {
+    c.log.push({
+      text: `💧 ${reason} растапливает сугроб!`,
+      cls: "cl-hit",
+    });
+  }
+  return ignited || melted;
 }
 
 export function igniteAllBushes(state, side = "enemy", reason = "Взрыв бомбы") {
   const c = state.combat;
   if (!c?.tiles?.[side]) return false;
   let ignited = false;
+  let melted = false;
   for (const [k, cell] of Object.entries(c.tiles[side])) {
     if (cell.type === "bush") {
       c.tiles[side][k] = { type: "fire", ttl: 3 };
       ignited = true;
+    } else if (cell.type === "snowdrift") {
+      c.tiles[side][k] = { type: "mire", ttl: 4 };
+      melted = true;
     }
   }
   if (ignited) {
@@ -238,7 +289,13 @@ export function igniteAllBushes(state, side = "enemy", reason = "Взрыв бо
       cls: "cl-hit",
     });
   }
-  return ignited;
+  if (melted) {
+    c.log.push({
+      text: `💧 ${reason} растапливает сугробы!`,
+      cls: "cl-hit",
+    });
+  }
+  return ignited || melted;
 }
 
 export function extinguishTileAt(state, side, unit) {

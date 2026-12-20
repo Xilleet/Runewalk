@@ -674,7 +674,8 @@ export function createView(game) {
         : swapOpts
           ? `data-action="combat-move" data-row="${swapOpts.row}" data-col="${swapOpts.col}" data-hint="${esc(swapOpts.hint)}" title="${esc(swapOpts.hint)}"`
           : "";
-    return `<div class="battle-unit ${kind}${allyCls}${tileCls}${swapCls}" data-uid="${id}" data-lane="${col}" ${actionAttrs}>
+    const cellCoord = u.grid ? `data-cell="${u.grid.row},${u.grid.col}"` : "";
+    return `<div class="battle-unit ${kind}${allyCls}${tileCls}${swapCls}" data-uid="${id}" data-lane="${col}" ${cellCoord} ${actionAttrs}>
       ${kind === "enemy" ? '<div class="bu-chance hidden"></div><div class="bu-intent hidden"></div>' : ""}
       ${swapOpts ? '<div class="swap-tag">🔄 Обмен</div>' : u.summon ? '<div class="summon-tag">💀 Слуга</div>' : ""}
       ${tileTag}
@@ -767,7 +768,7 @@ export function createView(game) {
           if (tile) {
             const tip = `${tile.meta.emoji} ${tile.meta.name}: ${tile.meta.desc}${coverHint ? ` · ${coverHint}` : canMove ? " (Нажмите, чтобы перейти сюда)" : ""}`;
             cells.push(
-              `<div class="grid-empty has-tile ${tile.meta.cls}${moveCls}" data-lane="${col}"${moveAttrs} data-hint="${esc(tip)}" title="${esc(tip)}">
+              `<div class="grid-empty has-tile ${tile.meta.cls}${moveCls}" data-lane="${col}" data-cell="${row},${col}"${moveAttrs} data-hint="${esc(tip)}" title="${esc(tip)}">
                 <span class="tile-ico">${tile.meta.emoji}</span>
                 <span class="tile-lbl">${esc(tile.meta.name)}${tile.ttl ? ` (${tile.ttl})` : ""}</span>
                 ${coverShort ? `<span class="tile-cover">${esc(coverShort)}</span>` : ""}
@@ -778,7 +779,7 @@ export function createView(game) {
               coverHint ||
               (canMove ? "👣 Переместиться на эту свободную клетку" : "");
             cells.push(
-              `<div class="grid-empty${moveCls}" data-lane="${col}"${moveAttrs}${emptyHint ? ` data-hint="${esc(emptyHint)}" title="${esc(emptyHint)}"` : ""}>
+              `<div class="grid-empty${moveCls}" data-lane="${col}" data-cell="${row},${col}"${moveAttrs}${emptyHint ? ` data-hint="${esc(emptyHint)}" title="${esc(emptyHint)}"` : ""}>
                 ${canMove ? (coverShort ? `<span class="tile-cover">${esc(coverShort)}</span>` : `<span class="tile-move-lbl">👣 Сюда</span>`) : ""}
               </div>`,
             );
@@ -853,7 +854,12 @@ export function createView(game) {
 
     const act = activeUnit(s);
     const heroTurn =
-      act && act.kind === "hero" && !act.ref.stunned && !c.over && !c.busy;
+      act &&
+      act.kind === "hero" &&
+      !act.ref.stunned &&
+      !act.ref.frozen &&
+      !c.over &&
+      !c.busy;
     if (!heroTurn) {
       moveMode = false;
       focusMode = false;
@@ -936,6 +942,14 @@ export function createView(game) {
         badges.push(
           '<span class="bu-badge weak" title="Порча: −40% урона следующей атаки">❄️−40%</span>',
         );
+      if (h.frozen)
+        badges.push(
+          '<span class="bu-badge frozen" title="Заморожен: пропустит 1 ход и получает +30% урона">🧊</span>',
+        );
+      else if ((h.chilled || 0) > 0)
+        badges.push(
+          `<span class="bu-badge chilled" title="Озноб (${h.chilled} х.): −2 скорости, −15% уклонения. Повторный холод заморозит!">🥶${h.chilled}</span>`,
+        );
       if (h.stunned)
         badges.push(
           '<span class="bu-badge stun" title="Оглушён: пропустит следующий ход">💫</span>',
@@ -998,6 +1012,16 @@ export function createView(game) {
           `<span class="bu-badge passive" title="Регенерация: +${eMeta.regen} ОЗ в начале хода">💚${eMeta.regen}</span>`,
         );
       }
+      if (eMeta?.frost_armor) {
+        badges.push(
+          `<span class="bu-badge chilled" title="Морозная корка: удар по нему накладывает 🥶 Озноб">❄️</span>`,
+        );
+      }
+      if ((e.chilled || 0) > 0) {
+        badges.push(
+          `<span class="bu-badge chilled" title="Озноб (${e.chilled} х.): −2 скорости, −15% уклонения">🥶${e.chilled}</span>`,
+        );
+      }
       if (cover.covered) {
         const pct = Math.round(cover.reduction * 100);
         badges.push(
@@ -1013,6 +1037,7 @@ export function createView(game) {
 
       const intentEl = el.querySelector(".bu-intent");
       delete el.dataset.targetLane;
+      delete el.dataset.targetCells;
       delete el.dataset.targetUid;
       delete el.dataset.targetAll;
       if (intentEl) {
@@ -1048,6 +1073,43 @@ export function createView(game) {
           intentEl.className = "bu-intent aoe";
           intentEl.textContent = `⚡ ${prev.min}–${prev.max} [л.${prev.col + 1}]`;
           intentEl.title = `Удар по линии ${prev.col + 1} (Авангард и Тыл, сквозь прикрытие): ~${prev.min}–${prev.max} ОЗ`;
+        } else if (prev.type === "row_cleave") {
+          el.dataset.targetCells = prev.cols
+            .map((col) => `${prev.row},${col}`)
+            .join(";");
+          const rowName = prev.row === 0 ? "Авангард" : "Тыл";
+          intentEl.className = "bu-intent heavy";
+          intentEl.textContent = `🪓 ${prev.min}–${prev.max} [${rowName[0]} ${prev.cols[0] + 1}–${prev.cols[1] + 1}]`;
+          intentEl.title = `Размах по ряду (${rowName}, клетки ${prev.cols[0] + 1}–${prev.cols[1] + 1}): ~${prev.min}–${prev.max} ОЗ`;
+        } else if (prev.type === "blizzard_aoe") {
+          el.dataset.targetAll = "1";
+          intentEl.className = "bu-intent frost";
+          intentEl.textContent = `🌨️ ${prev.min}–${prev.max} 🥶 всем`;
+          intentEl.title = `Снежная буря по всему отряду (~${prev.min}–${prev.max} ОЗ и 🥶 Озноб)`;
+        } else if (prev.type === "chill_push") {
+          intentEl.className = "bu-intent frost";
+          intentEl.textContent = `🐺 ${prev.min}–${prev.max} 🥶 → ${prev.target.emoji}`;
+          intentEl.title = `Морозный натиск по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): толкнёт и наложит 🥶 Озноб`;
+        } else if (prev.type === "freeze_cast") {
+          intentEl.className = prev.willFreeze
+            ? "bu-intent frozen"
+            : "bu-intent frost";
+          intentEl.textContent = prev.willFreeze
+            ? `🧊 ЗАМОРОЗИТ → ${prev.target.emoji}`
+            : `❄️ ${prev.min}–${prev.max} 🥶 → ${prev.target.emoji}`;
+          intentEl.title = prev.willFreeze
+            ? `Цель уже в ознобе! Заморозит ${prev.target.name} на 1 ход (${prev.min}–${prev.max} ОЗ, +30% входящего урона)`
+            : `Ледяная гробница по ${prev.target.name} (${prev.min}–${prev.max} ОЗ, сквозь прикрытие): наложит 🥶 Озноб`;
+        } else if (prev.type === "ice_lance") {
+          intentEl.className = prev.lanceBoosted
+            ? "bu-intent frozen"
+            : "bu-intent frost";
+          intentEl.textContent = `${prev.lanceBoosted ? "💎" : "🏹"} ${prev.min}–${prev.max} → ${prev.target.emoji}`;
+          intentEl.title = `Ледяное копьё по ${prev.target.name} (${prev.min}–${prev.max} ОЗ, сквозь прикрытие)${prev.lanceBoosted ? " — +40% по озябшему!" : ""}`;
+        } else if (prev.type === "frost_drain") {
+          intentEl.className = "bu-intent frost";
+          intentEl.textContent = `🌬️ ${prev.min}–${prev.max} −⚡🥶 → ${prev.target.emoji}`;
+          intentEl.title = `Вьюжное вытягивание по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): сожжёт 1 ⚡ Фокуса и наложит 🥶 Озноб`;
         } else if (prev.type === "heavy") {
           intentEl.className = "bu-intent heavy";
           intentEl.textContent = `💥 ${prev.min}–${prev.max} → ${prev.target.emoji}`;
@@ -1173,9 +1235,11 @@ export function createView(game) {
             : focusMode
               ? `⚡ Фокус включён: усилены атака/приёмы или ⚡ Рывок без траты хода`
               : `Выберите цель и действие`
-          : act?.kind === "hero" && act.ref.stunned
-            ? `💫 ${esc(act.ref.name)} оглушён и пропускает ход…`
-            : `${esc(act ? act.ref.name : "Враг")} готовится к действию…`;
+          : act?.kind === "hero" && act.ref.frozen
+            ? `🧊 ${esc(act.ref.name)} скован льдом и пропускает ход…`
+            : act?.kind === "hero" && act.ref.stunned
+              ? `💫 ${esc(act.ref.name)} оглушён и пропускает ход…`
+              : `${esc(act ? act.ref.name : "Враг")} готовится к действию…`;
     battleDefaultStatus = status;
     const statusEl = els.battleRoot.querySelector(".battle-status");
     statusEl.textContent = status;
@@ -1375,6 +1439,10 @@ export function createView(game) {
           if (ev.focusGained) spawnFloat(ev.a, `+${ev.focusGained} ⚡`, "crit");
           if (ev.focusDrained)
             spawnFloat(ev.t, `−${ev.focusDrained} ⚡`, "dmg");
+          if (ev.frozen) spawnFloat(ev.t, "🧊 Заморожен!", "crit");
+          else if (ev.chilled) spawnFloat(ev.t, "🥶 Озноб!", "miss");
+          if (ev.attackerChilled) spawnFloat(ev.a, "🥶 Озноб!", "miss");
+          if (ev.melted) spawnFloat(ev.t, "💧 Растаял!", "heal");
           if (ev.stunned) spawnFloat(ev.t, "💫 Оглушён!", "crit");
           if (ev.thornsDmg) {
             pulseClass(ev.a, "fx-hit", 380);
@@ -1413,7 +1481,11 @@ export function createView(game) {
         for (const h of ev.hits) {
           if (h.hit) {
             pulseClass(h.targetId, "fx-hit", 400);
-            spawnFloat(h.targetId, `−${h.dmg}${h.covered ? " 🧱" : ""}`, "dmg");
+            spawnFloat(
+              h.targetId,
+              `−${h.dmg}${h.covered ? " 🧱" : ""}${h.chilled ? " 🥶" : ""}`,
+              "dmg",
+            );
             if (h.thornsDmg) {
               pulseClass(ev.a, "fx-hit", 380);
               spawnFloat(ev.a, `−${h.thornsDmg} 🌵`, "dmg");
@@ -1435,6 +1507,10 @@ export function createView(game) {
       sfx.miss();
       pulseClass(ev.t, "fx-hit", 380);
       spawnFloat(ev.t, "💫 Оглушён!", "crit");
+    } else if (ev.type === "hero_frozen") {
+      sfx.miss();
+      pulseClass(ev.t, "fx-hit", 380);
+      spawnFloat(ev.t, "🧊 Заморожен!", "crit");
     } else if (ev.type === "move") {
       sfx.step();
       pulseClass(ev.t, "fx-move", 340);
@@ -2586,7 +2662,7 @@ export function createView(game) {
       body = `<ul class="help-list">
         <li><b>Цель:</b> дойти до Цитадели 👑 (компас на краю карты подскажет направление) и одолеть Лича-Короля. На ходу <b>${BOSS_WARN_TURN}</b> он пробуждается — счётчик виден в шапке.</li>
         <li><b>Движение:</b> 4 ОД на ход. Равнина/лес — 1 ОД, горы/топи — 2 ОД, вода непроходима. За <b>1 Фокус ⚡</b> можно взять +1 ОД прямо с карточки героя.</li>
-        <li><b>3 зоны мира:</b> Пограничье (Ур. 1) → Осенние земли (Ур. 2, появляются Кузницы) → Проклятые земли (Ур. 3).</li>
+        <li><b>4 зоны мира:</b> Пограничье (Ур. 1) → Осенние земли (Ур. 2, появляются Кузницы) → Проклятые земли (Ур. 3) → Морозный предел (Ур. 4, Цитадель Лича).</li>
         <li><b>День и ночь:</b> 1 ход = 3 часа. Ночью (20:00–05:00) обзор падает до <b>1 гекса</b>, а нежить получает +2 к урону, +1 к скорости и дальше чует отряд.</li>
         <li><b>Странствующие отряды:</b> враги ходят по карте и оценивают свою силу против вашей. <b>Зелёное кольцо</b> — слабее (убегают, простой лут), <b>жёлтое</b> — равны, <b>красное</b> — опаснее (преследуют, но дают +40% золота, осколки и повышенный шанс редкого лута и камня).</li>
         <li><b>Точки на карте:</b> 🏰 <b>Город</b> (лавка, ночлег, 🌿 Лекарь с лечением и поручениями, в 2–3 зоне Кузница), 💀 <b>Подземелье</b> (стражи и сундук), 🗿 <b>Святилище</b> (+1 к статам и полный Фокус), 📜 <b>Камень знаний</b> (опыт). Пройденные места отмечены <b>✓</b>.</li>
@@ -2957,6 +3033,15 @@ export function createView(game) {
         )
         .forEach((node) => node.classList.add("danger-lane"));
     }
+    const enemyCells = e.target.closest("[data-target-cells]");
+    if (enemyCells) {
+      for (const coord of enemyCells.dataset.targetCells.split(";")) {
+        const node = els.battleRoot.querySelector(
+          `.battle-grid.heroes [data-cell="${coord}"]`,
+        );
+        if (node) node.classList.add("danger-lane");
+      }
+    }
     const enemySingle = e.target.closest("[data-target-uid]");
     if (enemySingle) {
       const targetNode = els.battleRoot.querySelector(
@@ -2993,6 +3078,13 @@ export function createView(game) {
     const fromLine = e.target.closest("[data-target-lane]");
     const toLine = e.relatedTarget?.closest?.("[data-target-lane]");
     if (fromLine && fromLine !== toLine) {
+      els.battleRoot
+        .querySelectorAll(".battle-grid.heroes .danger-lane")
+        .forEach((node) => node.classList.remove("danger-lane"));
+    }
+    const fromCells = e.target.closest("[data-target-cells]");
+    const toCells = e.relatedTarget?.closest?.("[data-target-cells]");
+    if (fromCells && fromCells !== toCells) {
       els.battleRoot
         .querySelectorAll(".battle-grid.heroes .danger-lane")
         .forEach((node) => node.classList.remove("danger-lane"));
@@ -3532,7 +3624,8 @@ export function createView(game) {
         !c.busy &&
         act &&
         act.kind === "hero" &&
-        !act.ref.stunned
+        !act.ref.stunned &&
+        !act.ref.frozen
       );
       if (e.code === "Escape") {
         if (moveMode) {

@@ -24,6 +24,7 @@ import {
   BOSS_WARN_TURN,
   SKILLS,
   ZONES,
+  MAX_ZONE,
   BAL,
 } from "./data.js";
 import { hexKey, hexNeighbors, hexDist } from "./hex.js";
@@ -246,12 +247,12 @@ export class Game {
         if (!cell.shop) {
           const z = cell.zone || 1;
           const tier = Math.min(
-            4,
+            MAX_ZONE + 1,
             1 + Math.floor((s.turn - 1) / 8) + (BAL.townTierBonus[z] || 0),
           );
           cell.shop = [
             rollLootItem(s.rng, tier, z >= 2 ? "rare" : "uncommon", z),
-            rollLootItem(s.rng, tier, z === 3 ? "epic" : "rare", z),
+            rollLootItem(s.rng, tier, z >= 3 ? "epic" : "rare", z),
             rollLootItem(s.rng, tier, z >= 2 ? "rare" : "uncommon", z),
             rollLootItem(s.rng, tier + 1, z >= 2 ? "rare" : "uncommon", z),
           ];
@@ -399,25 +400,34 @@ export class Game {
     if (!act) return;
     if (act.kind === "enemy") this.bDelay(() => this.enemyStep(), 850);
     else if (act.kind === "ally") this.bDelay(() => this.allyStep(), 620);
-    else if (act.kind === "hero" && act.ref.stunned) {
-      this.bDelay(() => this.heroStunStep(), 650);
+    else if (act.kind === "hero" && (act.ref.stunned || act.ref.frozen)) {
+      this.bDelay(() => this.heroSkipStep(), 650);
     }
   }
 
-  heroStunStep() {
+  heroSkipStep() {
     const s = this.state;
     if (s.phase !== "combat" || !s.combat || s.combat.over || s.combat.busy)
       return;
     const act = activeUnit(s);
-    if (!act || act.kind !== "hero" || !act.ref.stunned) return;
+    if (!act || act.kind !== "hero" || (!act.ref.stunned && !act.ref.frozen))
+      return;
+    const wasFrozen = !!act.ref.frozen;
     act.ref.stunned = false;
+    act.ref.frozen = false;
+    if (wasFrozen) act.ref.chilled = 0;
     s.combat.log.push({
-      text: `💫 ${act.ref.name} оглушён и пропускает ход!`,
+      text: wasFrozen
+        ? `🧊 ${act.ref.name} скован льдом и пропускает ход!`
+        : `💫 ${act.ref.name} оглушён и пропускает ход!`,
       cls: "cl-miss",
     });
     s.combat.busy = true;
     this.refresh();
-    this.fx({ type: "hero_stun", t: act.ref.id });
+    this.fx({
+      type: wasFrozen ? "hero_frozen" : "hero_stun",
+      t: act.ref.id,
+    });
     this.bDelay(() => {
       if (s.combat) s.combat.busy = false;
       this.postAction();
@@ -625,6 +635,12 @@ export class Game {
         const dmg = s.rng.int(minD, maxD);
         e.hp = Math.max(0, e.hp - dmg);
         splash.push({ uid: e.uid, dmg, killed: e.hp <= 0, name: e.name });
+      }
+      for (const e of c.enemies) {
+        if (e.hp > 0 && ((e.chilled || 0) > 0 || e.frozen)) {
+          e.chilled = 0;
+          e.frozen = false;
+        }
       }
       c.log.push({
         text: `💣 ${hero.name} швыряет алхимическую бомбу во врагов!`,
@@ -835,6 +851,8 @@ export class Game {
         h.defending = false;
         h.weakened = false;
         h.stunned = false;
+        h.chilled = 0;
+        h.frozen = false;
         delete h.cds;
       }
       s.phase = "explore"; // fled

@@ -6,6 +6,7 @@
 import {
   ENEMIES,
   ZONES,
+  MAX_ZONE,
   BAL,
   NIGHT_UNDEAD_BONUS,
   CONSUMABLES,
@@ -35,7 +36,8 @@ export function currentZone(state) {
 }
 
 export function enemyTier(state) {
-  const base = Math.min(3, 1 + Math.floor((state.turn - 1) / 8));
+  // потолок яруса берётся из MAX_ZONE (zones.js)
+  const base = Math.min(MAX_ZONE, 1 + Math.floor((state.turn - 1) / 8));
   const cfg = ZONES[currentZone(state)] || ZONES[1];
   return Math.min(
     cfg.tier.max,
@@ -223,11 +225,79 @@ const ENEMY_INTENT_MODS = {
   pull: { mult: 0.75, ignoreCover: true },
   snipe: { mult: 0.9, ignoreCover: true },
   line: { mult: 0.8, ignoreCover: true },
+  row_cleave: { mult: 0.8, ignoreCover: false },
   ignite: { mult: 0.7, ignoreCover: false },
   curse: { mult: 0.75, ignoreCover: false },
   drain_focus: { mult: 0.7, ignoreCover: true },
   stun: { mult: 0.85, ignoreCover: false },
+  chill_push: { mult: 0.8, ignoreCover: false },
+  blizzard_aoe: { mult: 0.55, ignoreCover: true },
+  freeze_cast: { mult: 0.7, ignoreCover: true },
+  ice_lance: { mult: 0.9, ignoreCover: true },
+  frost_drain: { mult: 0.7, ignoreCover: true },
 };
+
+function meltUnit(state, unit, reason = "Тепло") {
+  if (!unit || (!(unit.chilled > 0) && !unit.frozen)) return false;
+  unit.chilled = 0;
+  unit.frozen = false;
+  state.combat?.log.push({
+    text: `🔥 ${reason} растапливает лёд на ${unit.name}!`,
+    cls: "cl-heal",
+  });
+  return true;
+}
+
+function applyChill(state, side, unit, canFreeze = false) {
+  if (!unit || unit.hp <= 0) return { chilled: false, frozen: false };
+  const tile = getTileAt(state.combat, side, unit);
+  if (tile?.type === "bonfire") {
+    state.combat?.log.push({
+      text: `🪔 Жаровня защищает ${unit.name} от стужи!`,
+      cls: "cl-heal",
+    });
+    return { chilled: false, frozen: false };
+  }
+  if (canFreeze && (unit.chilled || 0) > 0 && !unit.frozen) {
+    unit.frozen = true;
+    unit.chilled = 0;
+    state.combat?.log.push({
+      text: `🧊 ${unit.name} скован льдом (пропустит ход, +30% входящего урона)!`,
+      cls: "cl-death",
+    });
+    return { chilled: false, frozen: true };
+  }
+  unit.chilled = Math.max(unit.chilled || 0, 2);
+  state.combat?.log.push({
+    text: `🥶 ${unit.name} охвачен ознобом (−2 скорости, −15% укл.)!`,
+    cls: "cl-hit",
+  });
+  return { chilled: true, frozen: false };
+}
+
+function pickRowCleaveTarget(state, heroSide) {
+  const rng = state.rng;
+  let bestCount = -1;
+  let bestPairs = [];
+  for (const row of [0, 1]) {
+    for (let c = 0; c <= 2; c++) {
+      const cnt = heroSide.filter(
+        (u) =>
+          u.hp > 0 &&
+          u.grid?.row === row &&
+          (u.grid.col === c || u.grid.col === c + 1),
+      ).length;
+      if (cnt <= 0) continue;
+      if (cnt > bestCount) {
+        bestCount = cnt;
+        bestPairs = [{ row, cols: [c, c + 1] }];
+      } else if (cnt === bestCount) {
+        bestPairs.push({ row, cols: [c, c + 1] });
+      }
+    }
+  }
+  return bestPairs.length ? rng.pick(bestPairs) : { row: 0, cols: [0, 1] };
+}
 
 export function rollEnemyIntent(state, enemy) {
   if (enemy.hp <= 0) return { type: "done" };
@@ -276,12 +346,27 @@ export function rollEnemyIntent(state, enemy) {
   const aliveEnemies = (c?.enemies || []).filter((e) => e.hp > 0);
   if (type === "summon" && aliveEnemies.length >= 4) type = "attack";
 
-  if (type === "guard" || type === "aoe" || type === "summon") {
+  if (
+    type === "guard" ||
+    type === "aoe" ||
+    type === "blizzard_aoe" ||
+    type === "summon"
+  ) {
     return { type, targetId: null };
   }
 
   const aliveAllies = (c?.allies || []).filter((a) => a.hp > 0);
   const allHeroSide = [...alive, ...aliveAllies];
+
+  if (type === "row_cleave") {
+    const pair = pickRowCleaveTarget(state, allHeroSide);
+    return {
+      type,
+      targetRow: pair.row,
+      targetCols: pair.cols,
+      targetId: null,
+    };
+  }
 
   if (type === "line") {
     const colCounts = new Map();
@@ -297,10 +382,23 @@ export function rollEnemyIntent(state, enemy) {
   }
 
   let target = null;
-  if (type === "drain_focus") {
+  if (type === "drain_focus" || type === "frost_drain") {
     const focused = alive.filter((h) => (h.focus || 0) > 0);
     target = focused.length ? rng.pick(focused) : rng.pick(alive);
-  } else if (type === "push") {
+  } else if (type === "freeze_cast") {
+    const chilled = allHeroSide.filter(
+      (u) => (u.chilled || 0) > 0 && !u.frozen,
+    );
+    target = chilled.length ? rng.pick(chilled) : rng.pick(allHeroSide);
+  } else if (type === "ice_lance") {
+    const cold = allHeroSide.filter((u) => (u.chilled || 0) > 0 || u.frozen);
+    const back = alive.filter((h) => h.grid?.row === 1);
+    target = cold.length
+      ? rng.pick(cold)
+      : back.length
+        ? rng.pick(back)
+        : alive.reduce((a, b) => (a.hp <= b.hp ? a : b));
+  } else if (type === "push" || type === "chill_push") {
     const front = allHeroSide.filter((u) => u.grid?.row === 0);
     target = front.length ? rng.pick(front) : rng.pick(allHeroSide);
   } else if (type === "pull") {
@@ -358,20 +456,20 @@ export function getIntentPreview(state, enemy) {
   const weak = enemy.weakened ? BAL.weakenedMult : 1.0;
   const eTile = getTileMods(state.combat, "enemy", enemy);
 
-  if (intent.type === "aoe") {
+  if (intent.type === "aoe" || intent.type === "blizzard_aoe") {
+    const mult =
+      intent.type === "blizzard_aoe"
+        ? ENEMY_INTENT_MODS.blizzard_aoe.mult
+        : BAL.aoeMult;
     const min = Math.max(
       1,
-      Math.round(
-        (enemy.dmg[0] + enemy.bonus + eTile.dmgBonus) * BAL.aoeMult * weak,
-      ),
+      Math.round((enemy.dmg[0] + enemy.bonus + eTile.dmgBonus) * mult * weak),
     );
     const max = Math.max(
       1,
-      Math.round(
-        (enemy.dmg[1] + enemy.bonus + eTile.dmgBonus) * BAL.aoeMult * weak,
-      ),
+      Math.round((enemy.dmg[1] + enemy.bonus + eTile.dmgBonus) * mult * weak),
     );
-    return { type: "aoe", min, max };
+    return { type: intent.type, min, max };
   }
 
   const mod = ENEMY_INTENT_MODS[intent.type] || ENEMY_INTENT_MODS.attack;
@@ -391,6 +489,28 @@ export function getIntentPreview(state, enemy) {
     return { type: "line", min, max, col: intent.targetCol ?? 0 };
   }
 
+  if (intent.type === "row_cleave") {
+    const min = Math.max(
+      1,
+      Math.round(
+        (enemy.dmg[0] + enemy.bonus + eTile.dmgBonus) * mod.mult * weak,
+      ),
+    );
+    const max = Math.max(
+      1,
+      Math.round(
+        (enemy.dmg[1] + enemy.bonus + eTile.dmgBonus) * mod.mult * weak,
+      ),
+    );
+    return {
+      type: "row_cleave",
+      min,
+      max,
+      row: intent.targetRow ?? 0,
+      cols: intent.targetCols || [0, 1],
+    };
+  }
+
   const target = findHeroSideTarget(state, intent.targetId);
   if (!target) return null;
 
@@ -401,10 +521,15 @@ export function getIntentPreview(state, enemy) {
   const cover = mod.ignoreCover
     ? { covered: false, reduction: 0 }
     : getCoverInfo(state, "hero", target);
+  const isCold = (target.chilled || 0) > 0 || !!target.frozen;
+  const lanceBonus = intent.type === "ice_lance" && isCold ? 1.4 : 1.0;
+  const frozenMult = target.frozen ? BAL.frozenDmgMult : 1.0;
   const calc = (raw) => {
     let val = Math.max(
       1,
-      Math.round((raw + eTile.dmgBonus) * mod.mult * weak) - effDef,
+      Math.round(
+        (raw + eTile.dmgBonus) * mod.mult * lanceBonus * weak * frozenMult,
+      ) - effDef,
     );
     if (target.defending) val = Math.ceil(val / 2);
     if (cover.covered)
@@ -416,6 +541,11 @@ export function getIntentPreview(state, enemy) {
     min: calc(enemy.dmg[0] + enemy.bonus),
     max: calc(enemy.dmg[1] + enemy.bonus),
     target,
+    willFreeze:
+      intent.type === "freeze_cast" &&
+      (target.chilled || 0) > 0 &&
+      !target.frozen,
+    lanceBoosted: intent.type === "ice_lance" && isCold,
   };
 }
 
@@ -445,6 +575,8 @@ export function startCombat(state, enemyIds, opts = {}) {
     h.defending = false;
     h.weakened = false;
     h.stunned = false;
+    h.chilled = 0;
+    h.frozen = false;
   }
   state.combat = {
     enemies,
@@ -488,9 +620,12 @@ export function startCombat(state, enemyIds, opts = {}) {
 }
 
 function unitSpeed(u) {
-  return u.kind === "hero"
-    ? Math.max(1, u.ref.stats.agi + heroCombatStats(u.ref).spdBonus)
-    : u.ref.speed;
+  const chillPen = (u.ref.chilled || 0) > 0 ? 2 : 0;
+  const base =
+    u.kind === "hero"
+      ? u.ref.stats.agi + heroCombatStats(u.ref).spdBonus
+      : u.ref.speed;
+  return Math.max(1, base - chillPen);
 }
 
 function unitAlive(u) {
@@ -518,6 +653,7 @@ function startUnitTurn(state, u) {
   const resist =
     u.kind === "hero" ? heroCombatStats(u.ref).hazardResist || 0 : 0;
   onUnitStartTurnTile(state, u.kind, u.ref, enemyTier(state), resist);
+  if ((u.ref.chilled || 0) > 0) u.ref.chilled--;
 }
 
 function buildOrder(state) {
@@ -697,9 +833,10 @@ export function previewHeroAction(
     critBonus += 0.15;
   }
 
+  const targetChillEva = (targetEnemy.chilled || 0) > 0 ? -0.15 : 0;
   const hitChance = calcHitChance(
     a.acc + aTile.acc + accBonus,
-    targetEnemy.eva + dTile.eva,
+    targetEnemy.eva + dTile.eva + targetChillEva,
   );
   const critChance = Math.min(1, Math.max(0, a.crit + aTile.crit + critBonus));
   const effDef = ignoreDef
@@ -713,11 +850,13 @@ export function previewHeroAction(
     : getCoverInfo(state, "enemy", targetEnemy);
 
   const weakMult = hero.weakened ? BAL.weakenedMult : 1.0;
+  const frozenMult = targetEnemy.frozen ? BAL.frozenDmgMult : 1.0;
   const calcDmg = (baseVal) => {
     let dmg = Math.max(
       1,
-      Math.round((baseVal + a.bonus + aTile.dmgBonus) * dmgMult * weakMult) -
-        effDef,
+      Math.round(
+        (baseVal + a.bonus + aTile.dmgBonus) * dmgMult * weakMult * frozenMult,
+      ) - effDef,
     );
     if (targetEnemy.defending) dmg = Math.ceil(dmg / 2);
     if (cover.covered)
@@ -778,9 +917,10 @@ export function performAttack(state, attacker, target, opts = {}) {
 
   const aTile = getTileMods(c, attacker.kind, attacker.ref);
   const dTile = getTileMods(c, target.kind, target.ref);
+  const targetChillEva = (target.ref.chilled || 0) > 0 ? -0.15 : 0;
   const hitChance = calcHitChance(
     a.acc + aTile.acc + (opts.accBonus || 0),
-    d.eva + dTile.eva,
+    d.eva + dTile.eva + targetChillEva,
   );
   const hit = rng.next() < hitChance;
   const cover = opts.ignoreCover
@@ -809,6 +949,7 @@ export function performAttack(state, attacker, target, opts = {}) {
     }
     result.crit = rng.chance(a.crit + aTile.crit + (opts.critBonus || 0));
     if (result.crit) dmg = Math.round(dmg * BAL.critMult);
+    if (target.ref.frozen) dmg = Math.round(dmg * BAL.frozenDmgMult);
     const effDef = opts.ignoreDef
       ? 0
       : Math.max(
@@ -855,6 +996,7 @@ export function performAttack(state, attacker, target, opts = {}) {
       rng.chance(Math.min(1, a.ignite))
     ) {
       igniteTileAt(state, "enemy", target.ref.grid, "Пламя оружия");
+      if (meltUnit(state, target.ref, "Пламя оружия")) result.melted = true;
     }
 
     // Таранный аффикс: отбрасывание при крите
@@ -995,6 +1137,12 @@ export function performAttack(state, attacker, target, opts = {}) {
     }
   }
 
+  // Морозная корка врага (аналог шипов, но вешает Озноб)
+  if (hit && dMeta?.frost_armor && attacker.ref.hp > 0) {
+    const cr = applyChill(state, attacker.kind, attacker.ref, false);
+    if (cr.chilled) result.attackerChilled = true;
+  }
+
   if (attacker.kind === "hero" || attacker.kind === "ally") {
     attacker.ref.weakened = false;
   }
@@ -1073,8 +1221,9 @@ export function performSkill(
     const healed = Math.min(patient.maxHp - patient.hp, baseHeal);
     patient.hp += healed;
     const putOut = extinguishTileAt(state, "hero", patient);
+    const thawed = meltUnit(state, patient, "Свет милости");
     c.log.push({
-      text: `✨ ${hero.name} обращает Свет к ${patient.name}${healed > 0 ? `: +${healed} ОЗ` : ""}${putOut ? " (пламя погашено)" : ""}.`,
+      text: `✨ ${hero.name} обращает Свет к ${patient.name}${healed > 0 ? `: +${healed} ОЗ` : ""}${putOut ? " (пламя погашено)" : ""}${thawed ? " (холод снят)" : ""}.`,
       cls: "cl-heal",
     });
     return { hit: true, healed, healedTargetId: patient.id };
@@ -1589,7 +1738,8 @@ export function executeEnemyTurn(state, enemy) {
     }
   }
 
-  if (intent.type === "aoe") {
+  if (intent.type === "aoe" || intent.type === "blizzard_aoe") {
+    const isBlizz = intent.type === "blizzard_aoe";
     const hits = [];
     const targets = [
       ...state.party
@@ -1601,9 +1751,14 @@ export function executeEnemyTurn(state, enemy) {
     ];
     for (const tw of targets) {
       const res = performAttack(state, { kind: "enemy", ref: enemy }, tw, {
-        dmgMult: BAL.aoeMult,
+        dmgMult: isBlizz ? ENEMY_INTENT_MODS.blizzard_aoe.mult : BAL.aoeMult,
+        ignoreCover: isBlizz,
         accBonus: 0.05,
       });
+      if (isBlizz && res.hit && tw.ref.hp > 0) {
+        const cr = applyChill(state, tw.kind, tw.ref, false);
+        if (cr.chilled) res.chilled = true;
+      }
       hits.push({ targetId: tw.ref.uid || tw.ref.id, ...res });
       if (enemy.hp <= 0) break;
     }
@@ -1641,14 +1796,49 @@ export function executeEnemyTurn(state, enemy) {
     return { action: "aoe", hits };
   }
 
+  if (intent.type === "row_cleave") {
+    const row = intent.targetRow ?? 0;
+    const cols = intent.targetCols || [0, 1];
+    const hits = [];
+    const targets = [
+      ...state.party
+        .filter(
+          (h) => h.hp > 0 && h.grid?.row === row && cols.includes(h.grid.col),
+        )
+        .map((h) => ({ kind: "hero", ref: h })),
+      ...(c.allies || [])
+        .filter(
+          (a) => a.hp > 0 && a.grid?.row === row && cols.includes(a.grid.col),
+        )
+        .map((a) => ({ kind: "ally", ref: a })),
+    ];
+    c.log.push({
+      text: `🪓 ${enemy.name} сметает ${row === 0 ? "авангард" : "тыл"} (${cols[0] + 1}–${cols[1] + 1})!`,
+      cls: "cl-hit",
+    });
+    for (const tw of targets) {
+      const res = performAttack(state, { kind: "enemy", ref: enemy }, tw, {
+        dmgMult: ENEMY_INTENT_MODS.row_cleave.mult,
+        accBonus: 0.05,
+      });
+      hits.push({ targetId: tw.ref.uid || tw.ref.id, ...res });
+      if (enemy.hp <= 0) break;
+    }
+    enemy.weakened = false;
+    enemy.intent = { type: "done" };
+    return { action: "aoe", hits };
+  }
+
   const target = findHeroSideTarget(state, intent.targetId);
   const mod = ENEMY_INTENT_MODS[intent.type] || ENEMY_INTENT_MODS.attack;
   const targetKind = target.summon ? "ally" : "hero";
+  const isColdTarget = (target.chilled || 0) > 0 || !!target.frozen;
+  const lanceBonus = intent.type === "ice_lance" && isColdTarget ? 1.4 : 1.0;
   const res = performAttack(
     state,
     { kind: "enemy", ref: enemy },
     { kind: targetKind, ref: target },
-    { dmgMult: mod.mult, ignoreCover: mod.ignoreCover },
+    { dmgMult: mod.mult * lanceBonus, ignoreCover: mod.ignoreCover },
   );
 
   const heroSide = [
@@ -1658,7 +1848,10 @@ export function executeEnemyTurn(state, enemy) {
   const tier = enemyTier(state);
 
   if (res.hit && target.hp > 0) {
-    if (intent.type === "push" && target.grid?.row === 0) {
+    if (
+      (intent.type === "push" || intent.type === "chill_push") &&
+      target.grid?.row === 0
+    ) {
       const col = target.grid.col;
       const back = heroSide.find(
         (u) => u.hp > 0 && u.grid?.row === 1 && u.grid?.col === col,
@@ -1735,6 +1928,7 @@ export function executeEnemyTurn(state, enemy) {
       }
     } else if (intent.type === "ignite") {
       igniteTileAt(state, "hero", target.grid, enemy.name);
+      if (meltUnit(state, target, enemy.name)) res.melted = true;
     } else if (intent.type === "curse") {
       target.weakened = true;
       c.log.push({
@@ -1742,7 +1936,7 @@ export function executeEnemyTurn(state, enemy) {
         cls: "cl-hit",
       });
     } else if (
-      intent.type === "drain_focus" &&
+      (intent.type === "drain_focus" || intent.type === "frost_drain") &&
       !target.summon &&
       (target.focus || 0) > 0
     ) {
@@ -1752,6 +1946,10 @@ export function executeEnemyTurn(state, enemy) {
         text: `🌀 ${enemy.name} вытягивает −1 ⚡ Фокуса у ${target.name}!`,
         cls: "cl-hit",
       });
+    } else if (intent.type === "freeze_cast") {
+      const cr = applyChill(state, targetKind, target, true);
+      if (cr.frozen) res.frozen = true;
+      else if (cr.chilled) res.chilled = true;
     } else if (
       intent.type === "stun" &&
       !target.summon &&
@@ -1763,6 +1961,10 @@ export function executeEnemyTurn(state, enemy) {
         text: `💫 ${enemy.name} оглушает ${target.name}!`,
         cls: "cl-death",
       });
+    }
+    if (intent.type === "chill_push" || intent.type === "frost_drain") {
+      const cr = applyChill(state, targetKind, target, false);
+      if (cr.chilled) res.chilled = true;
     }
   }
 
@@ -1820,14 +2022,16 @@ export function combatRewards(state) {
         : baseGearChance;
   const minRarity =
     pReward === "high"
-      ? z === 3
+      ? z >= 3
         ? "epic"
         : "rare"
-      : z === 3
-        ? "rare"
-        : z === 2 || tier >= 3
-          ? "uncommon"
-          : "common";
+      : z >= MAX_ZONE
+        ? "epic"
+        : z >= 3
+          ? "rare"
+          : z === 2 || tier >= 3
+            ? "uncommon"
+            : "common";
   if (state.rng.chance(gearChance)) {
     const it = rollLootItem(state.rng, tier, minRarity, z);
     state.stash.push(it);
@@ -1897,6 +2101,8 @@ export function reviveDowned(state) {
     h.defending = false;
     h.weakened = false;
     h.stunned = false;
+    h.chilled = 0;
+    h.frozen = false;
     delete h.cds;
   }
 }

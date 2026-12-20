@@ -12,6 +12,7 @@
 import {
   ENEMIES,
   ZONES,
+  MAX_ZONE,
   WEAPONS,
   ARMORS,
   TRINKETS,
@@ -75,7 +76,6 @@ const CONSUMABLE_KINDS = new Set([
   "camp",
   "tool",
 ]);
-const MAX_ZONE = Math.max(...Object.keys(ZONES).map(Number));
 
 export function validateContent() {
   const errs = [];

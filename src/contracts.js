@@ -10,6 +10,7 @@ import {
   CONSUMABLES,
   RARITIES,
   ZONES,
+  MAX_ZONE,
 } from "./data.js";
 import { hexKey, hexDist } from "./hex.js";
 import { addLog, gainXp } from "./state.js";
@@ -297,10 +298,10 @@ export function getContractRewardChoices(state, ct) {
   if (!ct) return [];
   if (ct.rewardChoices?.length) return ct.rewardChoices;
 
-  const z = Math.max(1, Math.min(3, ct.zone || 1));
+  const z = Math.max(1, Math.min(MAX_ZONE, ct.zone || 1));
   const gear = rollLootItem(
     state.rng,
-    Math.min(4, z + 1),
+    Math.min(MAX_ZONE + 1, z + 1),
     ct.minRarity || (z >= 3 ? "epic" : z === 2 ? "rare" : "uncommon"),
     z,
   );

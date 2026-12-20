@@ -52,8 +52,34 @@ export const TILE_META = {
     dmgBonus: 1,
     desc: "+15% крита и +1 к урону (действует и на врагов).",
   },
+  snowdrift: {
+    name: "Сугроб",
+    emoji: "❄️",
+    cls: "tile-snowdrift",
+    eva: 0.15,
+    desc: "+15% уклонения, тает от огня (+25% от Молнии).",
+  },
+  ice: {
+    name: "Лёд",
+    emoji: "🧊",
+    cls: "tile-ice",
+    eva: -0.15,
+    desc: "−15% уклонения. Вход или сдвиг сюда накладывает 🥶 Озноб.",
+  },
+  bonfire: {
+    name: "Жаровня",
+    emoji: "🪔",
+    cls: "tile-bonfire",
+    desc: "Защищает от холода: снимает 🥶 Озноб и 🧊 Заморозку.",
+  },
 };
 
 // Клетки без урона — только их можно класть под стартовую
 // позицию героя (battlefield.js: generateBattlefield).
-export const SAFE_HERO_TILES = new Set(["bush", "highground", "rune"]);
+export const SAFE_HERO_TILES = new Set([
+  "bush",
+  "highground",
+  "rune",
+  "snowdrift",
+  "bonfire",
+]);

@@ -64,6 +64,7 @@ kbd {
 .stat.zone-z1 { border-color: #3f5e39; color: #9ad182; }
 .stat.zone-z2 { border-color: #7d582c; color: #f0b667; }
 .stat.zone-z3 { border-color: #6b4880; color: #d69bf0; }
+.stat.zone-z4 { border-color: #5d93bd; color: #bfe4ff; background: rgba(93, 147, 189, 0.14); }
 .night-badge {
   margin-left: 5px; padding: 0 5px; border-radius: 5px;
   font-size: 11px; color: #b7cbff;
@@ -601,9 +602,13 @@ kbd {
 .bu-intent.ignite { background: #331712; border-color: #c9582e; color: #ffab7d; }
 .bu-intent.curse  { background: #142230; border-color: #447294; color: #9ed8ff; }
 .bu-intent.summon { background: #241530; border-color: #8659b5; color: #ddbaff; }
+.bu-intent.frost  { background: #142738; border-color: #5b9bd1; color: #b8e3ff; }
+.bu-intent.frozen { background: #1b3852; border-color: #8ad0ff; color: #e6f6ff; box-shadow: 0 0 8px rgba(138, 208, 255, 0.45); }
 .bu-badge.weak    { color: #9ed8ff; border-color: #447294; }
 .bu-badge.stun    { color: var(--gold-bright); border-color: #8a6a25; }
 .bu-badge.injury  { color: #ff9c94; border-color: #9e3f38; }
+.bu-badge.chilled { color: #b8e3ff; border-color: #5b9bd1; }
+.bu-badge.frozen  { color: #e6f6ff; border-color: #8ad0ff; background: #1c3a54; }
 .bu-badge.passive { color: #d8c8ad; border-color: #5c5342; }
 .injury-tag {
   color: #ff9c94;
@@ -1098,11 +1103,16 @@ kbd {
 .battle-stage.biome-deadwood        { background: radial-gradient(900px 420px at 50% 45%, #281e30 0%, #0e0b14 75%); }
 .battle-stage.biome-obsidian        { background: radial-gradient(900px 420px at 50% 45%, #2e2938 0%, #100e16 75%); }
 .battle-stage.biome-blight          { background: radial-gradient(900px 420px at 50% 45%, #27301b 0%, #0f130c 75%); }
+.battle-stage.biome-snow_plains     { background: radial-gradient(900px 420px at 50% 45%, #374a5c 0%, #121a24 75%); }
+.battle-stage.biome-snow_forest     { background: radial-gradient(900px 420px at 50% 45%, #243845 0%, #0e171f 75%); }
+.battle-stage.biome-snow_mountain   { background: radial-gradient(900px 420px at 50% 45%, #2e3e52 0%, #101621 75%); }
+.battle-stage.biome-frozen_lake     { background: radial-gradient(900px 420px at 50% 45%, #23435a 0%, #0d1822 75%); }
 
 #tile-tip .tip-zone { font-size: 10.5px; margin: 2px 0; font-weight: 600; }
 #tile-tip .tip-zone.z1 { color: var(--green); }
 #tile-tip .tip-zone.z2 { color: #e8a856; }
 #tile-tip .tip-zone.z3 { color: #d69bf0; }
+#tile-tip .tip-zone.z4 { color: #bfe4ff; }
 #tile-tip .tip-patrol {
   margin-top: 4px;
   padding: 4px 6px;
@@ -1149,7 +1159,10 @@ kbd {
 .tile-mire   { background: rgba(74, 92, 38, 0.34) !important; border-color: #6f853c !important; }
 .tile-high   { background: rgba(88, 96, 112, 0.34) !important; border-color: #70809c !important; }
 .tile-shards { background: rgba(110, 72, 82, 0.32) !important; border-color: #8f5666 !important; }
-.tile-rune   { background: rgba(112, 72, 168, 0.32) !important; border-color: #9a7fd1 !important; box-shadow: inset 0 0 12px rgba(154, 127, 209, 0.28); }
+.tile-rune      { background: rgba(112, 72, 168, 0.32) !important; border-color: #9a7fd1 !important; box-shadow: inset 0 0 12px rgba(154, 127, 209, 0.28); }
+.tile-snowdrift { background: rgba(180, 210, 232, 0.24) !important; border-color: #9cc2de !important; }
+.tile-ice       { background: rgba(95, 165, 218, 0.28) !important; border-color: #7cc4f5 !important; box-shadow: inset 0 0 12px rgba(124, 196, 245, 0.28); }
+.tile-bonfire   { background: rgba(196, 108, 38, 0.3) !important; border-color: #f09e48 !important; box-shadow: inset 0 0 12px rgba(240, 158, 72, 0.35); }
 
 /* ---------- Перемещение в бою ---------- */
 .grid-empty.movable {

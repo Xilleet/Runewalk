@@ -5,7 +5,7 @@
 // ============================================================
 
 import { hexesInRadius, hexKey, hexNeighbors, hexDist } from "./hex.js";
-import { ZONES, TOWN_NAMES } from "./data.js";
+import { ZONES, ZONE_IDS, MAP_RADIUS, TOWN_NAMES } from "./data.js";
 
 export function applyZones(cells, start) {
   let maxD = -1;
@@ -14,11 +14,24 @@ export function applyZones(cells, start) {
       maxD = Math.max(maxD, hexDist(c.q, c.r, start.q, start.r));
     }
   }
-  const z1Max = Math.max(5, Math.floor(maxD * 0.34));
-  const z2Max = Math.max(z1Max + 4, Math.floor(maxD * 0.68));
+  // Равномерно делим maxD между всеми зонами из ZONE_IDS
+  const n = ZONE_IDS.length;
+  const cuts = [];
+  let prev = 0;
+  for (let i = 0; i < n - 1; i++) {
+    const cMax = Math.max(prev + 5, Math.floor((maxD * (i + 1)) / n));
+    cuts.push(cMax);
+    prev = cMax;
+  }
   for (const c of cells.values()) {
     const ds = hexDist(c.q, c.r, start.q, start.r);
-    const zone = ds <= z1Max ? 1 : ds <= z2Max ? 2 : 3;
+    let zone = ZONE_IDS[n - 1];
+    for (let i = 0; i < cuts.length; i++) {
+      if (ds <= cuts[i]) {
+        zone = ZONE_IDS[i];
+        break;
+      }
+    }
     c.zone = zone;
     const terrainMap = ZONES[zone]?.terrainMap;
     if (terrainMap && terrainMap[c.terrain]) c.terrain = terrainMap[c.terrain];
@@ -26,7 +39,7 @@ export function applyZones(cells, start) {
   return maxD;
 }
 
-export function generateMap(rng, radius = 12) {
+export function generateMap(rng, radius = MAP_RADIUS) {
   const cells = new Map();
   for (const [q, r] of hexesInRadius(radius)) {
     cells.set(hexKey(q, r), {
@@ -149,19 +162,23 @@ export function generateMap(rng, radius = 12) {
   placePoi(
     "town",
     1,
-    (c) => c.zone === 3 && hexDist(c.q, c.r, boss.q, boss.r) >= 3,
+    (c) => c.zone === 3,
     4,
     () => TOWN_NAMES[3],
   );
-  placePoi("dungeon", 2, (c) => c.zone === 1, 2);
-  placePoi("dungeon", 2, (c) => c.zone === 2, 3);
-  placePoi("dungeon", 2, (c) => c.zone === 3, 3);
-  placePoi("shrine", 2, (c) => c.zone === 1, 2);
-  placePoi("shrine", 2, (c) => c.zone === 2, 3);
-  placePoi("shrine", 2, (c) => c.zone === 3, 3);
-  placePoi("lore", 2, (c) => c.zone === 1, 2);
-  placePoi("lore", 2, (c) => c.zone === 2, 3);
-  placePoi("lore", 2, (c) => c.zone === 3, 3);
+  placePoi(
+    "town",
+    1,
+    (c) => c.zone === 4 && hexDist(c.q, c.r, boss.q, boss.r) >= 3,
+    4,
+    () => TOWN_NAMES[4],
+  );
+  for (const z of ZONE_IDS) {
+    const spread = z === 1 ? 2 : 3;
+    placePoi("dungeon", 2, (c) => c.zone === z, spread);
+    placePoi("shrine", 2, (c) => c.zone === z, spread);
+    placePoi("lore", 2, (c) => c.zone === z, spread);
+  }
 
   // Служебные поля шума больше не нужны
   for (const c of cells.values()) {

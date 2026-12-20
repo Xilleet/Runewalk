@@ -9,6 +9,7 @@ import {
   LORE_TEXTS,
   CLASSES,
   STAT_META,
+  MAX_ZONE,
 } from "./data.js";
 import { addLog, gainXp, partyAlive } from "./state.js";
 import { rollLootItem } from "./loot.js";
@@ -229,13 +230,13 @@ export function chestLoot(state) {
   const z = currentZone(state);
   const item = rollLootItem(
     state.rng,
-    Math.min(3, enemyTier(state) + 1),
-    z === 3 ? "epic" : "rare",
+    Math.min(MAX_ZONE, enemyTier(state) + 1),
+    z >= 3 ? "epic" : "rare",
     z,
   );
 
   let gem = null;
-  if (z === 3 || state.rng.chance(0.75)) {
+  if (z >= 3 || state.rng.chance(0.75)) {
     gem = rollGem(state.rng, z, true);
     state.gems = state.gems || [];
     state.gems.push(gem);

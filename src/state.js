@@ -12,6 +12,7 @@ import {
   START_HOUR,
   BOSS_WARN_TURN,
   BASE_MAX_FOCUS,
+  MAP_RADIUS,
   AP_PER_TURN,
   VISION_RADIUS,
 } from "./data.js";
@@ -70,7 +71,7 @@ export function newGameState(
   partyClasses = ["warrior", "ranger", "mage"],
 ) {
   const rng = makeRng(seedStr);
-  const map = generateMap(rng, 12);
+  const map = generateMap(rng, MAP_RADIUS);
   const picked =
     Array.isArray(partyClasses) && partyClasses.length === 3
       ? partyClasses.filter((id) => CLASSES[id])

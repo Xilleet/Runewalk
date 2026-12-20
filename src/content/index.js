@@ -14,7 +14,14 @@ export {
   BIOME_POOLS,
 } from "./terrains.js";
 export { TILE_META, SAFE_HERO_TILES } from "./battlefield.js";
-export { ZONES, ZONE_POOLS, POI_META, TOWN_NAMES } from "./zones.js";
+export {
+  ZONES,
+  ZONE_IDS,
+  MAX_ZONE,
+  ZONE_POOLS,
+  POI_META,
+  TOWN_NAMES,
+} from "./zones.js";
 export { ENEMIES } from "./enemies.js";
 export { SKILLS } from "./skills.js";
 export { WEAPONS } from "./weapons.js";
@@ -27,6 +34,7 @@ export { CLASSES, HERO_NAMES, STAT_META, BASE_MAX_FOCUS } from "./classes.js";
 export { DICE_EVENTS, LORE_TEXTS, NIGHT_FLAVOR } from "./events.js";
 export {
   BAL,
+  MAP_RADIUS,
   AP_PER_TURN,
   VISION_RADIUS,
   BOSS_WARN_TURN,

@@ -562,7 +562,10 @@ export class MapRenderer {
       const isZ2Wisp =
         cell.terrain === "autumn_forest" || cell.terrain === "autumn_swamp";
       const isZ3Wisp = cell.terrain === "deadwood" || cell.terrain === "blight";
-      if (!cell.seen || (!isZ1Wisp && !isZ2Wisp && !isZ3Wisp)) continue;
+      const isZ4Wisp =
+        cell.terrain === "snow_forest" || cell.terrain === "frozen_lake";
+      if (!cell.seen || (!isZ1Wisp && !isZ2Wisp && !isZ3Wisp && !isZ4Wisp))
+        continue;
       const h = hash2(cell.q, cell.r);
       const wp = hexToPixel(cell.q, cell.r, this.size);
       const fx = wp.x + Math.sin(time / 1300 + h * 40) * this.size * 0.55;
@@ -573,11 +576,13 @@ export class MapRenderer {
         (0.25 + 0.45 * Math.max(0, Math.sin(time / 300 + h * 80))) * nightness;
       ctx.beginPath();
       ctx.arc(sp.x, sp.y, 1.7 * this.zoom, 0, Math.PI * 2);
-      ctx.fillStyle = isZ3Wisp
-        ? `rgba(210,120,255,${a.toFixed(3)})`
-        : isZ2Wisp
-          ? `rgba(255,175,75,${a.toFixed(3)})`
-          : `rgba(190,230,120,${a.toFixed(3)})`;
+      ctx.fillStyle = isZ4Wisp
+        ? `rgba(180,225,255,${a.toFixed(3)})`
+        : isZ3Wisp
+          ? `rgba(210,120,255,${a.toFixed(3)})`
+          : isZ2Wisp
+            ? `rgba(255,175,75,${a.toFixed(3)})`
+            : `rgba(190,230,120,${a.toFixed(3)})`;
       ctx.fill();
       count++;
     }
@@ -712,6 +717,38 @@ export class MapRenderer {
         sp.x + (jitter - 0.7) * rs * 0.7,
         sp.y,
         1.8 * this.zoom,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    } else if (cell.terrain === "snow_forest") {
+      this.drawSnowPine(
+        sp.x - rs * 0.32 + jitter * rs * 0.12,
+        sp.y + rs * 0.02,
+        rs * 0.95,
+      );
+      this.drawSnowPine(sp.x + rs * 0.3, sp.y + rs * 0.24, rs * 0.68);
+    } else if (cell.terrain === "snow_mountain") {
+      this.drawIcePeak(sp, rs, jitter);
+    } else if (cell.terrain === "frozen_lake") {
+      ctx.strokeStyle = "rgba(220, 240, 255, 0.38)";
+      ctx.lineWidth = Math.max(1, 1.1 * this.zoom);
+      ctx.beginPath();
+      ctx.moveTo(sp.x - rs * 0.28, sp.y - rs * 0.06);
+      ctx.lineTo(sp.x - rs * 0.02, sp.y + rs * 0.04);
+      ctx.lineTo(sp.x + rs * 0.24, sp.y - rs * 0.04);
+      ctx.moveTo(sp.x - rs * 0.02, sp.y + rs * 0.04);
+      ctx.lineTo(sp.x + rs * 0.12, sp.y + rs * 0.18);
+      ctx.stroke();
+    } else if (cell.terrain === "snow_plains" && jitter > 0.42) {
+      ctx.fillStyle = "rgba(235, 245, 255, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(
+        sp.x + (jitter - 0.7) * rs * 0.75,
+        sp.y + rs * 0.02,
+        rs * 0.18,
+        rs * 0.07,
+        0,
         0,
         Math.PI * 2,
       );
@@ -929,6 +966,56 @@ export class MapRenderer {
     ctx.lineTo(px + rs * 0.08, sp.y - rs * 0.35);
     ctx.strokeStyle = "rgba(215, 85, 110, 0.75)";
     ctx.stroke();
+  }
+
+  drawSnowPine(x, y, h) {
+    const ctx = this.ctx;
+    ctx.fillStyle = "#362b26";
+    ctx.fillRect(x - h * 0.06, y - h * 0.16, h * 0.12, h * 0.18);
+    ctx.beginPath();
+    ctx.moveTo(x, y - h);
+    ctx.lineTo(x + h * 0.34, y - h * 0.32);
+    ctx.lineTo(x - h * 0.34, y - h * 0.32);
+    ctx.closePath();
+    ctx.fillStyle = "#2b4b59";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x, y - h * 0.72);
+    ctx.lineTo(x + h * 0.4, y - h * 0.1);
+    ctx.lineTo(x - h * 0.4, y - h * 0.1);
+    ctx.closePath();
+    ctx.fillStyle = "#213c47";
+    ctx.fill();
+    // Снежная шапка на верхушке
+    ctx.beginPath();
+    ctx.moveTo(x, y - h);
+    ctx.lineTo(x + h * 0.18, y - h * 0.62);
+    ctx.lineTo(x - h * 0.18, y - h * 0.62);
+    ctx.closePath();
+    ctx.fillStyle = "#dce8f2";
+    ctx.fill();
+  }
+
+  drawIcePeak(sp, rs, jitter) {
+    const ctx = this.ctx;
+    const px = sp.x + (jitter - 0.5) * rs * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(px, sp.y - rs);
+    ctx.lineTo(px + rs * 0.5, sp.y + rs * 0.15);
+    ctx.lineTo(px - rs * 0.5, sp.y + rs * 0.15);
+    ctx.closePath();
+    ctx.fillStyle = "#5a718a";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(180, 220, 245, 0.35)";
+    ctx.lineWidth = Math.max(1, this.zoom);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(px, sp.y - rs);
+    ctx.lineTo(px + rs * 0.22, sp.y - rs * 0.48);
+    ctx.lineTo(px - rs * 0.22, sp.y - rs * 0.48);
+    ctx.closePath();
+    ctx.fillStyle = "#e6f2fa";
+    ctx.fill();
   }
 
   drawPawn(time) {

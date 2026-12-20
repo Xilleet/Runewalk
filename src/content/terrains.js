@@ -28,6 +28,25 @@ export const TERRAINS = {
   deadwood: { name: "Мёртвый лес", cost: 1, color: "#342738", deco: "" },
   obsidian: { name: "Чёрные скалы", cost: 2, color: "#3d394a", deco: "" },
   blight: { name: "Чумные топи", cost: 2, color: "#414b29", deco: "" },
+  snow_plains: { name: "Снежная пустошь", cost: 1, color: "#8ea2b3", deco: "" },
+  snow_forest: {
+    name: "Заснеженный лес",
+    cost: 1,
+    color: "#556c7a",
+    deco: "🌲",
+  },
+  snow_mountain: {
+    name: "Ледяные пики",
+    cost: 2,
+    color: "#6d7d8f",
+    deco: "⛰️",
+  },
+  frozen_lake: {
+    name: "Замёрзшее озеро",
+    cost: 2,
+    color: "#5c7c96",
+    deco: "❄️",
+  },
   water: { name: "Вода", cost: Infinity, color: "#203a55", deco: "" },
 };
 
@@ -46,6 +65,10 @@ export const TILE_HEIGHTS = {
   deadwood: 11,
   blight: 6,
   obsidian: 26,
+  snow_plains: 9,
+  snow_forest: 11,
+  snow_mountain: 26,
+  frozen_lake: 5,
 };
 
 // Дополнительная высота клетки с точкой интереса (render.js).
@@ -110,6 +133,14 @@ export const BATTLE_PALETTES = {
     strength: 0.36,
   },
   blight: { a: [0.2, 0.28, 0.1], b: [0.18, 0.1, 0.26], strength: 0.38 },
+  snow_plains: { a: [0.42, 0.56, 0.72], b: [0.26, 0.36, 0.52], strength: 0.28 },
+  snow_forest: { a: [0.28, 0.44, 0.58], b: [0.18, 0.28, 0.42], strength: 0.32 },
+  snow_mountain: {
+    a: [0.45, 0.58, 0.76],
+    b: [0.24, 0.32, 0.48],
+    strength: 0.34,
+  },
+  frozen_lake: { a: [0.26, 0.5, 0.68], b: [0.16, 0.3, 0.46], strength: 0.34 },
 };
 
 // Из каких тактических клеток складывается поле боя в биоме
@@ -128,6 +159,10 @@ export const BIOME_POOLS = {
   deadwood: ["bush", "mire", "shards"],
   obsidian: ["shards", "highground", "fire"],
   blight: ["mire", "mire", "fire"],
+  snow_plains: ["snowdrift", "ice", "bonfire", "highground"],
+  snow_forest: ["snowdrift", "snowdrift", "ice", "bonfire"],
+  snow_mountain: ["highground", "ice", "shards", "bonfire"],
+  frozen_lake: ["ice", "ice", "snowdrift", "bonfire"],
   dungeon: ["rune", "shards", "mire"],
-  boss: ["rune", "fire", "shards"],
+  boss: ["rune", "ice", "bonfire", "shards"],
 };

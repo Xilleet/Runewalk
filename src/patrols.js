@@ -7,15 +7,19 @@
 //   chase  — сильнее отряда, преследуют игрока за богатый трофей.
 // ============================================================
 
-import { ENEMIES, ZONES, BAL, NIGHT_UNDEAD_BONUS } from "./data.js";
+import {
+  ENEMIES,
+  ZONES,
+  ZONE_IDS,
+  MAX_ZONE,
+  BAL,
+  NIGHT_UNDEAD_BONUS,
+} from "./data.js";
 import { hexKey, hexNeighbors, hexDist } from "./hex.js";
 import { isNight, addLog } from "./state.js";
 import { heroCombatStats } from "./combat.js";
 
 let patrolUid = 0;
-
-// Тут меняются лимиты для спавна патрулей врагов по зонам
-const ZONE_LIMITS = { 1: 4, 2: 4, 3: 4 };
 
 // Готовые отряды патрулей
 // можно и нужно увеличивать разнообразие при увелчении кол-ва врагов
@@ -76,6 +80,28 @@ const PATROL_TEMPLATES = {
       enemies: ["death_knight", "cultist", "ghoul", "skeleton"],
     },
   ],
+  4: [
+    {
+      name: "Стая белых волков",
+      emoji: "🐺",
+      enemies: ["frost_wolf", "frost_wolf", "draugr_archer"],
+    },
+    {
+      name: "Вьюжный ковен",
+      emoji: "🧙‍♂️",
+      enemies: ["cryomancer", "blizzard_wraith", "frost_wolf"],
+    },
+    {
+      name: "Ледяная фаланга",
+      emoji: "🧊",
+      enemies: ["frost_golem", "draugr_archer", "cryomancer"],
+    },
+    {
+      name: "Дружина стужи",
+      emoji: "👹",
+      enemies: ["frost_giant", "frost_golem", "blizzard_wraith"],
+    },
+  ],
 };
 
 function syncPatrolUid(state) {
@@ -86,7 +112,7 @@ function syncPatrolUid(state) {
 }
 
 function zoneTierAt(state, zone) {
-  const base = Math.min(3, 1 + Math.floor((state.turn - 1) / 8));
+  const base = Math.min(MAX_ZONE, 1 + Math.floor((state.turn - 1) / 8));
   const cfg = ZONES[zone] || ZONES[1];
   return Math.min(
     cfg.tier.max,
@@ -203,8 +229,8 @@ export function spawnInitialPatrols(state) {
   const cells = [...state.map.cells.values()];
   const occupied = new Set();
 
-  for (const z of [1, 2, 3]) {
-    const limit = ZONE_LIMITS[z] || 2;
+  for (const z of ZONE_IDS) {
+    const limit = ZONES[z]?.patrolLimit ?? 2;
     const candidates = cells.filter(
       (c) =>
         c.zone === z &&
@@ -236,15 +262,16 @@ export function maybeRespawnPatrol(state) {
   if (state.turn % respawnEvery !== 0) return null;
 
   const occupied = new Set(state.patrols.map((p) => hexKey(p.q, p.r)));
-  for (const z of [1, 2, 3]) {
+  for (const z of ZONE_IDS) {
     const count = state.patrols.filter((p) => p.zone === z).length;
-    if (count >= (ZONE_LIMITS[z] || 2)) continue;
+    if (count >= (ZONES[z]?.patrolLimit ?? 2)) continue;
 
-    // Спавним от незачищенного подземелья (в Зоне 3 подойдёт и Цитадель)
+    // Спавним от незачищенного подземелья (в финальной зоне MAX_ZONE подойдёт и Цитадель)
     const anchors = [...state.map.cells.values()].filter(
       (c) =>
         c.zone === z &&
-        ((c.poi === "dungeon" && !c.used) || (z === 3 && c.poi === "boss")),
+        ((c.poi === "dungeon" && !c.used) ||
+          (z === MAX_ZONE && c.poi === "boss")),
     );
     if (!anchors.length) continue;
 
