@@ -396,7 +396,7 @@ kbd {
   width: min(1040px, 96vw); min-height: min(640px, 92vh); max-height: 94vh;
   display: flex; flex-direction: column; justify-content: space-between;
   border: 1px solid #4a4430; border-radius: 16px;
-  padding: 18px 24px; overflow: hidden;
+  padding: 14px 24px; overflow: hidden;
   box-shadow: 0 0 0 1px rgba(212,169,78,.15), 0 28px 80px rgba(0,0,0,.85);
   background: radial-gradient(900px 420px at 50% 45%, #232d3b 0%, #111620 75%);
   animation: modalIn .25s ease;
@@ -442,15 +442,15 @@ kbd {
 }
 .battle-side-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .row-labels {
-  display: grid; grid-template-columns: repeat(2, 174px); gap: 8px;
+  display: grid; grid-template-columns: repeat(2, clamp(160px, 19.5vw, 212px)); gap: 10px;
   text-align: center; font-size: 10.5px; text-transform: uppercase;
   letter-spacing: 1.5px; color: var(--muted);
 }
 .battle-grid {
   display: grid;
-  grid-template-columns: repeat(2, 174px);
-  grid-template-rows: repeat(4, 72px);
-  gap: 13px 10px;
+  grid-template-columns: repeat(2, clamp(160px, 19.5vw, 212px));
+  grid-template-rows: repeat(4, 70px);
+  gap: 20px 10px;
 }
 .battle-unit.dead .bu-tile { opacity: .35; }
 .grid-empty {
@@ -518,9 +518,9 @@ kbd {
 .battle-unit.enemy.selected:not(.dead)::after {
   content: '🎯';
   position: absolute;
-  bottom: -8px;
+  bottom: -6px;
   right: -6px;
-  font-size: 17px;
+  font-size: 16px;
   z-index: 3;
   animation: targetCrosshair 1.25s ease-in-out infinite;
 }
@@ -544,14 +544,14 @@ kbd {
 .battle-unit.dead { opacity: .26; filter: grayscale(1); transform: none !important; }
 
 .bu-chance {
-  position: absolute; top: -11px; left: 4px;
-  padding: 1px 6px; border-radius: 99px; font-size: 10px; font-weight: 700;
+  position: absolute; top: -9px; left: 3px;
+  padding: 1px 5px; border-radius: 99px; font-size: 9.5px; font-weight: 700;
   background: #121722; border: 1px solid var(--line); white-space: nowrap; z-index: 3;
   box-shadow: 0 2px 6px rgba(0,0,0,.6);
 }
 .bu-intent {
-  position: absolute; top: -11px; right: 4px;
-  padding: 1px 6px; border-radius: 99px; font-size: 10px; font-weight: 700;
+  position: absolute; top: -9px; right: 3px;
+  padding: 1px 5px; border-radius: 99px; font-size: 9.5px; font-weight: 700;
   background: #16131c; border: 1px solid #593538; color: #f0b0a8;
   white-space: nowrap; z-index: 3; box-shadow: 0 2px 6px rgba(0,0,0,.6);
 }
@@ -566,7 +566,7 @@ kbd {
 .bu-chance.low  { color: #ff7a70; border-color: #7c3a35; }
 .bu-chance.is-focused { box-shadow: 0 0 8px rgba(242,201,107,.55); border-color: var(--gold-bright); }
 
-.bu-badges { position: absolute; bottom: -8px; left: 4px; display: flex; gap: 3px; z-index: 2; }
+.bu-badges { position: absolute; bottom: -6px; left: 4px; display: flex; gap: 3px; z-index: 2; }
 .bu-badge {
   font-size: 11px; padding: 0 4px; border-radius: 5px;
   background: #121722; border: 1px solid var(--line);
@@ -696,7 +696,7 @@ kbd {
 
 @media (max-width: 780px) {
   .battle-arena { grid-template-columns: 1fr; gap: 10px; }
-  .battle-grid, .row-labels { grid-template-columns: repeat(2, 138px); }
+  .battle-grid, .row-labels { grid-template-columns: repeat(2, minmax(156px, 190px)); }
 }
 
 /* ---------- Редкости предметов ---------- */
@@ -1042,7 +1042,7 @@ kbd {
 
 .bu-tile {
   position: absolute;
-  bottom: -8px;
+  bottom: -6px;
   right: 28px;
   font-size: 11px;
   padding: 0 5px;
@@ -1071,6 +1071,30 @@ kbd {
 .grid-empty.movable:hover {
   transform: scale(1.03);
   filter: brightness(1.25);
+}
+.battle-unit.swappable {
+  cursor: pointer;
+  border: 1.5px dashed var(--gold-bright) !important;
+  box-shadow: inset 0 0 12px rgba(242, 201, 107, 0.22);
+}
+.battle-unit.swappable:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.16);
+}
+.swap-tag {
+  position: absolute;
+  top: -10px;
+  right: 6px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 700;
+  background: #241f10;
+  border: 1px solid var(--gold);
+  color: var(--gold-bright);
+  white-space: nowrap;
+  z-index: 3;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
 }
 
 .bu-intent.move {
@@ -1259,6 +1283,28 @@ kbd {
 .stash-town-card { flex-direction: column; align-items: stretch; gap: 6px; }
 .stash-town-head { display: flex; align-items: flex-start; gap: 8px; }
 .stash-town-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.town-downed-warn { color: #ff8e85; font-weight: 600; }
+.healer-alert { color: #ff8e85; font-weight: 700; margin-left: 2px; }
+.healer-npc {
+  background: rgba(121, 168, 98, 0.08);
+  border: 1px solid #436139;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.healer-npc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.healer-avatar {
+  font-size: 26px; width: 42px; height: 42px; display: grid; place-items: center;
+  background: #172216; border: 1px solid #4c733d; border-radius: 10px; flex-shrink: 0;
+}
+.healer-npc-name { font-family: var(--serif); font-size: 14.5px; color: var(--ink); }
+.healer-npc-line { font-size: 12px; color: var(--muted); font-style: italic; margin-top: 2px; }
+.healer-quest-tag {
+  margin-left: auto; font-size: 11px; color: var(--muted);
+  border: 1px dashed var(--line); border-radius: 6px; padding: 3px 7px;
+}
+.shop-item.healer-downed { border-color: #7c3a35; background: rgba(198, 91, 82, 0.08); }
+.healer-ok { margin-left: auto; font-size: 11.5px; color: var(--green); white-space: nowrap; }
 
 /* ---------- Подсказка по переносу аффиксов ---------- */
 

@@ -1077,14 +1077,39 @@ export function performMove(state, unitWrapper, row, col) {
   const c = state.combat;
   const side = unitWrapper.kind;
   const unit = unitWrapper.ref;
+  const allUnits = side === "hero" ? state.party : c.enemies;
+  const occupant = allUnits.find(
+    (u) => u !== unit && u.grid && u.grid.row === row && u.grid.col === col,
+  );
+  const old = unit.grid ? { ...unit.grid } : { row, col };
   unit.grid = { row, col };
+  if (occupant) occupant.grid = old;
+
   const tile = getTileAt(c, side, unit);
-  c.log.push({
-    text: `👣 ${unit.name} переходит в ${row === 0 ? "авангард" : "тыл"}${tile ? ` (${tile.meta.emoji} ${tile.meta.name})` : ""}.`,
-    cls: "cl-heal",
-  });
+  if (occupant) {
+    const occTile = getTileAt(c, side, occupant);
+    c.log.push({
+      text: `🔄 ${unit.name} меняется местами с ${occupant.name}${tile ? ` (${tile.meta.emoji} ${tile.meta.name})` : ""}${occTile ? ` · ${occupant.name}: ${occTile.meta.emoji} ${occTile.meta.name}` : ""}.`,
+      cls: "cl-heal",
+    });
+  } else {
+    c.log.push({
+      text: `👣 ${unit.name} переходит в ${row === 0 ? "авангард" : "тыл"}${tile ? ` (${tile.meta.emoji} ${tile.meta.name})` : ""}.`,
+      cls: "cl-heal",
+    });
+  }
+
+  const tier = enemyTier(state);
   const resist = side === "hero" ? heroCombatStats(unit).hazardResist || 0 : 0;
-  onUnitEnterTile(state, side, unit, enemyTier(state), resist);
+  onUnitEnterTile(state, side, unit, tier, resist);
+  if (occupant && occupant.hp > 0) {
+    const occResist =
+      side === "hero" ? heroCombatStats(occupant).hazardResist || 0 : 0;
+    onUnitEnterTile(state, side, occupant, tier, occResist);
+  }
+  return {
+    swappedId: occupant ? (side === "hero" ? occupant.id : occupant.uid) : null,
+  };
 }
 
 export function executeEnemyTurn(state, enemy) {

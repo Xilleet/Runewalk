@@ -90,6 +90,7 @@ export function newGameState(seedStr) {
       tonic: 0,
       scroll_map: 0,
       focus_crystal: 1,
+      tent: 0,
       extractor: 0,
     },
     stash: [],

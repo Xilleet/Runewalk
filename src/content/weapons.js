@@ -113,7 +113,8 @@ export const WEAPONS = {
     emoji: "⚡",
     dmg: [1, 6],
     stat: "int",
-    cleave: 0.45,
+    ignite: 0.25,
+    acc: 0.05,
     price: 58,
   },
   stormstaff: {
@@ -123,7 +124,8 @@ export const WEAPONS = {
     emoji: "🪄",
     dmg: [2, 8],
     stat: "int",
-    cleave: 0.35,
+    cleave: 0.22,
+    acc: 0.06,
     price: 85,
   },
   amber_blade: {

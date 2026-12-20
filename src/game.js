@@ -424,14 +424,13 @@ export class Game {
       }, 1050);
     } else if (action === "move") {
       const { row, col, focused: wantFocus } = payload || {};
-      if (
-        (row !== 0 && row !== 1) ||
-        col < 0 ||
-        col > 3 ||
-        s.party.some((h) => h.grid && h.grid.row === row && h.grid.col === col)
-      ) {
-        return;
-      }
+      if ((row !== 0 && row !== 1) || col < 0 || col > 3) return;
+      if (hero.grid && hero.grid.row === row && hero.grid.col === col) return;
+      const occupant = s.party.find(
+        (h) => h.grid && h.grid.row === row && h.grid.col === col,
+      );
+      if (occupant && occupant.hp <= 0) return;
+
       const freeMove = !!(wantFocus && hero.focus > 0);
       if (freeMove) {
         hero.focus--;
@@ -440,10 +439,11 @@ export class Game {
           cls: "cl-heal",
         });
       }
-      performMove(s, act, row, col);
+      const moveRes = performMove(s, act, row, col);
       c.busy = true;
       this.refresh();
       this.fx({ type: "move", t: hero.id });
+      if (moveRes?.swappedId) this.fx({ type: "move", t: moveRes.swappedId });
       this.flushTileFx(180);
       this.bDelay(() => {
         if (!s.combat) return;
@@ -944,6 +944,45 @@ export class Game {
         "good",
       );
       this.refresh();
+    } else if (item.kind === "camp") {
+      if (this.moving) return;
+      if (s.ap < 2) {
+        this.toast(
+          "⛺ Для разбивки лагеря нужно минимум 2 ОД — завершите ход.",
+        );
+        return;
+      }
+      const needCamp = s.party.some(
+        (h) => h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3),
+      );
+      if (!needCamp) {
+        this.toast("Отряд полон сил и Фокуса — лагерь не нужен.");
+        return;
+      }
+      s.bag[itemId]--;
+      let revived = 0;
+      for (const h of s.party) {
+        if (h.hp <= 0) {
+          h.hp = Math.max(1, Math.round(h.maxHp * 0.5));
+          revived++;
+        } else {
+          h.hp = Math.min(
+            h.maxHp,
+            h.hp + Math.max(2, Math.round(h.maxHp * 0.4)),
+          );
+        }
+        h.focus = Math.min(h.maxFocus ?? 3, (h.focus ?? 0) + 1);
+      }
+      sfx.heal();
+      addLog(
+        s,
+        `⛺ Отряд разбивает походный шатёр${revived ? ` (поднято: ${revived})` : ""}: ОЗ и +1 ⚡ восстановлены, ход завершён.`,
+        "good",
+      );
+      this.toast(
+        "⛺ Привал окончен: силы восстановлены, начинается новый ход.",
+      );
+      this.endTurn();
     }
   }
 
@@ -952,8 +991,13 @@ export class Game {
     const cost = 15;
     if (s.phase !== "town" || s.gold < cost) return;
     const living = s.party.filter((h) => h.hp > 0);
+    const hasDowned = s.party.some((h) => h.hp <= 0);
     if (living.every((h) => h.hp >= h.maxHp && h.focus >= h.maxFocus)) {
-      this.toast("Живые герои уже полны сил и Фокуса.");
+      this.toast(
+        hasDowned
+          ? "Живые герои полны сил — павшего поднимет 🌿 Лекарь."
+          : "Живые герои уже полны сил и Фокуса.",
+      );
       return;
     }
     s.gold -= cost;
@@ -965,6 +1009,41 @@ export class Game {
     addLog(
       s,
       `🛏️ Ночлег на постоялом дворе: ОЗ и Фокус живых героев восстановлены (−${cost} золота).`,
+      "good",
+    );
+    this.refresh();
+  }
+
+  healerRevive(heroId) {
+    const s = this.state;
+    const cost = 30;
+    const hero = s.party.find((h) => h.id === heroId && h.hp <= 0);
+    if (s.phase !== "town" || !hero || s.gold < cost) return;
+    s.gold -= cost;
+    hero.hp = hero.maxHp;
+    sfx.heal();
+    addLog(
+      s,
+      `🌿 Лекарь приводит в чувство ${hero.name}: ${hero.hp}/${hero.maxHp} ОЗ (−${cost} золота).`,
+      "good",
+    );
+    this.toast(`🌿 ${hero.name} снова в строю!`);
+    this.refresh();
+  }
+
+  healerMend(heroId) {
+    const s = this.state;
+    const cost = 12;
+    const hero = s.party.find(
+      (h) => h.id === heroId && h.hp > 0 && h.hp < h.maxHp,
+    );
+    if (s.phase !== "town" || !hero || s.gold < cost) return;
+    s.gold -= cost;
+    hero.hp = hero.maxHp;
+    sfx.heal();
+    addLog(
+      s,
+      `🩹 Лекарь перевязывает раны ${hero.name}: полные ОЗ (−${cost} золота).`,
       "good",
     );
     this.refresh();

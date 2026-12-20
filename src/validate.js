@@ -66,6 +66,7 @@ const CONSUMABLE_KINDS = new Set([
   "ap",
   "vision",
   "focus",
+  "camp",
   "tool",
 ]);
 const MAX_ZONE = Math.max(...Object.keys(ZONES).map(Number));
@@ -75,10 +76,7 @@ export function validateContent() {
   const E = (msg) => errs.push(msg);
   const isNum = (v) => typeof v === "number" && Number.isFinite(v);
   const isPair = (v) =>
-    Array.isArray(v) &&
-    v.length === 2 &&
-    v.every(isNum) &&
-    v[0] <= v[1];
+    Array.isArray(v) && v.length === 2 && v.every(isNum) && v[0] <= v[1];
   const checkBonus = (label, bonus) => {
     for (const [k, v] of Object.entries(bonus || {})) {
       if (!BONUS_KEYS.has(k)) E(`${label}: неизвестный ключ бонуса "${k}"`);
@@ -91,8 +89,12 @@ export function validateContent() {
       }
     }
   };
-  const checkZoneNum = (label, z) =>
-    (z != null && z > MAX_ZONE && E(`${label}: minZone=${z} > ${MAX_ZONE} — никогда не выпадет`), z);
+  const checkZoneNum = (label, z) => (
+    z != null &&
+      z > MAX_ZONE &&
+      E(`${label}: minZone=${z} > ${MAX_ZONE} — никогда не выпадет`),
+    z
+  );
 
   // --- 1. Пулы зон ссылаются на существующих врагов ---
   for (const [z, cfg] of Object.entries(ZONES)) {
@@ -102,12 +104,12 @@ export function validateContent() {
         continue;
       }
       for (const e of pool)
-        if (!ENEMIES[e]) E(`ZONES[${z}].pools.${poolName}: неизвестный враг "${e}"`);
+        if (!ENEMIES[e])
+          E(`ZONES[${z}].pools.${poolName}: неизвестный враг "${e}"`);
     }
     if (!cfg.ambush?.lateTier) E(`ZONES[${z}]: нет ambush.lateTier`);
     if (!Array.isArray(cfg.dungeonCount)) E(`ZONES[${z}]: нет dungeonCount`);
-    if (!cfg.tier?.min || !cfg.tier?.max)
-      E(`ZONES[${z}]: нет tier.min/max`);
+    if (!cfg.tier?.min || !cfg.tier?.max) E(`ZONES[${z}]: нет tier.min/max`);
     if (!cfg.fog?.day || !cfg.fog?.dusk || !cfg.fog?.night)
       E(`ZONES[${z}]: нет fog.day/dusk/night — туман карты сломается`);
     if (!cfg.music?.explore || !cfg.music?.combat)
@@ -132,11 +134,14 @@ export function validateContent() {
     for (const [k, p] of Object.entries(t.intents || {})) {
       if (!INTENT_TYPES.has(k))
         E(`${L}: неизвестный интент "${k}" (aoe|heavy|guard)`);
-      if (!isNum(p) || p < 0 || p > 1) E(`${L}: intents.${k} не вероятность 0..1`);
+      if (!isNum(p) || p < 0 || p > 1)
+        E(`${L}: intents.${k} не вероятность 0..1`);
     }
     const total = Object.values(t.intents || {}).reduce((s, p) => s + p, 0);
     if (total > 1 + 1e-9)
-      E(`${L}: сумма intents=${total.toFixed(2)} > 1 — обычная атака никогда не выпадет`);
+      E(
+        `${L}: сумма intents=${total.toFixed(2)} > 1 — обычная атака никогда не выпадет`,
+      );
   }
 
   // --- 3. Классы: стартовая экипировка и скиллы существуют ---
@@ -151,7 +156,8 @@ export function validateContent() {
         E(`${L}: stats.${sk} не «характеристика: число»`);
   }
   for (const [sid, sk] of Object.entries(SKILLS)) {
-    if (!isNum(sk.cd) || sk.cd < 0) E(`SKILLS.${sid}: cd не неотрицательное число`);
+    if (!isNum(sk.cd) || sk.cd < 0)
+      E(`SKILLS.${sid}: cd не неотрицательное число`);
     if (typeof sk.needTarget !== "boolean")
       E(`SKILLS.${sid}: needTarget не boolean`);
   }
@@ -160,17 +166,53 @@ export function validateContent() {
   for (const [id, w] of Object.entries(WEAPONS)) {
     const L = `WEAPONS.${id}`;
     if (!isPair(w.dmg)) E(`${L}: dmg не пара [min,max]`);
-    if (!STATS.includes(w.stat)) E(`${L}: stat "${w.stat}" не из str/agi/int/vit`);
-    if (!RARITY_IDS.includes(w.rarity)) E(`${L}: неизвестная редкость "${w.rarity}"`);
+    if (!STATS.includes(w.stat))
+      E(`${L}: stat "${w.stat}" не из str/agi/int/vit`);
+    if (!RARITY_IDS.includes(w.rarity))
+      E(`${L}: неизвестная редкость "${w.rarity}"`);
     checkZoneNum(L, w.minZone);
-    checkBonus(L, Object.fromEntries(Object.entries(w).filter(([k]) => !["slot","rarity","minZone","name","emoji","dmg","stat","price"].includes(k))));
+    checkBonus(
+      L,
+      Object.fromEntries(
+        Object.entries(w).filter(
+          ([k]) =>
+            ![
+              "slot",
+              "rarity",
+              "minZone",
+              "name",
+              "emoji",
+              "dmg",
+              "stat",
+              "price",
+            ].includes(k),
+        ),
+      ),
+    );
   }
   for (const [id, a] of Object.entries(ARMORS)) {
     const L = `ARMORS.${id}`;
     if (!isNum(a.def)) E(`${L}: def не число`);
-    if (!RARITY_IDS.includes(a.rarity)) E(`${L}: неизвестная редкость "${a.rarity}"`);
+    if (!RARITY_IDS.includes(a.rarity))
+      E(`${L}: неизвестная редкость "${a.rarity}"`);
     checkZoneNum(L, a.minZone);
-    checkBonus(L, Object.fromEntries(Object.entries(a).filter(([k]) => !["slot","rarity","minZone","name","emoji","def","price"].includes(k))));
+    checkBonus(
+      L,
+      Object.fromEntries(
+        Object.entries(a).filter(
+          ([k]) =>
+            ![
+              "slot",
+              "rarity",
+              "minZone",
+              "name",
+              "emoji",
+              "def",
+              "price",
+            ].includes(k),
+        ),
+      ),
+    );
   }
   for (const [id, t] of Object.entries(TRINKETS)) {
     const L = `TRINKETS.${id}`;
@@ -180,11 +222,13 @@ export function validateContent() {
   }
   for (const [i, u] of UNIQUES.entries()) {
     const L = `UNIQUES[${i}] «${u.name}»`;
-    if (!SLOTS.includes(u.slot)) E(`${L}: slot "${u.slot}" не из weapon/armor/trinket`);
+    if (!SLOTS.includes(u.slot))
+      E(`${L}: slot "${u.slot}" не из weapon/armor/trinket`);
     if (u.slot === "weapon" && !isPair(u.dmg)) E(`${L}: dmg не пара [min,max]`);
     if (u.slot === "weapon" && !STATS.includes(u.stat))
       E(`${L}: stat "${u.stat}" не из str/agi/int/vit`);
-    if (!RARITY_IDS.includes(u.rarity)) E(`${L}: неизвестная редкость "${u.rarity}"`);
+    if (!RARITY_IDS.includes(u.rarity))
+      E(`${L}: неизвестная редкость "${u.rarity}"`);
     checkZoneNum(L, u.minZone);
   }
 
@@ -192,10 +236,13 @@ export function validateContent() {
   for (const a of AFFIXES) {
     const L = `AFFIX «${a.prefix}»`;
     if (!Array.isArray(a.slots) || !a.slots.length)
-      E(`${L}: обязательное поле slots пусто — аффикс выпадет только на тринкетах`);
+      E(
+        `${L}: обязательное поле slots пусто — аффикс выпадет только на тринкетах`,
+      );
     else
       for (const s of a.slots)
-        if (!SLOTS.includes(s)) E(`${L}: слот "${s}" не из weapon/armor/trinket`);
+        if (!SLOTS.includes(s))
+          E(`${L}: слот "${s}" не из weapon/armor/trinket`);
     checkZoneNum(L, a.minZone);
     checkBonus(L, a.bonus);
   }
@@ -225,27 +272,31 @@ export function validateContent() {
     if (!CONSUMABLE_KINDS.has(c.kind))
       E(`${L}: неизвестный kind "${c.kind}" — game.js его не применит`);
     if (c.kind === "heal" && !isNum(c.heal)) E(`${L} (heal): heal не число`);
-    if (c.kind === "bomb" && !isPair(c.dmg)) E(`${L} (bomb): dmg не пара [min,max]`);
+    if (c.kind === "bomb" && !isPair(c.dmg))
+      E(`${L} (bomb): dmg не пара [min,max]`);
     if (c.kind === "ap" && !isNum(c.ap)) E(`${L} (ap): ap не число`);
-    if (c.kind === "vision" && !isNum(c.radius)) E(`${L} (vision): radius не число`);
-    if (c.kind === "focus" && !isNum(c.focus)) E(`${L} (focus): focus не число`);
+    if (c.kind === "vision" && !isNum(c.radius))
+      E(`${L} (vision): radius не число`);
+    if (c.kind === "focus" && !isNum(c.focus))
+      E(`${L} (focus): focus не число`);
     if (!isNum(c.price)) E(`${L}: price не число`);
   }
 
   // --- 8. Кубиковые события ---
   for (const ev of DICE_EVENTS) {
     const L = `DICE_EVENTS «${ev.id}»`;
-    if (!STATS.includes(ev.stat)) E(`${L}: stat "${ev.stat}" не из str/agi/int/vit`);
+    if (!STATS.includes(ev.stat))
+      E(`${L}: stat "${ev.stat}" не из str/agi/int/vit`);
     if (!isNum(ev.dice) || ev.dice < 1) E(`${L}: dice не положительное число`);
     if (!isNum(ev.need) || ev.need < 1) E(`${L}: need не положительное число`);
-    if (ev.dice < ev.need) E(`${L}: need=${ev.need} > dice=${ev.dice} — событие непроходимо`);
+    if (ev.dice < ev.need)
+      E(`${L}: need=${ev.need} > dice=${ev.dice} — событие непроходимо`);
     if (ev.success?.item && !CONSUMABLES[ev.success.item])
       E(`${L}: success.item "${ev.success.item}" нет в CONSUMABLES`);
     for (const [k, v] of Object.entries(ev.success || {}))
       if (!["gold", "xp", "item"].includes(k))
         E(`${L}: success.${k} не поддерживается (gold|xp|item)`);
-      else if (k !== "item" && !isNum(v))
-        E(`${L}: success.${k} не число`);
+      else if (k !== "item" && !isNum(v)) E(`${L}: success.${k} не число`);
     for (const [k, v] of Object.entries(ev.fail || {}))
       if (!["gold", "hpEach"].includes(k) || !isNum(v))
         E(`${L}: fail.${k} не поддерживается или не число (gold|hpEach)`);

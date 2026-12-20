@@ -388,8 +388,8 @@ export function createView(game) {
         "focus_crystal",
         "tonic",
         "scroll_map",
+        "tent",
       ];
-      const specialIds = ["bomb", "extractor"];
       const btnFor = (id, tag = "") => {
         const item = CONSUMABLES[id];
         const n = s.bag[id] || 0;
@@ -538,7 +538,16 @@ export function createView(game) {
       .join("");
   }
 
-  function unitCardHtml(u, kind, id, tile, col = 0, tier = 1, resist = 0) {
+  function unitCardHtml(
+    u,
+    kind,
+    id,
+    tile,
+    col = 0,
+    tier = 1,
+    resist = 0,
+    swapOpts = null,
+  ) {
     const tileCls = tile ? ` ${tile.meta.cls}` : "";
     let tileExtra = "";
     let tileHintExtra = "";
@@ -565,8 +574,16 @@ export function createView(game) {
     const tileTag = tile
       ? `<span class="bu-tile" data-hint="${esc(tileHint)}" title="${esc(tileHint)}">${tile.meta.emoji}${tileExtra ? `<small>${tileExtra}</small>` : ""}</span>`
       : "";
-    return `<div class="battle-unit ${kind}${tileCls}" data-uid="${id}" data-lane="${col}" ${kind === "enemy" ? `data-action="combat-target"` : ""}>
+    const swapCls = swapOpts ? " swappable" : "";
+    const actionAttrs =
+      kind === "enemy"
+        ? `data-action="combat-target"`
+        : swapOpts
+          ? `data-action="combat-move" data-row="${swapOpts.row}" data-col="${swapOpts.col}" data-hint="${esc(swapOpts.hint)}" title="${esc(swapOpts.hint)}"`
+          : "";
+    return `<div class="battle-unit ${kind}${tileCls}${swapCls}" data-uid="${id}" data-lane="${col}" ${actionAttrs}>
       ${kind === "enemy" ? '<div class="bu-chance hidden"></div><div class="bu-intent hidden"></div>' : ""}
+      ${swapOpts ? '<div class="swap-tag">🔄 Обмен</div>' : ""}
       ${tileTag}
       <div class="bu-badges"></div>
       <div class="bu-stage">
@@ -601,6 +618,18 @@ export function createView(game) {
         if (u) {
           const resist =
             side === "hero" ? heroCombatStats(u).hazardResist || 0 : 0;
+          let swapOpts = null;
+          if (side === "hero" && canMove && u !== activeRef && u.hp > 0) {
+            const posLabel = row === 0 ? "Авангард" : "Тыл";
+            const tileNote = tile
+              ? ` (${tile.meta.emoji} ${tile.meta.name})`
+              : "";
+            swapOpts = {
+              row,
+              col,
+              hint: `🔄 Поменяться местами с ${u.name} → ${posLabel}${tileNote}`,
+            };
+          }
           cells.push(
             unitCardHtml(
               u,
@@ -610,6 +639,7 @@ export function createView(game) {
               col,
               tier,
               resist,
+              swapOpts,
             ),
           );
         } else {
@@ -876,7 +906,7 @@ export function createView(game) {
             pv.minDmg === pv.maxDmg
               ? `${pv.minDmg}`
               : `${pv.minDmg}–${pv.maxDmg}`;
-          chanceEl.textContent = `${focusMode ? "⚡" : "🎯"}${pct}% · ⚔️${dmgRange}${killTag}`;
+          chanceEl.textContent = `${focusMode ? "⚡" : "🎯"}${pct}% ⚔️${dmgRange}${killTag}`;
           chanceEl.className =
             "bu-chance " +
             (pct >= 75 ? "good" : pct >= 55 ? "mid" : "low") +
@@ -947,7 +977,7 @@ export function createView(game) {
         ? "…"
         : heroTurn
           ? moveMode
-            ? `Выберите свободную клетку (${focusMode ? "⚡ Рывок без траты хода" : "тратит ход"}, Esc — отмена)`
+            ? `Выберите свободную клетку или живого союзника для обмена (${focusMode ? "⚡ Рывок без траты хода" : "тратит ход"}, Esc — отмена)`
             : focusMode
               ? `⚡ Фокус включён: усилены атака/приёмы или ⚡ Рывок без траты хода`
               : `Выберите цель и действие`
@@ -1016,8 +1046,8 @@ export function createView(game) {
     const focusHint =
       "Потратить 1 Фокус: +25% точности, +15% крита и +2 пробития для атаки/приёма (+4 ОЗ к Оплоту) ИЛИ свободный Рывок";
     const moveHint = focusMode
-      ? "Рывок за 1 Фокус: перейти на свободную клетку БЕЗ траты хода!"
-      : "Перейти на свободную клетку вашей сетки (тратит ход)";
+      ? "Рывок за 1 Фокус: перейти на свободную клетку или поменяться с союзником БЕЗ траты хода!"
+      : "Перейти на свободную клетку или поменяться местами с союзником (тратит ход)";
     const defHint =
       "Глухая оборона: входящий урон вдвое меньше до следующего хода";
 
@@ -1512,6 +1542,69 @@ export function createView(game) {
     return `${equipBanner}<div class="shop-grid">${cards}</div>`;
   }
 
+  const HEALER_NPCS = [
+    {
+      name: "Травница Марта",
+      line: "Занесу настойку, заштопаю и сломанное. В глуши без шатра тяжело, путники.",
+    },
+    {
+      name: "Лекарь Себастьян",
+      line: "Дороги нынче неспокойные. Если встретите редкие коренья — скоро будет для вас работа.",
+    },
+    {
+      name: "Знахарка Ильга",
+      line: "Огонь, сталь и тьма оставляют разные раны — но с каждой можно сладить, были бы монеты.",
+    },
+    {
+      name: "Брат Орест",
+      line: "На тропах Проклятых земель даже крепкие падают. Не забывайте наведываться перед боем.",
+    },
+  ];
+
+  function healerHtml(s, cell) {
+    const idx =
+      Math.abs((cell?.q || 0) * 7 + (cell?.r || 0) * 13) % HEALER_NPCS.length;
+    const npc = HEALER_NPCS[idx];
+    const gold = s.gold;
+
+    const cards = s.party
+      .map((h) => {
+        const down = h.hp <= 0;
+        const hurt = h.hp > 0 && h.hp < h.maxHp;
+        let actionBtn = `<span class="healer-ok">✅ Здоров</span>`;
+        if (down) {
+          actionBtn = `<button class="btn small primary" data-action="healer-revive" data-hero="${h.id}" ${gold >= 30 ? "" : "disabled"}>✨ Поднять · <span class="price">30🪙</span></button>`;
+        } else if (hurt) {
+          actionBtn = `<button class="btn small" data-action="healer-mend" data-hero="${h.id}" ${gold >= 12 ? "" : "disabled"}>🩹 Вылечить · <span class="price">12🪙</span></button>`;
+        }
+        return `<div class="shop-item${down ? " healer-downed" : ""}">
+          <span class="si-emoji">${h.emoji}</span>
+          <div style="min-width:0">
+            <div class="si-name">${esc(h.name)}</div>
+            <div class="si-sub">${down ? "💔 Без сознания" : `ОЗ: ${h.hp}/${h.maxHp}`} · ⚡ ${h.focus ?? 0}/${h.maxFocus ?? 3}</div>
+          </div>
+          ${actionBtn}
+        </div>`;
+      })
+      .join("");
+
+    return `<div class="healer-npc">
+        <div class="healer-npc-head">
+          <span class="healer-avatar">🌿</span>
+          <div>
+            <div class="healer-npc-name">${esc(npc.name)}</div>
+            <div class="healer-npc-line">«${esc(npc.line)}»</div>
+          </div>
+          <span class="healer-quest-tag" title="Будущий квестодатель">📜 Поручения — скоро</span>
+        </div>
+      </div>
+      <div class="forge-guide">
+        • <b>Поднять павшего (30🪙):</b> возвращает героя в строй с полным здоровьем.<br>
+        • <b>Перевязка (12🪙):</b> лечит одного раненого до максимума (дешевле ночлега, если Фокус полон).
+      </div>
+      <div class="shop-grid">${cards}</div>`;
+  }
+
   function forgeHtml(s) {
     const shards = s.shards || 0;
     const gold = s.gold;
@@ -1772,8 +1865,10 @@ export function createView(game) {
       if (!pickItem) townEquipIdx = null;
     }
 
+    const downedCount = s.party.filter((h) => h.hp <= 0).length;
     const tabBar = `<div class="town-tabs">
       <button class="btn small${townTab === "shop" ? " primary" : ""}" data-action="town-tab" data-tab="shop">🛒 Лавка</button>
+      <button class="btn small${townTab === "healer" ? " primary" : ""}" data-action="town-tab" data-tab="healer">🌿 Лекарь${downedCount ? ` <span class="healer-alert">💔${downedCount}</span>` : ""}</button>
       <button class="btn small${townTab === "stash" ? " primary" : ""}" data-action="town-tab" data-tab="stash">🎒 Вещмешок (${s.stash.length})</button>
       ${hasForge ? `<button class="btn small${townTab === "forge" ? " primary" : ""}" data-action="town-tab" data-tab="forge">⚒️ Кузница</button>` : ""}
       ${hasForge ? `<span class="town-shards" title="Осколки для заточки и переноса аффиксов">🔩 ${shards}</span>` : ""}
@@ -1782,6 +1877,8 @@ export function createView(game) {
     let body = "";
     if (townTab === "forge") {
       body = forgeHtml(s);
+    } else if (townTab === "healer") {
+      body = healerHtml(s, cell);
     } else if (townTab === "stash") {
       body = townStashHtml(s, hasForge);
     } else {
@@ -1791,10 +1888,13 @@ export function createView(game) {
     const needRest = s.party.some(
       (h) => h.hp > 0 && (h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3)),
     );
+    const downedWarn = downedCount
+      ? ` · <span class="town-downed-warn">💔 Есть павшие — обратитесь к 🌿 Лекарю!</span>`
+      : "";
     return `<div class="town-layout">
       <div class="town-main">
         <div class="modal-title">🏰 ${esc(cell ? cell.name || "Город" : "Город")}</div>
-        <div class="modal-sub">Золото: <b class="price">${gold}🪙</b>${hasForge ? ` · Осколки: <b class="forge-shards">${shards}🔩</b> · В городе работает Кузница.` : " · Наведите на предмет для сравнения с отрядом."}</div>
+        <div class="modal-sub">Золото: <b class="price">${gold}🪙</b>${hasForge ? ` · Осколки: <b class="forge-shards">${shards}🔩</b>` : ""}${downedWarn}</div>
         ${tabBar}
         ${body}
         <div class="modal-actions">
@@ -2086,7 +2186,8 @@ export function createView(game) {
         <li><b>Движение:</b> 4 ОД на ход. Равнина/лес — 1 ОД, горы/топи — 2 ОД, вода непроходима. За <b>1 Фокус ⚡</b> можно взять +1 ОД прямо с карточки героя.</li>
         <li><b>3 зоны мира:</b> Пограничье (Ур. 1) → Осенние земли (Ур. 2, появляются Кузницы) → Проклятые земли (Ур. 3).</li>
         <li><b>День и ночь:</b> 1 ход = 3 часа. Ночью (20:00–05:00) обзор падает до <b>1 гекса</b>, засады случаются чаще, а нежить получает +2 к урону и +1 к скорости.</li>
-        <li><b>Точки на карте:</b> 🏰 <b>Город</b> (лавка, ночлег, в 2–3 зоне появляется Кузница), 💀 <b>Подземелье</b> (стражи и сундук), 🗿 <b>Святилище</b> (+1 к статам и полный Фокус), 📜 <b>Камень знаний</b> (опыт). Пройденные места отмечены <b>✓</b>.</li>
+        <li><b>Точки на карте:</b> 🏰 <b>Город</b> (лавка, ночлег, 🌿 Лекарь для павших, в 2–3 зоне Кузница), 💀 <b>Подземелье</b> (стражи и сундук), 🗿 <b>Святилище</b> (+1 к статам и полный Фокус), 📜 <b>Камень знаний</b> (опыт). Пройденные места отмечены <b>✓</b>.</li>
+        <li><b>Привал в пути:</b> ⛺ <b>Походный шатёр</b> (продаётся в городе) тратит ход (≥2 ОД), поднимает павших героев и восстанавливает часть ОЗ и +1 ⚡ прямо на карте.</li>
         <li><b>Кубики судьбы:</b> 5×d6, порог успеха зависит от характеристики. Фокус ⚡ гарантирует успехи ещё до броска.</li>
       </ul>`;
     } else if (helpTab === "combat") {
@@ -2652,7 +2753,7 @@ export function createView(game) {
         hideModal();
         break;
       case "town-tab":
-        townTab = ["shop", "stash", "forge"].includes(el.dataset.tab)
+        townTab = ["shop", "healer", "stash", "forge"].includes(el.dataset.tab)
           ? el.dataset.tab
           : "shop";
         equipFor = null;
@@ -2776,6 +2877,12 @@ export function createView(game) {
         break;
       case "rest":
         game.rest();
+        break;
+      case "healer-revive":
+        game.healerRevive(el.dataset.hero);
+        break;
+      case "healer-mend":
+        game.healerMend(el.dataset.hero);
         break;
       case "leave-town":
         equipFor = null;
