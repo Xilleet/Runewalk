@@ -17,7 +17,7 @@ export const CONSUMABLES = {
     emoji: "🧪",
     kind: "heal",
     heal: 15,
-    price: 12,
+    price: 18,
     desc: "+15 ОЗ герою",
   },
   elixir: {
@@ -25,7 +25,7 @@ export const CONSUMABLES = {
     emoji: "⚗️",
     kind: "heal",
     heal: 35,
-    price: 30,
+    price: 38,
     desc: "+35 ОЗ герою",
   },
   bomb: {

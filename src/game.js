@@ -917,6 +917,8 @@ export class Game {
     const spent = Math.min(
       hero.focus || 0,
       Math.max(0, focusSpent | 0),
+      Math.max(0, ch.need - 1),
+      2,
       ch.dice,
     );
     hero.focus -= spent;
@@ -1189,7 +1191,8 @@ export class Game {
         return;
       }
       const needCamp = s.party.some(
-        (h) => h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3),
+        (h) =>
+          h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3) || h.injured,
       );
       if (!needCamp) {
         this.toast("Отряд полон сил и Фокуса — лагерь не нужен.");
@@ -1207,6 +1210,7 @@ export class Game {
             h.hp + Math.max(2, Math.round(h.maxHp * 0.4)),
           );
         }
+        h.injured = false;
         h.focus = Math.min(h.maxFocus ?? 3, (h.focus ?? 0) + 1);
       }
       sfx.heal();
@@ -1228,7 +1232,11 @@ export class Game {
     if (s.phase !== "town" || s.gold < cost) return;
     const living = s.party.filter((h) => h.hp > 0);
     const hasDowned = s.party.some((h) => h.hp <= 0);
-    if (living.every((h) => h.hp >= h.maxHp && h.focus >= h.maxFocus)) {
+    if (
+      living.every(
+        (h) => h.hp >= h.maxHp && h.focus >= h.maxFocus && !h.injured,
+      )
+    ) {
       this.toast(
         hasDowned
           ? "Живые герои полны сил — павшего поднимет 🌿 Лекарь."
@@ -1240,11 +1248,12 @@ export class Game {
     for (const h of living) {
       h.hp = h.maxHp;
       h.focus = h.maxFocus;
+      h.injured = false;
     }
     sfx.heal();
     addLog(
       s,
-      `🛏️ Ночлег на постоялом дворе: ОЗ и Фокус живых героев восстановлены (−${cost} золота).`,
+      `🛏️ Ночлег на постоялом дворе: ОЗ, Фокус и травмы живых героев сняты (−${cost} золота).`,
       "good",
     );
     this.refresh();
@@ -1257,6 +1266,7 @@ export class Game {
     if (s.phase !== "town" || !hero || s.gold < cost) return;
     s.gold -= cost;
     hero.hp = hero.maxHp;
+    hero.injured = false;
     sfx.heal();
     addLog(
       s,
@@ -1271,15 +1281,17 @@ export class Game {
     const s = this.state;
     const cost = 12;
     const hero = s.party.find(
-      (h) => h.id === heroId && h.hp > 0 && h.hp < h.maxHp,
+      (h) => h.id === heroId && h.hp > 0 && (h.hp < h.maxHp || h.injured),
     );
     if (s.phase !== "town" || !hero || s.gold < cost) return;
+    const hadInjury = !!hero.injured;
     s.gold -= cost;
     hero.hp = hero.maxHp;
+    hero.injured = false;
     sfx.heal();
     addLog(
       s,
-      `🩹 Лекарь перевязывает раны ${hero.name}: полные ОЗ (−${cost} золота).`,
+      `🩹 Лекарь перевязывает раны ${hero.name}: полные ОЗ${hadInjury ? ", травма снята" : ""} (−${cost} золота).`,
       "good",
     );
     this.refresh();

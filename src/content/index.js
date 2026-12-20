@@ -23,12 +23,7 @@ export { TRINKETS } from "./trinkets.js";
 export { GEMS, SOCKETS_BY_RARITY, WEIRD_GEM_CHANCE } from "./gems.js";
 export { RARITIES, AFFIXES, UNIQUES } from "./affixes.js";
 export { CONSUMABLES } from "./consumables.js";
-export {
-  CLASSES,
-  HERO_NAMES,
-  STAT_META,
-  BASE_MAX_FOCUS,
-} from "./classes.js";
+export { CLASSES, HERO_NAMES, STAT_META, BASE_MAX_FOCUS } from "./classes.js";
 export { DICE_EVENTS, LORE_TEXTS, NIGHT_FLAVOR } from "./events.js";
 export {
   BAL,
@@ -39,7 +34,6 @@ export {
   HOURS_PER_TURN,
   START_HOUR,
   NIGHT_UNDEAD_BONUS,
-  NIGHT_AMBUSH_BONUS,
 } from "./balance.js";
 export {
   QUEST_GIVERS,

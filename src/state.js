@@ -151,11 +151,16 @@ export function gainXp(state, hero, amount) {
     const wasDown = hero.hp <= 0;
     const hpGain = 4 + Math.floor(hero.stats.vit / 3);
     hero.maxHp += hpGain;
-    // «Второе дыхание»: левел-ап восстанавливает 40% макс. ОЗ, в т.ч. поднимая павшего
-    hero.hp = Math.min(hero.maxHp, hero.hp + Math.floor(hero.maxHp * 0.4));
+    // «Второе дыхание»: левел-ап лечит 25% макс. ОЗ; павший встаёт с 1 ОЗ и травмой
+    if (wasDown) {
+      hero.hp = 1;
+      hero.injured = true;
+    } else {
+      hero.hp = Math.min(hero.maxHp, hero.hp + Math.floor(hero.maxHp * 0.25));
+    }
     addLog(
       state,
-      `⭐ ${hero.name} достигает уровня ${hero.level}! (+${hpGain} макс. ОЗ, характеристики выросли${wasDown ? ", второе дыхание — снова в строю" : ""})`,
+      `⭐ ${hero.name} достигает уровня ${hero.level}! (+${hpGain} макс. ОЗ, характеристики выросли${wasDown ? ", второе дыхание — 1 ОЗ и 🩹 травма" : ""})`,
       "epic",
     );
   }
@@ -236,6 +241,7 @@ export function deserializeState(json) {
   state.enteredZones = entered;
   for (const h of state.party) {
     h.defending = false;
+    if (h.injured === undefined) h.injured = false;
     if (h.trinket === undefined) h.trinket = null;
     if (h.maxFocus === undefined) h.maxFocus = BASE_MAX_FOCUS;
     if (h.focus === undefined) h.focus = h.maxFocus;

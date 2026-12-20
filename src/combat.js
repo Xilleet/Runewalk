@@ -63,7 +63,7 @@ export function makeEnemy(id, rng, tier, empowered = false, night = false) {
       (empowered ? 2 : 0) +
       (nightBuff ? NIGHT_UNDEAD_BONUS : 0),
     def: t.def + (empowered ? 1 : 0),
-    acc: t.acc,
+    acc: Math.min(0.95, t.acc + (tier - 1) * BAL.enemyAccPerTier),
     eva: t.eva,
     speed: t.spd + (nightBuff ? BAL.nightUndeadSpd : 0),
     xp: Math.round(t.xp * scale),
@@ -593,10 +593,12 @@ export function heroCombatStats(h) {
   const gear = [w, a, t].filter(Boolean);
   const sum = (k) => gear.reduce((s, g) => s + (g[k] || 0), 0);
 
+  const injDmg = h.injured ? -1 : 0;
+  const injAcc = h.injured ? -0.1 : 0;
   return {
     dmg: w.dmg,
-    bonus: Math.floor(h.stats[w.stat] / 3) + sum("dmgBonus"),
-    acc: 0.7 + h.stats.agi * 0.015 + sum("acc"),
+    bonus: Math.floor(h.stats[w.stat] / 3) + sum("dmgBonus") + injDmg,
+    acc: 0.7 + h.stats.agi * 0.015 + sum("acc") + injAcc,
     eva: h.stats.agi * 0.015 + sum("eva"),
     def: sum("def"),
     crit: 0.08 + h.stats.agi * 0.005 + sum("crit"),
@@ -1879,8 +1881,13 @@ export function attemptFlee(state) {
 export function reviveDowned(state) {
   for (const h of state.party) {
     if (h.hp <= 0) {
-      h.hp = Math.max(1, Math.floor(h.maxHp * 0.3));
-      addLog(state, `✨ ${h.name} приходит в себя после боя.`, "good");
+      h.hp = Math.max(1, Math.floor(h.maxHp * 0.15));
+      h.injured = true;
+      addLog(
+        state,
+        `🩹 ${h.name} приходит в себя с травмой (15% ОЗ, −1 к урону, −10% точности). Снимается ночлегом, у Лекаря или в шатре.`,
+        "bad",
+      );
     } else {
       const { regen } = heroCombatStats(h);
       if (regen > 0 && h.hp < h.maxHp) {

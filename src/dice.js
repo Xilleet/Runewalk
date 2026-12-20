@@ -5,12 +5,12 @@
 // ============================================================
 
 export function statChance(stat) {
-  // характеристика 4 => ~42%, 8 => ~72%, 10 => ~87%
-  return Math.min(0.9, Math.max(0.15, 0.12 + stat * 0.075));
+  // стат 4–6 => порог 2 (33%), 7–9 => порог 3 (50%), 10–12 => порог 4 (67%), 13+ => 5 (83%)
+  return Math.min(0.85, Math.max(0.15, 0.1 + stat * 0.06));
 }
 
 export function statThreshold(stat) {
-  return Math.max(1, Math.min(6, Math.round(statChance(stat) * 6)));
+  return Math.max(1, Math.min(5, Math.floor(statChance(stat) * 6)));
 }
 
 export function rollSkillCheck(rng, stat, diceCount = 5, focusSpent = 0) {

@@ -36,7 +36,7 @@ export const WEAPONS = {
     emoji: "🪓",
     dmg: [2, 7],
     stat: "str",
-    cleave: 0.4,
+    cleave: 0.22,
     price: 55,
   },
   mace: {
@@ -124,7 +124,7 @@ export const WEAPONS = {
     emoji: "🪄",
     dmg: [2, 8],
     stat: "int",
-    cleave: 0.22,
+    cleave: 0.16,
     acc: 0.06,
     price: 85,
   },

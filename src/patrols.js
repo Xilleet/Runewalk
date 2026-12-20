@@ -32,18 +32,26 @@ const PATROL_TEMPLATES = {
     },
   ],
   2: [
-    { name: "Гон вепрей", emoji: "🐗", enemies: ["boar", "boar"] },
+    { name: "Гон вепрей", emoji: "🐗", enemies: ["boar", "boar", "crow"] },
     {
       name: "Стая падальщиков",
       emoji: "🦅",
       enemies: ["crow", "crow", "boar"],
     },
-    { name: "Осенний дозор", emoji: "🦌", enemies: ["stag", "bandit"] },
-    { name: "Ковен топей", emoji: "🧙‍♀️", enemies: ["bog_witch", "leshy"] },
+    {
+      name: "Осенний дозор",
+      emoji: "🦌",
+      enemies: ["stag", "bandit", "crow"],
+    },
+    {
+      name: "Ковен топей",
+      emoji: "🧙‍♀️",
+      enemies: ["bog_witch", "leshy", "boar"],
+    },
     {
       name: "Отряд мятежников",
       emoji: "🪓",
-      enemies: ["reaver", "reaver", "crow"],
+      enemies: ["reaver", "reaver", "stag"],
     },
   ],
   3: [
@@ -52,16 +60,20 @@ const PATROL_TEMPLATES = {
       emoji: "🧟",
       enemies: ["ghoul", "ghoul", "skeleton"],
     },
-    { name: "Призрачный патруль", emoji: "👻", enemies: ["wraith", "cultist"] },
+    {
+      name: "Призрачный патруль",
+      emoji: "👻",
+      enemies: ["wraith", "cultist", "skeleton"],
+    },
     {
       name: "Каменный авангард",
       emoji: "👿",
-      enemies: ["gargoyle", "gargoyle"],
+      enemies: ["gargoyle", "gargoyle", "cultist"],
     },
     {
       name: "Свита Цитадели",
       emoji: "🪖",
-      enemies: ["death_knight", "cultist", "ghoul"],
+      enemies: ["death_knight", "cultist", "ghoul", "skeleton"],
     },
   ],
 };
@@ -113,20 +125,35 @@ export function calcPatrolPower(state, patrol) {
   return Math.max(1, Math.round(total));
 }
 
+export function threatPressure(state) {
+  const t = state.threat || 0;
+  return {
+    // Каждые 10 Угрозы снижают пороги chase/flee на 0.03 (макс. −0.12)
+    aggroShift: Math.min(0.12, Math.floor(t / 10) * 0.03),
+    senseBonus: t >= 24 ? 2 : t >= 12 ? 1 : 0,
+    respawnEvery: t >= 30 ? 2 : t >= 18 ? 3 : 4,
+  };
+}
+
 export function patrolMood(state, patrol) {
   const ratio = calcPatrolPower(state, patrol) / calcPartyPower(state);
   const prev = patrol.mood;
+  const { aggroShift } = threatPressure(state);
+  const chaseAt = Math.max(0.58, 0.75 - aggroShift);
+  const fleeAt = Math.max(0.36, 0.5 - aggroShift);
   // Гистерезис: отряд не дёргается между состояниями при мелком изменении ОЗ
   if (prev === "chase") {
-    if (ratio < 0.69) return ratio < 0.46 ? "flee" : "wander";
+    if (ratio < chaseAt - 0.06)
+      return ratio < fleeAt - 0.04 ? "flee" : "wander";
     return "chase";
   }
   if (prev === "flee") {
-    if (ratio > 0.54) return ratio >= 0.78 ? "chase" : "wander";
+    if (ratio > fleeAt + 0.04)
+      return ratio >= chaseAt + 0.03 ? "chase" : "wander";
     return "flee";
   }
-  if (ratio >= 0.75) return "chase";
-  if (ratio < 0.5) return "flee";
+  if (ratio >= chaseAt) return "chase";
+  if (ratio < fleeAt) return "flee";
   return "wander";
 }
 
@@ -205,7 +232,8 @@ export function spawnInitialPatrols(state) {
 
 export function maybeRespawnPatrol(state) {
   if (!Array.isArray(state.patrols)) state.patrols = [];
-  if (state.turn % 4 !== 0) return null;
+  const { respawnEvery } = threatPressure(state);
+  if (state.turn % respawnEvery !== 0) return null;
 
   const occupied = new Set(state.patrols.map((p) => hexKey(p.q, p.r)));
   for (const z of [1, 2, 3]) {
@@ -259,7 +287,8 @@ export function stepPatrols(state) {
 
     p.mood = patrolMood(state, p);
     const dist = hexDist(p.q, p.r, state.pos.q, state.pos.r);
-    const sense = night && p.undead ? 5 : 4;
+    const { senseBonus } = threatPressure(state);
+    const sense = (night && p.undead ? 5 : 4) + senseBonus;
 
     const neighbors = hexNeighbors(p.q, p.r)
       .map(([q, r]) => state.map.cells.get(hexKey(q, r)))

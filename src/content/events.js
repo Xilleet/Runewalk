@@ -24,7 +24,7 @@ export const DICE_EVENTS = [
         success: { gold: 18, xp: 8 },
         successText:
           "Отряд ловко перебирается на ту сторону. Под мостом действительно застрял кожаный кошель!",
-        fail: { hpEach: 4 },
+        fail: { hpEach: 5 },
         failText:
           "Доски ломаются — герои с грохотом проваливаются в овраг и карабкаются обратно, ободранные и злые.",
       },
@@ -63,7 +63,7 @@ export const DICE_EVENTS = [
         success: { gold: 15, xp: 10 },
         successText:
           "С натужным хрустом камень откатывается в сторону — под ним пригоршня старых монет!",
-        fail: { hpEach: 5 },
+        fail: { hpEach: 6 },
         failText: "Валун срывается и катится по склону, задевая героев.",
       },
       {
@@ -140,7 +140,7 @@ export const DICE_EVENTS = [
         success: { gold: 18, xp: 8 },
         successText:
           "Задержав дыхание, отряд пересекает туман и снимает кошель с поклажи.",
-        fail: { hpEach: 6 },
+        fail: { hpEach: 7 },
         failText:
           "Туман обжигает лёгкие. Отряд выбирается назад, кашляя и проклиная всё на свете.",
       },
@@ -176,11 +176,11 @@ export const DICE_EVENTS = [
         hint: "Крупная выручка при успехе",
         stat: "agi",
         dice: 5,
-        need: 3,
+        need: 4,
         success: { gold: 28, xp: 8 },
         successText:
           "Ловкие пальцы обезвреживают пружинный механизм. Под холстом — купеческая выручка!",
-        fail: { hpEach: 5 },
+        fail: { hpEach: 6 },
         failText:
           "Щелчок — и рой стальных игл! Повозка была припрятана разбойниками не просто так.",
       },
@@ -260,7 +260,7 @@ export const DICE_EVENTS = [
         success: { xp: 14, focusEach: 1, threat: -1 },
         successText:
           "Серый дым рассеивается. Прояснившимся взглядом отряд чувствует, как отступила тьма.",
-        fail: { hpEach: 5, threat: 1 },
+        fail: { hpEach: 6, threat: 2 },
         failText:
           "Камень трещит и выпускает волну мрака — отряд шатает от боли, а вокруг сгущаются тени.",
       },
@@ -411,11 +411,11 @@ export const DICE_EVENTS = [
         hint: "Редкая экипировка и опыт при успехе",
         stat: "str",
         dice: 5,
-        need: 3,
+        need: 4,
         success: { gear: "rare", xp: 12 },
         successText:
           "Плита со скрежетом поддаётся! В саркофаге покоилось отлично сохранившееся снаряжение.",
-        fail: { hpEach: 6 },
+        fail: { hpEach: 7 },
         failText:
           "Печать срывается и выпускает струю трупного газа — герои еле выбираются на воздух.",
       },
@@ -572,11 +572,11 @@ export const DICE_EVENTS = [
         hint: "Золото и экипировка, при провале +1 💀 и раны",
         stat: "agi",
         dice: 5,
-        need: 3,
+        need: 4,
         success: { gold: 24, gear: "uncommon" },
         successText:
           "Среди старых доспехов нашлись добротная вещь и звенящий кошель!",
-        fail: { hpEach: 5, threat: 1 },
+        fail: { hpEach: 6, threat: 2 },
         failText:
           "Костяной колокольчик срывается и звенит на всю округу — в спину летят проклятые иглы!",
       },
@@ -644,11 +644,11 @@ export const DICE_EVENTS = [
         hint: "Самоцвет, опыт и −2 💀 Угрозы",
         stat: "int",
         dice: 5,
-        need: 3,
+        need: 4,
         success: { gem: true, xp: 16, threat: -2 },
         successText:
           "Трещина смыкается с глухим хлопком, оставив на земле чистый кристалл.",
-        fail: { hpEach: 6, threat: 1 },
+        fail: { hpEach: 8, threat: 2 },
         failText: "Разлом вспыхивает гейзером пепла, обжигая отряд!",
       },
       {
@@ -694,10 +694,10 @@ export const DICE_EVENTS = [
         hint: "−2 💀 Угрозы и опыт при успехе",
         stat: "str",
         dice: 5,
-        need: 3,
+        need: 4,
         success: { threat: -2, xp: 14 },
         successText: "Тяжёлые глыбы навсегда закрывают источник тьмы!",
-        fail: { hpEach: 5 },
+        fail: { hpEach: 7 },
         failText:
           "Вырвавшийся из глубины холод режет руки и пробирает до костей.",
       },

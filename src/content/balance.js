@@ -21,12 +21,12 @@ export const TIME_META = {
 export const HOURS_PER_TURN = 3;
 export const START_HOUR = 8;
 export const NIGHT_UNDEAD_BONUS = 2; // бонус урона нежити ночью
-export const NIGHT_AMBUSH_BONUS = 0.08;
 
 // Собранные с разных модулей коэффициенты (в скобках — откуда)
 export const BAL = {
   // --- масштабирование врагов (combat.js: makeEnemy) ---
-  enemyScalePerTier: 0.18, // множитель ОЗ/опыта за ярус: 1 + 0.18*(tier-1)
+  enemyScalePerTier: 0.25, // множитель ОЗ/опыта за ярус: 1 + 0.25*(tier-1)
+  enemyAccPerTier: 0.018, // прибавка к точности врагов за ярус
   empoweredMult: 1.5, // множитель ОЗ «Пробуждённого» (босс после BOSS_WARN_TURN)
   enemyBaseCrit: 0.06, // базовый шанс крита у врагов
 

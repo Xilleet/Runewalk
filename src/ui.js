@@ -337,12 +337,16 @@ export function createView(game) {
         const cs = heroCombatStats(h);
         const minD = Math.max(1, cs.dmg[0] + cs.bonus);
         const maxD = Math.max(1, cs.dmg[1] + cs.bonus);
+        const injTag = h.injured
+          ? `<span class="injury-tag" title="Травма: −1 к урону и −10% к точности. Снимается ночлегом, у Лекаря или в шатре.">🩹 Травма</span>`
+          : "";
         const combatMini = `<div class="hero-combat-mini">
           <span title="Базовый урон оружием">⚔️ ${minD}–${maxD}</span>
           <span title="Защита">🛡️ ${cs.def}</span>
           <span title="Точность">🎯 ${Math.round(cs.acc * 100)}%</span>
           <span title="Уклонение">💨 ${Math.round(cs.eva * 100)}%</span>
           <span title="Шанс крита">💥 ${Math.round(cs.crit * 100)}%</span>
+          ${injTag}
         </div>`;
         const w = getItem(h.weapon),
           a = getItem(h.armor),
@@ -924,6 +928,10 @@ export function createView(game) {
       const badges = [];
       if (h.defending)
         badges.push('<span class="bu-badge" title="Защита: урон ÷2">🛡️</span>');
+      if (h.injured)
+        badges.push(
+          '<span class="bu-badge injury" title="Травма: −1 к урону и −10% точности">🩹</span>',
+        );
       if (h.weakened)
         badges.push(
           '<span class="bu-badge weak" title="Порча: −40% урона следующей атаки">❄️−40%</span>',
@@ -1543,7 +1551,7 @@ export function createView(game) {
     if (!pe.result) {
       const pickedHero = s.party.find((h) => h.id === eventHeroId && h.hp > 0);
       const maxFocusUse = pickedHero
-        ? Math.min(pickedHero.focus || 0, ch.need)
+        ? Math.min(pickedHero.focus || 0, Math.max(0, ch.need - 1), 2)
         : 0;
       eventFocus = Math.min(eventFocus, maxFocusUse);
       const cards = s.party
@@ -1571,7 +1579,7 @@ export function createView(game) {
             ? `Все ${ch.need} успеха гарантированы Фокусом · шанс: <b>100%</b>`
             : `${eventFocus > 0 ? `Гарантировано ${eventFocus} · нужно ещё ${remNeed} из ${remDice} куб.` : `Нужно ${remNeed} из ${remDice} куб.`} · шанс успеха: <b>${winPct}%</b>`;
         focusPicker = `<div class="focus-event-bar">
-            <span>⚡ Вложить Фокус (гарантирует успехи):</span>
+            <span>⚡ Вложить Фокус (макс. 2, минимум 1 куб бросается):</span>
             <div class="focus-stepper">
               <button class="btn small" data-action="event-focus" data-delta="-1" ${eventFocus <= 0 ? "disabled" : ""}>−</button>
               <b>${eventFocus} / ${maxFocusUse}</b>
@@ -1933,17 +1941,19 @@ export function createView(game) {
     const cards = s.party
       .map((h) => {
         const down = h.hp <= 0;
+        const injured = h.hp > 0 && !!h.injured;
         const hurt = h.hp > 0 && h.hp < h.maxHp;
         let actionBtn = `<span class="healer-ok">✅ Здоров</span>`;
         if (down) {
           actionBtn = `<button class="btn small primary" data-action="healer-revive" data-hero="${h.id}" ${gold >= 30 ? "" : "disabled"}>✨ Поднять · <span class="price">30🪙</span></button>`;
-        } else if (hurt) {
-          actionBtn = `<button class="btn small" data-action="healer-mend" data-hero="${h.id}" ${gold >= 12 ? "" : "disabled"}>🩹 Вылечить · <span class="price">12🪙</span></button>`;
+        } else if (hurt || injured) {
+          const lbl = injured && !hurt ? "🩹 Снять травму" : "🩹 Вылечить";
+          actionBtn = `<button class="btn small" data-action="healer-mend" data-hero="${h.id}" ${gold >= 12 ? "" : "disabled"}>${lbl} · <span class="price">12🪙</span></button>`;
         }
-        return `<div class="shop-item${down ? " healer-downed" : ""}">
+        return `<div class="shop-item${down || injured ? " healer-downed" : ""}">
           <span class="si-emoji">${h.emoji}</span>
           <div style="min-width:0">
-            <div class="si-name">${esc(h.name)}</div>
+            <div class="si-name">${esc(h.name)}${injured ? ` <span class="injury-tag">🩹 Травма</span>` : ""}</div>
             <div class="si-sub">${down ? "💔 Без сознания" : `ОЗ: ${h.hp}/${h.maxHp}`} · ⚡ ${h.focus ?? 0}/${h.maxFocus ?? 3}</div>
           </div>
           ${actionBtn}
@@ -2262,7 +2272,9 @@ export function createView(game) {
     }
 
     const needRest = s.party.some(
-      (h) => h.hp > 0 && (h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3)),
+      (h) =>
+        h.hp > 0 &&
+        (h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3) || h.injured),
     );
     const downedWarn = downedCount
       ? ` · <span class="town-downed-warn">💔 Есть павшие — обратитесь к 🌿 Лекарю!</span>`
