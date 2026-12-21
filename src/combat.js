@@ -842,9 +842,11 @@ export function previewHeroAction(
   }
 
   const targetChillEva = (targetEnemy.chilled || 0) > 0 ? -0.15 : 0;
+  const fogEva =
+    targetEnemy.grid?.row === 1 ? c.weather?.backlineEvaBonus || 0 : 0;
   const hitChance = calcHitChance(
     a.acc + aTile.acc + accBonus,
-    targetEnemy.eva + dTile.eva + targetChillEva,
+    targetEnemy.eva + dTile.eva + targetChillEva + fogEva,
   );
   const critChance = Math.min(1, Math.max(0, a.crit + aTile.crit + critBonus));
   const effDef = ignoreDef
@@ -926,9 +928,11 @@ export function performAttack(state, attacker, target, opts = {}) {
   const aTile = getTileMods(c, attacker.kind, attacker.ref);
   const dTile = getTileMods(c, target.kind, target.ref);
   const targetChillEva = (target.ref.chilled || 0) > 0 ? -0.15 : 0;
+  const fogEva =
+    target.ref.grid?.row === 1 ? c.weather?.backlineEvaBonus || 0 : 0;
   const hitChance = calcHitChance(
     a.acc + aTile.acc + (opts.accBonus || 0),
-    d.eva + dTile.eva + targetChillEva,
+    d.eva + dTile.eva + targetChillEva + fogEva,
   );
   const hit = rng.next() < hitChance;
   const cover = opts.ignoreCover
@@ -1544,7 +1548,11 @@ export function performSkill(
     if (secondary) {
       const a = heroCombatStats(hero);
       const sTile = getTileMods(c, "enemy", secondary);
-      const mult = (c.biome === "swamp" ? 0.85 : 0.65) * sTile.lightningMult;
+      const baseArc = Math.max(
+        c.biome === "swamp" ? 0.85 : 0.65,
+        c.weather?.lightningMult || 0,
+      );
+      const mult = baseArc * sTile.lightningMult;
       let arcDmg = Math.max(
         1,
         Math.round((state.rng.int(a.dmg[0], a.dmg[1]) + a.bonus) * mult) -
@@ -1581,6 +1589,9 @@ export function performSkill(
         text: `❄️ ${targetEnemy.name} охвачен стужей (−40% к след. атаке)!`,
         cls: "cl-hit",
       });
+      if (c.weather?.frostBoltChills) {
+        applyChill(state, "enemy", targetEnemy, false);
+      }
     }
   } else if (skillId === "smite") {
     if (targetEnemy.hp > 0 && (res.crit || focused)) {

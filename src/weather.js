@@ -139,12 +139,21 @@ export function getWeatherCombatSnapshot(state, opts = {}) {
   if (opts.boss || opts.dungeonKey) return null;
   const w = normalizeWeather(state?.weather);
   const def = WEATHER[w.type];
+  const fx = def?.effects || {};
+  const isHeavyRain = w.type === "rain" && w.intensity === "heavy";
   return {
     type: w.type,
     intensity: w.intensity,
-    suppressNaturalFire: !!(
-      def?.effects?.suppressNaturalFire && w.intensity === "heavy"
-    ),
+    suppressNaturalFire: !!(fx.suppressNaturalFire && isHeavyRain),
+    fireTtl: isHeavyRain && fx.heavyFireTtl ? fx.heavyFireTtl : fx.fireTtl || 3,
+    backlineEvaBonus: fx.backlineEvaBonus || 0,
+    lightningMult:
+      w.type === "rain"
+        ? isHeavyRain
+          ? fx.lightningBoostHeavy || 1.0
+          : fx.lightningBoostLight || 0.85
+        : null,
+    frostBoltChills: !!fx.frostBoltChills,
   };
 }
 
@@ -165,12 +174,32 @@ export function getWeatherDescription(weather) {
       `Влажные низины требуют +${def.effects.heavyWetGroundCost} ОД.`,
     );
   }
+  if (w.type === "rain") {
+    const lPct = Math.round(
+      ((isHeavyRain
+        ? def.effects.lightningBoostHeavy
+        : def.effects.lightningBoostLight) || 0.85) * 100,
+    );
+    effects.push(`⚡ «По линии» бьёт на ${lPct}% урона по второй цели.`);
+  }
   if (isHeavyRain && def.effects.suppressNaturalFire) {
-    effects.push("На открытом поле боя не появляется природный огонь.");
+    effects.push(
+      "В бою нет природного огня, а новый пожар гаснет через 1 ход и не зажигает заросли.",
+    );
   }
   if (def.effects.visionDelta) {
     effects.push(
-      `Обзор снижен на ${Math.abs(def.effects.visionDelta)} гекс (мин. 1).`,
+      `Обзор отряда и чутье патрулей снижены на ${Math.abs(def.effects.visionDelta)} гекс.`,
+    );
+  }
+  if (def.effects.backlineEvaBonus) {
+    effects.push(
+      `В открытом бою тыл получает +${Math.round(def.effects.backlineEvaBonus * 100)}% уклонения.`,
+    );
+  }
+  if (def.effects.frostBoltChills) {
+    effects.push(
+      "❄️ «Стужа» дополнительно вешает 🥶 Озноб; пожар гаснет за 2 хода.",
     );
   }
   return {

@@ -41,6 +41,9 @@ export const WEATHER = {
     effects: {
       heavyWetGroundCost: 1,
       suppressNaturalFire: true,
+      lightningBoostLight: 0.85,
+      lightningBoostHeavy: 1.0,
+      heavyFireTtl: 1,
     },
     enterText: {
       light: "🌦️ Накрапывает мелкий дождь.",
@@ -55,6 +58,8 @@ export const WEATHER = {
     allowRepeat: false,
     effects: {
       visionDelta: -1,
+      patrolSenseDelta: -1,
+      backlineEvaBonus: 0.12,
     },
     enterText: {
       default: "🌫️ Земли окутал густой туман.",
@@ -65,7 +70,10 @@ export const WEATHER = {
     icon: "❄️",
     duration: [1, 3],
     allowRepeat: false,
-    effects: {},
+    effects: {
+      frostBoltChills: true,
+      fireTtl: 2,
+    },
     enterText: {
       default: "❄️ Поднялся холодный снегопад.",
     },

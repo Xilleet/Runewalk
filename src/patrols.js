@@ -14,6 +14,7 @@ import {
   MAX_ZONE,
   BAL,
   NIGHT_UNDEAD_BONUS,
+  WEATHER,
 } from "./data.js";
 import { hexKey, hexNeighbors, hexDist } from "./hex.js";
 import { isNight, addLog } from "./state.js";
@@ -236,7 +237,11 @@ export function stepPatrols(state) {
     p.mood = patrolMood(state, p);
     const dist = hexDist(p.q, p.r, state.pos.q, state.pos.r);
     const { senseBonus } = threatPressure(state);
-    const sense = (night && p.undead ? 5 : 4) + senseBonus;
+    const wSense = WEATHER[state.weather?.type]?.effects?.patrolSenseDelta || 0;
+    const sense = Math.max(
+      2,
+      (night && p.undead ? 5 : 4) + senseBonus + wSense,
+    );
 
     const neighbors = hexNeighbors(p.q, p.r)
       .map(([q, r]) => state.map.cells.get(hexKey(q, r)))

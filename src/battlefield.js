@@ -226,7 +226,8 @@ export function igniteTileAt(state, side, pos, reason = "Пламя") {
     });
     return true;
   }
-  c.tiles[side][k] = { type: "fire", ttl: 3 };
+  const fireTtl = c.weather?.fireTtl || 3;
+  c.tiles[side][k] = { type: "fire", ttl: fireTtl };
   c.log.push({
     text: `🔥 ${reason} поджигает клетку!`,
     cls: "cl-hit",
@@ -255,8 +256,8 @@ export function igniteBushesAt(state, side, coords, reason = "Молния") {
   for (const pos of coords) {
     if (!pos) continue;
     const k = tileKey(pos.row, pos.col);
-    if (c.tiles[side][k]?.type === "bush") {
-      c.tiles[side][k] = { type: "fire", ttl: 3 };
+    if (c.tiles[side][k]?.type === "bush" && !c.weather?.suppressNaturalFire) {
+      c.tiles[side][k] = { type: "fire", ttl: c.weather?.fireTtl || 3 };
       ignited = true;
     } else if (c.tiles[side][k]?.type === "snowdrift") {
       c.tiles[side][k] = { type: "mire", ttl: 4 };
@@ -284,8 +285,8 @@ export function igniteAllBushes(state, side = "enemy", reason = "Взрыв бо
   let ignited = false;
   let melted = false;
   for (const [k, cell] of Object.entries(c.tiles[side])) {
-    if (cell.type === "bush") {
-      c.tiles[side][k] = { type: "fire", ttl: 3 };
+    if (cell.type === "bush" && !c.weather?.suppressNaturalFire) {
+      c.tiles[side][k] = { type: "fire", ttl: c.weather?.fireTtl || 3 };
       ignited = true;
     } else if (cell.type === "snowdrift") {
       c.tiles[side][k] = { type: "mire", ttl: 4 };
