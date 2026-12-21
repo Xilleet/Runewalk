@@ -105,7 +105,7 @@ export const ENEMIES = {
     tier: 2,
     front: true,
     pierce: 1,
-    skills: { snipe: 0.32, guard: 0.16, heavy: 0.16 },
+    skills: { flank_strike: 0.32, guard: 0.16, heavy: 0.16 },
   },
   wraith: {
     name: "Призрак",
@@ -156,7 +156,7 @@ export const ENEMIES = {
     front: true,
     undead: true,
     lifesteal: 0.35,
-    skills: { heavy: 0.28, snipe: 0.2 },
+    skills: { heavy: 0.28, flank_strike: 0.2 },
   },
   gargoyle: {
     name: "Горгулья",
@@ -219,7 +219,7 @@ export const ENEMIES = {
     xp: 12,
     gold: 9,
     tier: 2,
-    skills: { snipe: 0.3, aoe: 0.2, heavy: 0.15 },
+    skills: { flank_strike: 0.3, aoe: 0.2, heavy: 0.15 },
   },
   stag: {
     name: "Рогатый страж",

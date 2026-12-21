@@ -291,15 +291,23 @@ export function swapEquip(hero, newRef) {
     for (const [k, v] of Object.entries(newItem.stats)) hero.stats[k] += v;
   }
 
+  const prevMaxHp = Math.max(1, hero.maxHp);
   const oldHpBonus = oldItem?.hpBonus || 0;
   const newHpBonus = newItem.hpBonus || 0;
   if (oldHpBonus) hero.maxHp = Math.max(1, hero.maxHp - oldHpBonus);
-  if (newHpBonus) hero.maxHp += newHpBonus;
+  if (newHpBonus) hero.maxHp = Math.max(1, hero.maxHp + newHpBonus);
   if (hero.hp > 0) {
-    hero.hp = Math.min(
-      hero.maxHp,
-      Math.max(1, hero.hp - oldHpBonus + newHpBonus),
-    );
+    if (oldHpBonus < 0 || newHpBonus < 0) {
+      hero.hp = Math.min(
+        hero.maxHp,
+        Math.max(1, Math.round((hero.hp / prevMaxHp) * hero.maxHp)),
+      );
+    } else {
+      hero.hp = Math.min(
+        hero.maxHp,
+        Math.max(1, hero.hp - oldHpBonus + newHpBonus),
+      );
+    }
   }
 
   const oldFocusBonus = oldItem?.focusBonus || 0;

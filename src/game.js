@@ -557,10 +557,9 @@ export class Game {
       const { row, col, focused: wantFocus } = payload || {};
       if ((row !== 0 && row !== 1) || col < 0 || col > 3) return;
       if (hero.grid && hero.grid.row === row && hero.grid.col === col) return;
-      const occupant = [
-        ...s.party,
-        ...(c.allies || []).filter((a) => a.hp > 0),
-      ].find((h) => h.grid && h.grid.row === row && h.grid.col === col);
+      const occupant = [...s.party, ...(c.allies || [])].find(
+        (h) => h.grid && h.grid.row === row && h.grid.col === col,
+      );
       if (occupant && occupant.hp <= 0) return;
 
       const freeMove = !!(wantFocus && hero.focus > 0);

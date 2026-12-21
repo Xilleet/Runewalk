@@ -267,8 +267,11 @@ export function validateContent() {
           `${L}: стартовое оружие "${c.weapon}" (${wObj.stat}) не подходит классу`,
         );
     }
-    for (const s of c.skills ?? [])
+    for (const s of c.skills ?? []) {
       if (!SKILLS[s]) E(`${L}: скилл "${s}" не найден в SKILLS`);
+      else if (SKILLS[s].owner !== "hero" && SKILLS[s].owner !== "both")
+        E(`${L}: скилл "${s}" имеет owner="${SKILLS[s].owner}", а не "hero"`);
+    }
     for (const [sk, sv] of Object.entries(c.stats ?? {}))
       if (!STATS.includes(sk) || !isNum(sv))
         E(`${L}: stats.${sk} не «характеристика: число»`);

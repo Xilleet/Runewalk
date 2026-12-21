@@ -1145,7 +1145,7 @@ export function createView(game) {
           intentEl.className = "bu-intent move";
           intentEl.textContent = `🪝 ${prev.min}–${prev.max} → ${prev.target.emoji}`;
           intentEl.title = `Вытянет ${prev.target.name} из тыла в авангард сквозь прикрытие (${prev.min}–${prev.max} ОЗ)`;
-        } else if (prev.type === "snipe") {
+        } else if (prev.type === "flank_strike") {
           intentEl.className = "bu-intent heavy";
           intentEl.textContent = `🗡️ ${prev.min}–${prev.max} → ${prev.target.emoji}`;
           intentEl.title = `Удар в обход прикрытия по ${prev.target.name}: ${prev.min}–${prev.max} ОЗ`;
@@ -1719,17 +1719,18 @@ export function createView(game) {
       sfx.dice();
       diceAnimating = true;
       roll3dDice(pe.result.rolls.map((r) => r.v)).then((used3d) => {
-        if (s.pendingEvent !== pe || pe._rollState === "done") return;
+        if (game.state.pendingEvent !== pe || pe._rollState === "done") return;
         if (used3d) {
           pe._rollState = "done";
           diceAnimating = false;
           refresh();
         } else {
           pe._rollState = "rolling2d";
-          if (!localModal) showModal(eventHtml(s));
+          if (!localModal) showModal(eventHtml(game.state));
           setTimeout(
             () => {
-              if (s.pendingEvent !== pe || pe._rollState === "done") return;
+              if (game.state.pendingEvent !== pe || pe._rollState === "done")
+                return;
               pe._rollState = "done";
               diceAnimating = false;
               refresh();
@@ -3526,6 +3527,7 @@ export function createView(game) {
       case "forge-salvage":
         forgeDonorIdx = null;
         forgeAffixIdx = null;
+        townEquipIdx = null;
         game.salvageStashItem(Number(el.dataset.idx));
         break;
       case "forge-upgrade":
@@ -3559,6 +3561,7 @@ export function createView(game) {
       case "stash-sell":
         forgeDonorIdx = null;
         forgeAffixIdx = null;
+        townEquipIdx = null;
         game.sellStashItem(Number(el.dataset.idx));
         break;
       case "stash-drop":
@@ -3713,7 +3716,10 @@ export function createView(game) {
         const sid = (CLASSES[act.ref.classId].skills || [])[idx];
         const sk = sid ? SKILLS[sid] : null;
         const cd = sid && act.ref.cds ? act.ref.cds[sid] || 0 : 0;
-        if (sk && cd <= 0 && (!sk.needTarget || selectedTarget)) {
+        const summonCap =
+          sid === "raise_dead" &&
+          (c.allies || []).filter((a) => a.hp > 0).length >= 2;
+        if (sk && cd <= 0 && !summonCap && (!sk.needTarget || selectedTarget)) {
           const useFocus = focusMode;
           moveMode = false;
           focusMode = false;

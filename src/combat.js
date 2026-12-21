@@ -171,10 +171,12 @@ function scoreEnemyCell(state, enemy, row, col) {
   if (t) {
     if (t.type === "fire") score -= 100;
     else if (t.type === "shards") score -= 35;
-    else if (t.type === "mire") score -= 25;
+    else if (t.type === "mire") score -= 30;
+    else if (t.type === "ice") score -= 30;
     else if (t.type === "rune") score += 28;
     else if (t.type === "highground") score += 18;
-    else if (t.type === "bush") score += 14;
+    else if (t.type === "bush" || t.type === "snowdrift") score += 14;
+    else if (t.type === "bonfire") score += (enemy.chilled || 0) > 0 ? 22 : 6;
   }
 
   const isFront = ENEMIES[enemy.id]?.front === true;
@@ -224,7 +226,7 @@ const ENEMY_INTENT_MODS = {
   heavy: { mult: BAL.heavyMult, ignoreCover: false },
   push: { mult: 0.85, ignoreCover: false },
   pull: { mult: 0.75, ignoreCover: true },
-  snipe: { mult: 0.9, ignoreCover: true },
+  flank_strike: { mult: 0.9, ignoreCover: true },
   line: { mult: 0.8, ignoreCover: true },
   row_cleave: { mult: 0.8, ignoreCover: false },
   ignite: { mult: 0.7, ignoreCover: false },
@@ -312,7 +314,10 @@ export function rollEnemyIntent(state, enemy) {
     if (dest) {
       const onTile = getTileAt(state.combat, "enemy", enemy);
       const onFire = onTile?.type === "fire";
-      const onHazard = onTile?.type === "mire" || onTile?.type === "shards";
+      const onHazard =
+        onTile?.type === "mire" ||
+        onTile?.type === "shards" ||
+        onTile?.type === "ice";
       const moveP = onFire
         ? 0.85
         : onHazard || dest.gain >= 20
@@ -405,7 +410,7 @@ export function rollEnemyIntent(state, enemy) {
   } else if (type === "pull") {
     const back = allHeroSide.filter((u) => u.grid?.row === 1);
     target = back.length ? rng.pick(back) : rng.pick(allHeroSide);
-  } else if (type === "snipe") {
+  } else if (type === "flank_strike") {
     const back = alive.filter((h) => h.grid?.row === 1);
     target = back.length
       ? rng.pick(back)
@@ -942,6 +947,7 @@ export function performAttack(state, attacker, target, opts = {}) {
     covered: cover.covered,
   };
 
+  let targetKilledByTile = false;
   if (hit) {
     let dmg = Math.round(
       (rng.int(a.dmg[0], a.dmg[1]) + a.bonus + aTile.dmgBonus) *
@@ -1023,8 +1029,12 @@ export function performAttack(state, attacker, target, opts = {}) {
           text: `💥 Крит отбрасывает ${target.ref.name} в тыл!`,
           cls: "cl-hit",
         });
+        const wasAlive = target.ref.hp > 0;
         onUnitEnterTile(state, "enemy", target.ref, enemyTier(state));
-        if (target.ref.hp <= 0) result.killed = true;
+        if (wasAlive && target.ref.hp <= 0) {
+          result.killed = true;
+          targetKilledByTile = true;
+        }
       } else {
         const colDmg = 3 + enemyTier(state);
         target.ref.hp = Math.max(0, target.ref.hp - colDmg);
@@ -1041,10 +1051,6 @@ export function performAttack(state, attacker, target, opts = {}) {
           text: `💥 Крит сталкивает ${target.ref.name} с ${back.name} (−${colDmg} ОЗ обоим)!`,
           cls: "cl-hit",
         });
-        if (back.hp <= 0) {
-          c.log.push({ text: `☠️ ${back.name} повержен!`, cls: "cl-death" });
-          addLog(state, `☠️ ${back.name} повержен!`, "good");
-        }
       }
     }
 
@@ -1109,7 +1115,7 @@ export function performAttack(state, attacker, target, opts = {}) {
     }
   }
 
-  if (result.killed) {
+  if (result.killed && !targetKilledByTile) {
     const isHero = target.kind === "hero";
     const death = !isHero
       ? `☠️ ${tName} повержен!`
@@ -1154,6 +1160,62 @@ export function performAttack(state, attacker, target, opts = {}) {
   return result;
 }
 
+const BAD_MOVE_TILES = new Set(["fire", "shards", "mire", "ice"]);
+
+function pickSmokeStepCol(state, hero, allHeroSide) {
+  const c = state.combat;
+  const freeCols = [0, 1, 2, 3].filter(
+    (col) =>
+      !allHeroSide.some(
+        (h) => h.grid && h.grid.row === 1 && h.grid.col === col,
+      ),
+  );
+  // Не прыгаем на плохие клетки (огонь, камни, трясина, лёд)
+  const safeCols = freeCols.filter((col) => {
+    const t = getTileAt(c, "hero", { grid: { row: 1, col } });
+    return !t || !BAD_MOVE_TILES.has(t.type);
+  });
+  if (!safeCols.length) return undefined;
+
+  let bestCol = safeCols[0];
+  let bestScore = -Infinity;
+  for (const col of safeCols) {
+    let sc = 0;
+    // Приоритет: встать за спину живому союзнику в авангарде (сильное прикрытие ценим выше)
+    const frontAlly = allHeroSide.find(
+      (h) => h !== hero && h.hp > 0 && h.grid?.row === 0 && h.grid?.col === col,
+    );
+    if (frontAlly) {
+      const fDef = frontAlly.summon
+        ? frontAlly.def
+        : heroCombatStats(frontAlly).def;
+      const strong =
+        frontAlly.defending ||
+        fDef >= 2 ||
+        (!frontAlly.summon && CLASSES[frontAlly.classId]?.strongCover === true);
+      sc += strong ? 110 : 100;
+    }
+    // Полезные клетки получают небольшой бонус
+    const t = getTileAt(c, "hero", { grid: { row: 1, col } });
+    if (t) {
+      if (t.type === "rune") sc += 18;
+      else if (t.type === "bush" || t.type === "snowdrift") sc += 15;
+      else if (t.type === "highground") sc += 12;
+      else if (t.type === "bonfire") {
+        sc += (hero.chilled || 0) > 0 || hero.frozen ? 20 : 6;
+      }
+    }
+    // При прочих равных — ближе к текущей колонке
+    if (col === hero.grid.col) sc += 3;
+    sc -= Math.abs(col - hero.grid.col) * 0.5;
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestCol = col;
+    }
+  }
+  return bestCol;
+}
+
 export function performSkill(
   state,
   attacker,
@@ -1175,20 +1237,17 @@ export function performSkill(
       3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0),
     );
     hero.hp += heal;
+    const allHeroSide = [...state.party, ...(c.allies || [])];
     const backAllies = state.party
       .filter((h) => h.hp > 0 && h !== hero && h.grid?.row === 1)
       .sort((a, b) => a.hp - b.hp);
     let movedTo = null;
     for (const ally of backAllies) {
-      const frontBusy = state.party.some(
-        (h) =>
-          h.hp > 0 &&
-          h !== hero &&
-          h.grid?.row === 0 &&
-          h.grid?.col === ally.grid.col,
+      const frontBusy = allHeroSide.some(
+        (h) => h !== hero && h.grid?.row === 0 && h.grid?.col === ally.grid.col,
       );
       if (!frontBusy) {
-        moveUnitToCell(state.party, hero, 0, ally.grid.col);
+        moveUnitToCell(allHeroSide, hero, 0, ally.grid.col);
         movedTo = ally;
         break;
       }
@@ -1196,11 +1255,9 @@ export function performSkill(
     if (!movedTo && hero.grid?.row === 1) {
       const freeCol = [0, 1, 2, 3].find(
         (col) =>
-          !state.party.some(
-            (h) => h.hp > 0 && h.grid?.row === 0 && h.grid?.col === col,
-          ),
+          !allHeroSide.some((h) => h.grid?.row === 0 && h.grid?.col === col),
       );
-      if (freeCol !== undefined) moveUnitToCell(state.party, hero, 0, freeCol);
+      if (freeCol !== undefined) moveUnitToCell(allHeroSide, hero, 0, freeCol);
     }
     c.log.push({
       text: `🧱 ${hero.name} занимает Оплот${movedTo ? ` перед ${movedTo.name}` : ""}: защита ×2${heal > 0 ? `, +${heal} ОЗ` : ""}.`,
@@ -1542,17 +1599,8 @@ export function performSkill(
       });
     }
     if (hero.grid?.row === 0) {
-      const sameColBusy = state.party.some(
-        (h) => h.grid && h.grid.row === 1 && h.grid.col === hero.grid.col,
-      );
-      const freeBackCol = !sameColBusy
-        ? hero.grid.col
-        : [0, 1, 2, 3].find(
-            (col) =>
-              !state.party.some(
-                (h) => h.grid && h.grid.row === 1 && h.grid.col === col,
-              ),
-          );
+      const allHeroSide = [...state.party, ...(c.allies || [])];
+      const freeBackCol = pickSmokeStepCol(state, hero, allHeroSide);
       if (freeBackCol !== undefined) {
         hero.grid = { row: 1, col: freeBackCol };
         c.log.push({
@@ -1593,7 +1641,7 @@ export function performMove(state, unitWrapper, row, col) {
   const unit = unitWrapper.ref;
   const allUnits =
     side === "hero" || side === "ally"
-      ? [...state.party, ...(c.allies || []).filter((a) => a.hp > 0)]
+      ? [...state.party, ...(c.allies || [])]
       : c.enemies;
   const occupant = allUnits.find(
     (u) => u !== unit && u.grid && u.grid.row === row && u.grid.col === col,

@@ -150,7 +150,7 @@ export const SKILLS = {
     owner: "enemy",
     desc: "Вытягивает героя из Тыла в Авангард (меняя местами с прикрывающим), срывая укрытие.",
   },
-  snipe: {
+  flank_strike: {
     name: "Удар в тыл",
     emoji: "🗡️",
     owner: "enemy",
