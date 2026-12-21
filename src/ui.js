@@ -189,7 +189,7 @@ export function createView(game) {
       newGameInitial = initial;
       newGameSeed = randomSeed();
       pickedClasses = pickedClasses.filter((id) => CLASSES[id]);
-      if (pickedClasses.length !== 3)
+      if (pickedClasses.length < 1 || pickedClasses.length > 3)
         pickedClasses = ["warrior", "ranger", "mage"];
       openLocal("newgame", newGameHtml());
     },
@@ -2679,6 +2679,7 @@ export function createView(game) {
     const cell = s.map.cells.get(s.townKey);
     const hasForge = ZONES[cell?.zone || 1]?.hasForge === true;
     if (!hasForge && townTab === "forge") townTab = "shop";
+    if (s.party.length >= 3 && townTab === "recruit") townTab = "shop";
     const gold = s.gold;
     const shards = s.shards || 0;
     const shopItems = [];
@@ -2744,6 +2745,7 @@ export function createView(game) {
       <button class="btn small${townTab === "shop" ? " primary" : ""}" data-action="town-tab" data-tab="shop">🛒 Лавка</button>
       <button class="btn small${townTab === "healer" ? " primary" : ""}" data-action="town-tab" data-tab="healer">🌿 Лекарь${healerBadge}</button>
       <button class="btn small${townTab === "stash" ? " primary" : ""}" data-action="town-tab" data-tab="stash">🎒 Вещмешок (${s.stash.length})</button>
+      ${s.party.length < 3 ? `<button class="btn small${townTab === "recruit" ? " primary" : ""}" data-action="town-tab" data-tab="recruit">🍺 Наём (${s.party.length}/3)</button>` : ""}
       ${hasForge ? `<button class="btn small${townTab === "forge" ? " primary" : ""}" data-action="town-tab" data-tab="forge">⚒️ Кузница</button>` : ""}
       ${hasForge ? `<span class="town-shards" title="Осколки для заточки и переноса аффиксов">🔩 ${shards}</span>` : ""}
     </div>`;
@@ -2755,6 +2757,35 @@ export function createView(game) {
       body = healerHtml(s, cell);
     } else if (townTab === "stash") {
       body = townStashHtml(s, hasForge);
+    } else if (townTab === "recruit") {
+      const recruits = (cell?.recruits || []).map((rec, idx) => ({
+        rec,
+        idx,
+      }));
+      const cards = recruits
+        .filter(({ rec }) => !s.party.some((h) => h.classId === rec.classId))
+        .map(({ rec, idx }) => {
+          const cls = CLASSES[rec.classId];
+          const canHire = gold >= rec.cost && s.party.length < 3;
+          const skTxt = (cls.skills || [])
+            .map((sid) => `${SKILLS[sid].emoji} ${SKILLS[sid].name}`)
+            .join(" · ");
+          return `<div class="shop-item" style="flex-direction:column;align-items:stretch;gap:6px">
+            <div style="display:flex;align-items:center;gap:9px">
+              <span class="si-emoji">${cls.emoji}</span>
+              <div style="min-width:0;flex:1">
+                <div class="si-name">${esc(rec.name)} · <span class="tp-lvl">ур. ${rec.level}</span></div>
+                <div class="si-sub">${cls.name} · ${cls.front ? "🛡️ Авангард" : "🎯 Тыл"}</div>
+              </div>
+              <button class="btn small primary" data-action="hire-recruit" data-idx="${idx}" ${canHire ? "" : "disabled"}>Нанять · ${rec.cost}🪙</button>
+            </div>
+            <div class="si-sub">${esc(cls.desc)}</div>
+            <div class="si-sub" style="color:var(--ink)">${skTxt}</div>
+          </div>`;
+        })
+        .join("");
+      body = `<div class="forge-guide">В таверне города можно нанять свободных спутников других классов (максимум 3 героя в отряде).</div>
+        ${cards ? `<div class="shop-grid">${cards}</div>` : `<div class="bag-hint">Свободных наёмников в этом поселении больше нет — загляните в другой город.</div>`}`;
     } else {
       body = `${equipPick}<div class="shop-grid">${shopItems.join("")}</div>`;
     }
@@ -3159,7 +3190,7 @@ export function createView(game) {
       .join("");
 
     return `<div class="modal-title">⚔️ Новый поход</div>
-      <div class="modal-sub">Соберите отряд из <b>3 героев</b> и задайте сид мира (один сид — одна карта).</div>
+      <div class="modal-sub">Соберите отряд из <b>1–3 героев</b> и задайте сид мира (один сид — одна карта; остальных можно нанять в городах).</div>
       <div style="display:flex;gap:8px;align-items:center">
         <input id="seed-input" type="text" value="${esc(newGameSeed)}" maxlength="40"
           style="flex:1;background:#10141d;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:9px 12px;font-size:14px">
@@ -3175,7 +3206,7 @@ export function createView(game) {
       <div class="modal-actions">
         ${newGameInitial && hasSave ? `<button class="btn" data-action="load">📂 Загрузить сохранение</button>` : ""}
         ${newGameInitial ? `<button class="btn" data-action="help">❓ Правила</button>` : `<button class="btn" data-action="close-local">Отмена</button>`}
-        <button class="btn primary big" data-action="restart-seed" ${pickedClasses.length === 3 ? "" : "disabled"}>⚔️ Начать поход</button>
+        <button class="btn primary big" data-action="restart-seed" ${pickedClasses.length >= 1 && pickedClasses.length <= 3 ? "" : "disabled"}>⚔️ Начать поход</button>
       </div>`;
   }
 
@@ -3695,7 +3726,7 @@ export function createView(game) {
         break;
       }
       case "restart-seed": {
-        if (pickedClasses.length !== 3) break;
+        if (pickedClasses.length < 1 || pickedClasses.length > 3) break;
         const input = document.getElementById("seed-input");
         const seed =
           (input && input.value.trim()) || newGameSeed || randomSeed();
@@ -3890,7 +3921,9 @@ export function createView(game) {
         hideModal();
         break;
       case "town-tab":
-        townTab = ["shop", "healer", "stash", "forge"].includes(el.dataset.tab)
+        townTab = ["shop", "healer", "stash", "forge", "recruit"].includes(
+          el.dataset.tab,
+        )
           ? el.dataset.tab
           : "shop";
         equipFor = null;
@@ -4061,6 +4094,9 @@ export function createView(game) {
         break;
       case "healer-mend":
         game.healerMend(el.dataset.hero);
+        break;
+      case "hire-recruit":
+        game.hireRecruit(Number(el.dataset.idx));
         break;
       case "accept-contract":
         game.acceptTownContract();

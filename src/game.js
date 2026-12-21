@@ -14,6 +14,7 @@ import {
   cellAt,
   partyAlive,
   bossWakeTurn,
+  makeHero,
   AP_PER_TURN,
   SAVE_KEY,
   gainXp,
@@ -28,6 +29,8 @@ import {
   MAX_ZONE,
   zoneShop,
   BAL,
+  CLASSES,
+  HERO_NAMES,
 } from "./data.js";
 import { hexKey, hexNeighbors, hexDist } from "./hex.js";
 import {
@@ -277,6 +280,24 @@ export class Game {
             rollLootItem(s.rng, tier, zShop.baseRarity, z),
             rollLootItem(s.rng, tier + 1, zShop.baseRarity, z),
           ];
+        }
+        if (!cell.recruits) {
+          const z = cell.zone || 1;
+          const avgLvl =
+            s.party.reduce((sum, h) => sum + h.level, 0) /
+            Math.max(1, s.party.length);
+          const recLvl = Math.min(z, Math.max(1, Math.floor(avgLvl)));
+          const cost = 35 + recLvl * 15;
+          const taken = new Set(s.party.map((h) => h.classId));
+          const pool = s.rng.shuffle(
+            Object.keys(CLASSES).filter((cid) => !taken.has(cid)),
+          );
+          cell.recruits = pool.slice(0, 3).map((classId) => ({
+            classId,
+            name: s.rng.pick(HERO_NAMES[classId]),
+            level: recLvl,
+            cost,
+          }));
         }
         s.phase = "town";
         s.townKey = key;
@@ -1526,6 +1547,37 @@ export class Game {
       `🩹 Лекарь перевязывает раны ${hero.name}: полные ОЗ${hadInjury ? ", травма снята" : ""} (−${cost} золота).`,
       "good",
     );
+    this.refresh();
+  }
+
+  hireRecruit(recruitIdx) {
+    const s = this.state;
+    if (s.phase !== "town" || !s.townKey || s.party.length >= 3) return;
+    const cell = s.map.cells.get(s.townKey);
+    const rec = cell?.recruits?.[recruitIdx];
+    if (!rec || s.gold < rec.cost) return;
+    if (s.party.some((h) => h.classId === rec.classId)) {
+      this.toast("Герой этого класса уже в отряде.");
+      return;
+    }
+
+    let maxIdx = -1;
+    for (const h of s.party) {
+      const m = typeof h.id === "string" ? h.id.match(/^h(\d+)$/) : null;
+      if (m) maxIdx = Math.max(maxIdx, Number(m[1]));
+    }
+    const hero = makeHero(rec.classId, s.rng, maxIdx + 1, rec.level, rec.name);
+    s.gold -= rec.cost;
+    cell.recruits.splice(recruitIdx, 1);
+    s.party.push(hero);
+
+    sfx.lvlup();
+    addLog(
+      s,
+      `🍺 К отряду присоединяется ${hero.emoji} ${hero.name} (${CLASSES[rec.classId].name}, ур. ${hero.level}) (−${rec.cost}🪙).`,
+      "epic",
+    );
+    this.toast(`🍺 ${hero.name} вступает в отряд!`);
     this.refresh();
   }
 

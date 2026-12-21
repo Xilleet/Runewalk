@@ -55,12 +55,12 @@ export function visionRadius(state) {
   return Math.max(1, base + getWeatherVisionModifier(state));
 }
 
-export function makeHero(classId, rng, idx) {
+export function makeHero(classId, rng, idx, level = 1, forcedName = null) {
   const cls = CLASSES[classId];
-  return {
+  const hero = {
     id: "h" + idx,
     classId,
-    name: rng.pick(HERO_NAMES[classId]),
+    name: forcedName || rng.pick(HERO_NAMES[classId]),
     emoji: cls.emoji,
     level: 1,
     xp: 0,
@@ -74,6 +74,17 @@ export function makeHero(classId, rng, idx) {
     trinket: null,
     defending: false,
   };
+  for (let lv = 1; lv < level; lv++) {
+    hero.level++;
+    const primary = cls.primary;
+    hero.stats[primary]++;
+    const others = Object.keys(hero.stats).filter((s) => s !== primary);
+    hero.stats[rng.pick(others)]++;
+    const hpGain = 4 + Math.floor(hero.stats.vit / 3);
+    hero.maxHp += hpGain;
+    hero.hp = hero.maxHp;
+  }
+  return hero;
 }
 
 export function newGameState(
@@ -82,12 +93,13 @@ export function newGameState(
 ) {
   const rng = makeRng(seedStr);
   const map = generateMap(rng, MAP_RADIUS);
-  const picked =
-    Array.isArray(partyClasses) && partyClasses.length === 3
-      ? partyClasses.filter((id) => CLASSES[id])
-      : [];
+  const picked = Array.isArray(partyClasses)
+    ? partyClasses.filter((id, i, arr) => CLASSES[id] && arr.indexOf(id) === i)
+    : [];
   const finalClasses =
-    picked.length === 3 ? picked : ["warrior", "ranger", "mage"];
+    picked.length >= 1 && picked.length <= 3
+      ? picked
+      : ["warrior", "ranger", "mage"];
   const party = finalClasses.map((c, i) => makeHero(c, rng, i));
   const state = {
     version: SAVE_VERSION,
