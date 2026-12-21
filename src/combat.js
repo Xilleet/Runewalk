@@ -16,7 +16,7 @@ import {
   CLASSES,
 } from "./data.js";
 import { addLog, gainXp, isNight } from "./state.js";
-import { effectiveItem, rollLootItem } from "./loot.js";
+import { getItem, effectiveItem, rollLootItem } from "./loot.js";
 import { rollGem, rollSupportGem, GEMS } from "./sockets.js";
 import {
   generateBattlefield,
@@ -28,12 +28,55 @@ import {
   igniteBushesAt,
   igniteTileAt,
   extinguishTileAt,
+  tileKey,
 } from "./battlefield.js";
 
 let uidCounter = 0;
 
 export function supportSlotsForHero(hero) {
   return (hero?.level || 1) >= 10 ? 2 : 1;
+}
+
+function heroHasUnique(hero, uniqueId) {
+  if (!hero || hero.summon) return false;
+  return [hero.weapon, hero.armor, hero.trinket].some(
+    (ref) => getItem(ref)?.uniqueId === uniqueId,
+  );
+}
+
+function heroWeaponFamily(hero) {
+  if (!hero || hero.summon) return null;
+  return getItem(hero.weapon)?.family || null;
+}
+
+function triggerSummonDeath(state, ally, splashOut) {
+  const c = state.combat;
+  if (!c || !ally?.summon) return;
+  if (
+    !state.party.some((h) => h.hp > 0 && heroHasUnique(h, "bone_lord_staff"))
+  ) {
+    return;
+  }
+  const blastDmg = 5 + enemyTier(state);
+  const targets = c.enemies
+    .filter((e) => e.hp > 0)
+    .sort(
+      (a, b) =>
+        Math.abs((a.grid?.col ?? 0) - (ally.grid?.col ?? 0)) -
+          Math.abs((b.grid?.col ?? 0) - (ally.grid?.col ?? 0)) ||
+        (a.grid?.row ?? 0) - (b.grid?.row ?? 0),
+    )
+    .slice(0, 2);
+  if (!targets.length) return;
+  c.log.push({
+    text: `💀 Взрыв ${ally.name} накрывает врагов костяной шрапнелью!`,
+    cls: "cl-hit",
+  });
+  for (const e of targets) {
+    const d = Math.max(1, blastDmg - Math.floor(e.def / 2));
+    e.hp = Math.max(0, e.hp - d);
+    splashOut.push({ uid: e.uid, dmg: d, killed: e.hp <= 0, name: e.name });
+  }
 }
 
 export function getSkillSupports(hero, skillId) {
@@ -743,6 +786,7 @@ export function startCombat(state, enemyIds, opts = {}) {
     h.stunned = false;
     h.chilled = 0;
     h.frozen = false;
+    h._oathCharge = 0;
   }
   state.combat = {
     enemies,
@@ -830,6 +874,7 @@ function startUnitTurn(state, u) {
 function buildOrder(state) {
   const c = state.combat;
   for (const e of c.enemies) {
+    e.marked = false;
     if (e.hp > 0) e.intent = rollEnemyIntent(state, e);
   }
   const units = [
@@ -920,13 +965,18 @@ export function heroCombatStats(h) {
   return {
     dmg: w.dmg,
     bonus: Math.floor(h.stats[w.stat] / 3) + sum("dmgBonus") + injDmg,
-    acc: 0.7 + h.stats.agi * 0.015 + sum("acc") + injAcc,
+    acc:
+      0.7 +
+      h.stats.agi * 0.015 +
+      sum("acc") +
+      injAcc +
+      (w.family === "wand" ? 0.08 : 0),
     eva: h.stats.agi * 0.015 + sum("eva"),
     def: sum("def"),
     crit: 0.08 + h.stats.agi * 0.005 + sum("crit"),
     pierce: sum("pierce"),
     lifesteal: sum("lifesteal"),
-    stun: sum("stun"),
+    stun: sum("stun") + (w.family === "mace" ? 0.15 : 0),
     chill: sum("chill"),
     cleave: sum("cleave"),
     thorns: sum("thorns"),
@@ -1039,6 +1089,31 @@ export function previewHeroAction(
     if (sups.includes("overlord") && skTags.includes("holy")) dmgMult *= 1.2;
   }
 
+  const wFam = heroWeaponFamily(hero);
+  if (wFam === "sword" && targetEnemy.grid?.row === 0) dmgMult *= 1.15;
+  if (wFam === "dagger" && targetEnemy.hp < targetEnemy.maxHp) dmgMult *= 1.25;
+  if (wFam === "bow" && targetEnemy.grid?.row === 1) {
+    accBonus += 0.1;
+    critBonus += 0.1;
+  }
+  if (wFam === "staff" && skillId && SKILLS[skillId]?.tags?.includes("magic")) {
+    dmgMult *= 1.15;
+  }
+  if (!skillId && heroHasUnique(hero, "whisper_dagger")) dmgMult *= 0.75;
+  if (skillId === "shield_bash" && heroHasUnique(hero, "titan_ram"))
+    dmgMult *= 1.4;
+  if (skillId === "harpoon" && heroHasUnique(hero, "hawk_mark_bow"))
+    dmgMult *= 1.25;
+  if (targetEnemy.marked) {
+    accBonus += 0.15;
+    critBonus += 0.25;
+  }
+  const useOath =
+    (hero._oathCharge || 0) > 0 &&
+    (skillId === "smite" ||
+      (!skillId && !CLASSES[hero.classId]?.skills?.includes("smite")));
+  const oathBonus = useOath ? hero._oathCharge : 0;
+
   const pierceBonus = skillPierce + (focused ? 2 : 0);
   if (focused) {
     accBonus += 0.25;
@@ -1062,19 +1137,27 @@ export function previewHeroAction(
   const cover = ignoreCover
     ? { covered: false, reduction: 0 }
     : getCoverInfo(state, "enemy", targetEnemy);
+  const effCoverRed =
+    cover.covered && wFam === "axe"
+      ? Math.max(0.1, cover.reduction - 0.15)
+      : cover.reduction;
 
   const weakMult = hero.weakened ? BAL.weakenedMult : 1.0;
-  const frozenMult = targetEnemy.frozen ? BAL.frozenDmgMult : 1.0;
+  const frozenMult = targetEnemy.frozen
+    ? BAL.frozenDmgMult + (heroHasUnique(hero, "eternal_winter") ? 0.25 : 0)
+    : 1.0;
   const calcDmg = (baseVal) => {
     let dmg = Math.max(
       1,
       Math.round(
-        (baseVal + a.bonus + aTile.dmgBonus) * dmgMult * weakMult * frozenMult,
+        (baseVal + a.bonus + oathBonus + aTile.dmgBonus) *
+          dmgMult *
+          weakMult *
+          frozenMult,
       ) - effDef,
     );
     if (targetEnemy.defending) dmg = Math.ceil(dmg / 2);
-    if (cover.covered)
-      dmg = Math.max(1, Math.round(dmg * (1 - cover.reduction)));
+    if (cover.covered) dmg = Math.max(1, Math.round(dmg * (1 - effCoverRed)));
     return dmg;
   };
 
@@ -1129,13 +1212,45 @@ export function performAttack(state, attacker, target, opts = {}) {
           thorns: dMeta?.thorns || 0,
         };
 
+  const wFam = attacker.kind === "hero" ? heroWeaponFamily(attacker.ref) : null;
+  let famDmgMult = opts.dmgMult || 1;
+  let famAcc = opts.accBonus || 0;
+  let famCrit = opts.critBonus || 0;
+  let oathBonus = 0;
+
+  if (attacker.kind === "hero" && target.kind === "enemy") {
+    if (wFam === "sword" && target.ref.grid?.row === 0) famDmgMult *= 1.15;
+    if (wFam === "dagger" && target.ref.hp < target.ref.maxHp)
+      famDmgMult *= 1.25;
+    if (wFam === "bow" && target.ref.grid?.row === 1) {
+      famAcc += 0.1;
+      famCrit += 0.1;
+    }
+    if (opts.normalAttack && heroHasUnique(attacker.ref, "whisper_dagger")) {
+      famDmgMult *= 0.75;
+    }
+    if (target.ref.marked) {
+      famAcc += 0.15;
+      famCrit += 0.25;
+    }
+    if (
+      (attacker.ref._oathCharge || 0) > 0 &&
+      (opts.useOath ||
+        (opts.normalAttack &&
+          !CLASSES[attacker.ref.classId]?.skills?.includes("smite")))
+    ) {
+      oathBonus = attacker.ref._oathCharge;
+      attacker.ref._oathCharge = 0;
+    }
+  }
+
   const aTile = getTileMods(c, attacker.kind, attacker.ref);
   const dTile = getTileMods(c, target.kind, target.ref);
   const targetChillEva = (target.ref.chilled || 0) > 0 ? -0.15 : 0;
   const fogEva =
     target.ref.grid?.row === 1 ? c.weather?.backlineEvaBonus || 0 : 0;
   const hitChance = calcHitChance(
-    a.acc + aTile.acc + (opts.accBonus || 0),
+    a.acc + aTile.acc + famAcc,
     d.eva + dTile.eva + targetChillEva + fogEva,
   );
   const hit = rng.next() < hitChance;
@@ -1159,15 +1274,23 @@ export function performAttack(state, attacker, target, opts = {}) {
   if (hit) {
     const cleaveOrigin = target.ref.grid ? { ...target.ref.grid } : null;
     let dmg = Math.round(
-      (rng.int(a.dmg[0], a.dmg[1]) + a.bonus + aTile.dmgBonus) *
-        (opts.dmgMult || 1),
+      (rng.int(a.dmg[0], a.dmg[1]) + a.bonus + oathBonus + aTile.dmgBonus) *
+        famDmgMult,
     );
     if (attacker.ref.weakened) {
       dmg = Math.max(1, Math.round(dmg * BAL.weakenedMult));
     }
-    result.crit = rng.chance(a.crit + aTile.crit + (opts.critBonus || 0));
+    result.crit = rng.chance(a.crit + aTile.crit + famCrit);
     if (result.crit) dmg = Math.round(dmg * BAL.critMult);
-    if (target.ref.frozen) dmg = Math.round(dmg * BAL.frozenDmgMult);
+    if (target.ref.frozen) {
+      const fMult =
+        BAL.frozenDmgMult +
+        (attacker.kind === "hero" &&
+        heroHasUnique(attacker.ref, "eternal_winter")
+          ? 0.25
+          : 0);
+      dmg = Math.round(dmg * fMult);
+    }
     const effDef = opts.ignoreDef
       ? 0
       : Math.max(
@@ -1176,8 +1299,11 @@ export function performAttack(state, attacker, target, opts = {}) {
         );
     dmg = Math.max(1, dmg - effDef);
     if (target.ref.defending) dmg = Math.ceil(dmg / 2);
-    if (cover.covered)
-      dmg = Math.max(1, Math.round(dmg * (1 - cover.reduction)));
+    const effCoverRed =
+      cover.covered && wFam === "axe"
+        ? Math.max(0.1, cover.reduction - 0.15)
+        : cover.reduction;
+    if (cover.covered) dmg = Math.max(1, Math.round(dmg * (1 - effCoverRed)));
     result.dmg = dmg;
     target.ref.hp = Math.max(0, target.ref.hp - dmg);
     result.killed = target.ref.hp <= 0;
@@ -1329,6 +1455,99 @@ export function performAttack(state, attacker, target, opts = {}) {
           name: other.name,
         });
       }
+    }
+
+    // Архетип «Жезл»: крит поджигает или остужает (если жезл холодный)
+    if (
+      attacker.kind === "hero" &&
+      target.kind === "enemy" &&
+      wFam === "wand" &&
+      result.crit &&
+      !result.killed
+    ) {
+      if ((a.chill || 0) > 0) {
+        const cr = applyChill(state, "enemy", target.ref, true);
+        if (cr.frozen) result.frozen = true;
+        else if (cr.chilled) result.chilled = true;
+      } else if (target.ref.grid) {
+        igniteTileAt(state, "enemy", target.ref.grid, "Искра жезла");
+        if (meltUnit(state, target.ref, "Искра жезла")) result.melted = true;
+      }
+    }
+
+    // Архетип «Арбалет»: 35% урона пробивает во врага в тылу за целью
+    if (
+      attacker.kind === "hero" &&
+      target.kind === "enemy" &&
+      wFam === "crossbow" &&
+      cleaveOrigin?.row === 0
+    ) {
+      const behind = c.enemies.find(
+        (e) =>
+          e !== target.ref &&
+          e.hp > 0 &&
+          e.grid?.row === 1 &&
+          e.grid?.col === cleaveOrigin.col,
+      );
+      if (behind) {
+        let boltDmg = Math.max(1, Math.round(dmg * 0.35) - behind.def);
+        if (behind.defending) boltDmg = Math.ceil(boltDmg / 2);
+        behind.hp = Math.max(0, behind.hp - boltDmg);
+        result.splash.push({
+          uid: behind.uid,
+          dmg: boltDmg,
+          killed: behind.hp <= 0,
+          name: behind.name,
+        });
+        c.log.push({
+          text: `🏹 Болт арбалета пробивает насквозь в ${behind.name}: −${boltDmg} ОЗ!`,
+          cls: "cl-hit",
+        });
+      }
+    }
+
+    // Уник «Сердце вечной зимы»: убитый замороженный обращает клетку в Лёд
+    if (
+      result.killed &&
+      target.kind === "enemy" &&
+      target.ref.frozen &&
+      attacker.kind === "hero" &&
+      heroHasUnique(attacker.ref, "eternal_winter") &&
+      cleaveOrigin &&
+      c.tiles?.enemy
+    ) {
+      c.tiles.enemy[tileKey(cleaveOrigin.row, cleaveOrigin.col)] = {
+        type: "ice",
+        ttl: 4,
+      };
+      c.log.push({
+        text: `❄️ Сердце вечной зимы сковывает клетку в 🧊 Лёд!`,
+        cls: "cl-hit",
+      });
+    }
+
+    // Уник «Обет последнего защитника»: копит заряд при получении удара
+    if (attacker.kind === "enemy") {
+      const charger =
+        target.kind === "hero" && heroHasUnique(target.ref, "oath_defender")
+          ? target.ref
+          : cover.covered &&
+              cover.guardian &&
+              heroHasUnique(cover.guardian, "oath_defender")
+            ? cover.guardian
+            : null;
+      if (charger) {
+        charger._oathCharge = Math.min(12, (charger._oathCharge || 0) + 3);
+        c.log.push({
+          text: `☀️ ${charger.name} копит заряд Обетa (теперь +${charger._oathCharge})!`,
+          cls: "cl-heal",
+        });
+      }
+    }
+
+    // Уник «Посох костяного владыки»: взрыв призванного стража при гибели
+    if (target.kind === "ally" && result.killed) {
+      triggerSummonDeath(state, target.ref, result.splash);
     }
   }
 
@@ -1522,6 +1741,7 @@ export function performSkill(
       living.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] || hero;
     const wasCritical = patient.hp / patient.maxHp < 0.4;
     let baseHeal = 5 + Math.floor(hero.stats.int / 2) + (focused ? 4 : 0);
+    if (heroWeaponFamily(hero) === "staff") baseHeal += 2;
     if (sups.includes("overlord")) baseHeal = Math.round(baseHeal * 1.25);
     if (sups.includes("echo"))
       baseHeal += Math.max(1, Math.round(baseHeal * 0.45));
@@ -1597,6 +1817,7 @@ export function performSkill(
       const cleanName = corpse.name.replace(/\s+#\d+$/, "");
       let hp = Math.max(8, Math.round(corpse.maxHp * (focused ? 0.85 : 0.65)));
       if (sups.includes("overlord")) hp = Math.round(hp * 1.4);
+      if (heroHasUnique(hero, "bone_lord_staff")) hp = Math.round(hp * 1.5);
       ally = {
         uid: "a" + ++uidCounter,
         id: corpse.id,
@@ -1618,6 +1839,7 @@ export function performSkill(
     } else {
       let hp = (focused ? 18 : 13) + (tier - 1) * 3;
       if (sups.includes("overlord")) hp = Math.round(hp * 1.4);
+      if (heroHasUnique(hero, "bone_lord_staff")) hp = Math.round(hp * 1.5);
       ally = {
         uid: "a" + ++uidCounter,
         id: "skeleton",
@@ -1703,6 +1925,19 @@ export function performSkill(
     opts = { accBonus: 0.1, ignoreCover: true, noCleave: true };
   else if (skillId === "flame_burst")
     opts = { dmgMult: 1.0, accBonus: 0.05, ignoreCover: true, noCleave: true };
+
+  if (heroWeaponFamily(hero) === "staff" && (sk.tags || []).includes("magic")) {
+    opts.dmgMult = (opts.dmgMult || 1) * 1.15;
+  }
+  if (skillId === "smite" && heroHasUnique(hero, "oath_defender")) {
+    opts.useOath = true;
+  }
+  if (skillId === "shield_bash" && heroHasUnique(hero, "titan_ram")) {
+    opts.dmgMult = (opts.dmgMult || 1) * 1.4;
+  }
+  if (skillId === "harpoon" && heroHasUnique(hero, "hawk_mark_bow")) {
+    opts.dmgMult = (opts.dmgMult || 1) * 1.25;
+  }
 
   if (sups.includes("pierce")) {
     opts.dmgMult = (opts.dmgMult || 1) * 0.85;
@@ -1847,7 +2082,53 @@ export function performSkill(
 
   if (!res.hit) return res;
 
+  // Уник «Шёпот последнего вздоха» (Удар в спину) и «Лук соколиной метки» (Снайпер)
+  if (
+    skillId === "backstab" &&
+    res.killed &&
+    heroHasUnique(hero, "whisper_dagger")
+  ) {
+    hero.cds[skillId] = 0;
+    if ((hero.focus ?? 0) < (hero.maxFocus ?? 3)) {
+      hero.focus = (hero.focus ?? 0) + 1;
+      res.focusGained = (res.focusGained || 0) + 1;
+    }
+    c.log.push({
+      text: `🗡️ Шёпот последнего вздоха: откат «Удара в спину» и +1 ⚡!`,
+      cls: "cl-heal",
+    });
+  }
+  if (
+    skillId === "snipe" &&
+    res.crit &&
+    heroHasUnique(hero, "hawk_mark_bow") &&
+    (hero.focus ?? 0) < (hero.maxFocus ?? 3)
+  ) {
+    hero.focus = (hero.focus ?? 0) + 1;
+    res.focusGained = (res.focusGained || 0) + 1;
+    c.log.push({
+      text: `🦅 Лук соколиной метки возвращает +1 ⚡ ${hero.name}!`,
+      cls: "cl-heal",
+    });
+  }
+  if (
+    skillId === "harpoon" &&
+    targetEnemy.hp > 0 &&
+    heroHasUnique(hero, "hawk_mark_bow")
+  ) {
+    targetEnemy.marked = true;
+    c.log.push({
+      text: `🎯 ${targetEnemy.name} помечен (+15% точн., +25% крита до конца раунда)!`,
+      cls: "cl-hit",
+    });
+  }
+
   if (skillId === "shield_bash" && targetEnemy.hp > 0) {
+    if (heroHasUnique(hero, "titan_ram")) {
+      targetEnemy.stunned = true;
+      targetEnemy.intent = { type: "stunned" };
+      res.stunned = true;
+    }
     if (targetEnemy.grid.row === 0) {
       const col = targetEnemy.grid.col;
       const back = c.enemies.find(
@@ -1862,7 +2143,8 @@ export function performSkill(
         onUnitEnterTile(state, "enemy", targetEnemy, enemyTier(state));
         if (targetEnemy.hp <= 0) res.killed = true;
       } else {
-        const colDmg = 4 + enemyTier(state);
+        const colDmg =
+          (4 + enemyTier(state)) * (heroHasUnique(hero, "titan_ram") ? 2 : 1);
         targetEnemy.hp = Math.max(0, targetEnemy.hp - colDmg);
         back.hp = Math.max(0, back.hp - colDmg);
         res.dmg += colDmg;
@@ -1989,9 +2271,6 @@ export function performSkill(
       const cr = applyChill(state, "enemy", targetEnemy, canFreeze, chillTurns);
       if (cr.frozen) res.frozen = true;
       else if (cr.chilled) res.chilled = true;
-    }
-    if (c.weather?.frostBoltChills) {
-      applyChill(state, "enemy", targetEnemy, false);
     }
   } else if (skillId === "smite") {
     if (targetEnemy.hp > 0 && (res.crit || focused)) {
@@ -2688,6 +2967,7 @@ export function reviveDowned(state) {
     h.stunned = false;
     h.chilled = 0;
     h.frozen = false;
+    h._oathCharge = 0;
     delete h.cds;
   }
 }

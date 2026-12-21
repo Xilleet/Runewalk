@@ -26,7 +26,7 @@ export {
 } from "./zones.js";
 export { ENEMIES } from "./enemies.js";
 export { SKILLS, SUPPORT_GEMS } from "./skills.js";
-export { WEAPONS } from "./weapons.js";
+export { WEAPONS, WEAPON_FAMILIES } from "./weapons.js";
 export { ARMORS } from "./armors.js";
 export { TRINKETS } from "./trinkets.js";
 export { GEMS, SOCKETS_BY_RARITY, WEIRD_GEM_CHANCE } from "./gems.js";

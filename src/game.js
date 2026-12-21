@@ -525,8 +525,14 @@ export class Game {
         act,
         { kind: "enemy", ref: target },
         focused
-          ? { accBonus: 0.25, critBonus: 0.15, pierceBonus: 2, focused: true }
-          : {},
+          ? {
+              accBonus: 0.25,
+              critBonus: 0.15,
+              pierceBonus: 2,
+              focused: true,
+              normalAttack: true,
+            }
+          : { normalAttack: true },
       );
       c.busy = true;
       this.fx({
@@ -980,6 +986,7 @@ export class Game {
         h.stunned = false;
         h.chilled = 0;
         h.frozen = false;
+        h._oathCharge = 0;
         delete h.cds;
       }
       s.phase = "explore"; // fled

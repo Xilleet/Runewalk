@@ -14,7 +14,7 @@ import {
   zoneLoot,
 } from "./data.js";
 import { addLog, gainXp, partyAlive } from "./state.js";
-import { rollLootItem } from "./loot.js";
+import { rollLootItem, rollPartyUnique } from "./loot.js";
 import { enemyTier, currentZone } from "./combat.js";
 import { rollGem, rollSupportGem, GEMS } from "./sockets.js";
 
@@ -233,12 +233,16 @@ export function chestLoot(state) {
   const xp = 15 + z * 5;
   const shards = 6 + z * 4;
   const minRarity = z >= 2 ? "epic" : "rare";
-  const item = rollLootItem(
-    state.rng,
-    Math.min(MAX_ZONE + 1, enemyTier(state) + 1),
-    minRarity,
-    z,
-  );
+  const uniqueChance = z >= 3 ? 0.35 : z === 2 ? 0.22 : 0;
+  const item =
+    uniqueChance > 0 && state.rng.chance(uniqueChance)
+      ? rollPartyUnique(state.rng, state.party, z)
+      : rollLootItem(
+          state.rng,
+          Math.min(MAX_ZONE + 1, enemyTier(state) + 1),
+          minRarity,
+          z,
+        );
 
   const gem = rollGem(state.rng, z, true);
   state.gems = state.gems || [];

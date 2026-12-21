@@ -6,6 +6,7 @@
 import {
   RARITIES,
   WEAPONS,
+  WEAPON_FAMILIES,
   ARMORS,
   TRINKETS,
   AFFIXES,
@@ -205,6 +206,7 @@ export function rollLootItem(rng, tier = 1, minRarity = "common", zone = 1) {
 
   if (slot === "weapon") {
     item.stat = base.stat;
+    if (base.family) item.family = base.family;
     item.dmg = [
       base.dmg[0] + Math.floor(meta.power / 2),
       base.dmg[1] + meta.power,
@@ -337,6 +339,10 @@ export function itemDesc(ref, includeSockets = true) {
     parts.push(
       `урон ${item.dmg[0]}–${item.dmg[1]} (${STAT_META[item.stat].icon})`,
     );
+  if (item.family && WEAPON_FAMILIES[item.family]) {
+    const wf = WEAPON_FAMILIES[item.family];
+    parts.push(`${wf.label}: ${wf.desc}`);
+  }
   if (item.dmgBonus) parts.push(`${fmt(item.dmgBonus)} к урону`);
   if (item.def) parts.push(`защита ${fmt(item.def)}`);
   if (item.hpBonus) parts.push(`${fmt(item.hpBonus)} макс. ОЗ`);
@@ -380,6 +386,7 @@ export function itemDesc(ref, includeSockets = true) {
   if (item.focusBonus) parts.push(`${fmt(item.focusBonus)} макс. Фокус`);
   if (item.spdBonus) parts.push(`${fmt(item.spdBonus)} скорость`);
 
+  if (item.uniqueDesc) parts.push(`⭐ ${item.uniqueDesc}`);
   const sc = socketsForItem(item);
   if (includeSockets && sc > 0) {
     const filled = (item.gems || []).map((id) => GEMS[id]?.emoji || "◆");
@@ -475,4 +482,14 @@ export function compareItems(newRef, oldRef) {
   }
 
   return diffs;
+}
+
+export function rollPartyUnique(rng, party = [], zone = 1) {
+  const pool = UNIQUES.filter((u) => !u.minZone || u.minZone <= zone);
+  if (!pool.length) return null;
+  const partyFit = pool.filter(
+    (u) => u.slot !== "weapon" || party.some((h) => canHeroEquip(h, u)),
+  );
+  const chosen = rng.pick(partyFit.length ? partyFit : pool);
+  return cloneItemInstance(chosen);
 }

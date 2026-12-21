@@ -1130,6 +1130,11 @@ export function createView(game) {
           `<span class="bu-badge cover" title="Прикрытие: −${pct}% урона">🧱−${pct}%</span>`,
         );
       }
+      if (e.marked) {
+        badges.push(
+          '<span class="bu-badge stun" title="Метка сокола: +15% точности и +25% крита по цели до конца раунда">🎯 Метка</span>',
+        );
+      }
       if (e.weakened) {
         badges.push(
           '<span class="bu-badge weak" title="Стужа/трясина: −40% урона следующей атаки">❄️−40%</span>',
@@ -1341,6 +1346,7 @@ export function createView(game) {
       if (st.stun > 0) extras.push(`💫${Math.round(st.stun * 100)}%`);
       if (st.chill > 0)
         extras.push(`❄️${Math.round(Math.min(1, st.chill) * 100)}%`);
+      if ((h._oathCharge || 0) > 0) extras.push(`☀️+${h._oathCharge}`);
       const extraSpan = extras.length
         ? `<span class="bhb-stat bhb-extras" title="Пробитие / Вампиризм / Рассечение / Поджог / Оглушение">${extras.join(" ")}</span>`
         : "";
@@ -1451,8 +1457,14 @@ export function createView(game) {
                         e.hp > 0 && e.grid?.row === 1 && e.grid?.col === tc,
                     );
                     if (back) {
+                      const hasTitan = [
+                        act.ref.weapon,
+                        act.ref.armor,
+                        act.ref.trinket,
+                      ].some((ref) => getItem(ref)?.uniqueId === "titan_ram");
+                      const cDmg = (4 + tier) * (hasTitan ? 2 : 1);
                       shiftCells = `0,${tc}:clash;1,${tc}:clash`;
-                      pvHint += ` · 💥 Столкнётся с ${back.name}: −${4 + tier} ОЗ обоим и 💫 оглушение`;
+                      pvHint += ` · 💥 Столкнётся с ${back.name}: −${cDmg} ОЗ обоим и 💫 оглушение`;
                     } else {
                       const dt = getTileAt(c, "enemy", {
                         grid: { row: 1, col: tc },

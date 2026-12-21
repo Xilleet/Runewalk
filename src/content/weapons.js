@@ -10,6 +10,20 @@
 // price — базовая цена (итог × priceMult редкости).
 // ============================================================
 
+export const WEAPON_FAMILIES = {
+  sword: { label: "Клинок", desc: "+15% урона по целям в авангарде" },
+  axe: { label: "Топор", desc: "рубит сквозь прикрытие (−15% защиты тыла)" },
+  mace: { label: "Булава", desc: "+15% шанс оглушить обычной атакой" },
+  dagger: { label: "Кинжал", desc: "+25% урона по раненым врагам" },
+  bow: { label: "Лук", desc: "+10% точности и крита по тылу" },
+  crossbow: {
+    label: "Арбалет",
+    desc: "пробивает линию: 35% урона врагу за целью",
+  },
+  staff: { label: "Посох", desc: "+15% к силе магических навыков" },
+  wand: { label: "Жезл", desc: "+8% точности; крит поджигает или остужает" },
+};
+
 export const WEAPONS = {
   rusty: {
     slot: "weapon",
@@ -22,6 +36,7 @@ export const WEAPONS = {
   },
   sword: {
     slot: "weapon",
+    family: "sword",
     rarity: "common",
     name: "Меч",
     emoji: "⚔️",
@@ -31,6 +46,7 @@ export const WEAPONS = {
   },
   axe: {
     slot: "weapon",
+    family: "axe",
     rarity: "uncommon",
     name: "Боевой топор",
     emoji: "🪓",
@@ -41,6 +57,7 @@ export const WEAPONS = {
   },
   mace: {
     slot: "weapon",
+    family: "mace",
     rarity: "uncommon",
     name: "Булава",
     emoji: "🔨",
@@ -51,6 +68,7 @@ export const WEAPONS = {
   },
   greatsword: {
     slot: "weapon",
+    family: "sword",
     rarity: "rare",
     name: "Двуручный меч",
     emoji: "⚔️",
@@ -60,6 +78,7 @@ export const WEAPONS = {
   },
   bow: {
     slot: "weapon",
+    family: "bow",
     rarity: "common",
     name: "Короткий лук",
     emoji: "🏹",
@@ -69,6 +88,7 @@ export const WEAPONS = {
   },
   dagger: {
     slot: "weapon",
+    family: "dagger",
     rarity: "uncommon",
     name: "Кинжал убийцы",
     emoji: "🗡️",
@@ -79,6 +99,7 @@ export const WEAPONS = {
   },
   crossbow: {
     slot: "weapon",
+    family: "crossbow",
     rarity: "uncommon",
     name: "Арбалет",
     emoji: "🏹",
@@ -89,6 +110,7 @@ export const WEAPONS = {
   },
   longbow: {
     slot: "weapon",
+    family: "bow",
     rarity: "rare",
     name: "Длинный лук",
     emoji: "🏹",
@@ -99,6 +121,7 @@ export const WEAPONS = {
   },
   staff: {
     slot: "weapon",
+    family: "staff",
     rarity: "common",
     name: "Посох ученика",
     emoji: "🪄",
@@ -108,6 +131,7 @@ export const WEAPONS = {
   },
   wand: {
     slot: "weapon",
+    family: "wand",
     rarity: "uncommon",
     name: "Жезл искр",
     emoji: "⚡",
@@ -119,6 +143,7 @@ export const WEAPONS = {
   },
   stormstaff: {
     slot: "weapon",
+    family: "staff",
     rarity: "rare",
     name: "Посох бури",
     emoji: "🪄",
@@ -130,6 +155,7 @@ export const WEAPONS = {
   },
   amber_blade: {
     slot: "weapon",
+    family: "sword",
     rarity: "rare",
     minZone: 2,
     name: "Янтарный клинок",
@@ -139,8 +165,33 @@ export const WEAPONS = {
     crit: 0.08,
     price: 95,
   },
+  war_axe: {
+    slot: "weapon",
+    family: "axe",
+    rarity: "rare",
+    minZone: 2,
+    name: "Секира дозорного",
+    emoji: "🪓",
+    dmg: [3, 9],
+    stat: "str",
+    cleave: 0.28,
+    price: 98,
+  },
+  flanged_mace: {
+    slot: "weapon",
+    family: "mace",
+    rarity: "rare",
+    minZone: 2,
+    name: "Пернач рыцаря",
+    emoji: "🔨",
+    dmg: [3, 8],
+    stat: "str",
+    pierce: 2,
+    price: 96,
+  },
   autumn_recurve: {
     slot: "weapon",
+    family: "bow",
     rarity: "rare",
     minZone: 2,
     name: "Осенний рекурв",
@@ -150,8 +201,34 @@ export const WEAPONS = {
     acc: 0.08,
     price: 95,
   },
+  stiletto: {
+    slot: "weapon",
+    family: "dagger",
+    rarity: "rare",
+    minZone: 2,
+    name: "Тёмный стилет",
+    emoji: "🗡️",
+    dmg: [2, 7],
+    stat: "agi",
+    crit: 0.16,
+    pierce: 1,
+    price: 95,
+  },
+  heavy_crossbow: {
+    slot: "weapon",
+    family: "crossbow",
+    rarity: "rare",
+    minZone: 2,
+    name: "Тяжёлый арбалет",
+    emoji: "🏹",
+    dmg: [3, 8],
+    stat: "agi",
+    pierce: 3,
+    price: 102,
+  },
   briar_staff: {
     slot: "weapon",
+    family: "staff",
     rarity: "rare",
     minZone: 2,
     name: "Посох тёрна",
@@ -161,8 +238,22 @@ export const WEAPONS = {
     focusGain: 0.25,
     price: 98,
   },
+  frost_wand: {
+    slot: "weapon",
+    family: "wand",
+    rarity: "rare",
+    minZone: 2,
+    name: "Жезл инея",
+    emoji: "❄️",
+    dmg: [2, 7],
+    stat: "int",
+    chill: 0.3,
+    acc: 0.06,
+    price: 96,
+  },
   obsidian_blade: {
     slot: "weapon",
+    family: "sword",
     rarity: "epic",
     minZone: 3,
     name: "Обсидиановый клинок",
@@ -175,6 +266,7 @@ export const WEAPONS = {
   },
   plague_bow: {
     slot: "weapon",
+    family: "bow",
     rarity: "epic",
     minZone: 3,
     name: "Чумной лук",
@@ -187,6 +279,7 @@ export const WEAPONS = {
   },
   ash_staff: {
     slot: "weapon",
+    family: "staff",
     rarity: "epic",
     minZone: 3,
     name: "Пепельный посох",

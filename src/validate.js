@@ -321,6 +321,7 @@ export function validateContent() {
           ([k]) =>
             ![
               "slot",
+              "family",
               "rarity",
               "minZone",
               "name",
