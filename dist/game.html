@@ -14802,11 +14802,20 @@ function isSupportCompatible(skillId, supportId) {
   return true;
 }
 
-function rollSupportGem(rng, party = [], zone = 1, preferParty = true) {
-  const pool = Object.values(SUPPORT_GEMS).filter(
+function rollSupportGem(
+  rng,
+  party = [],
+  zone = 1,
+  preferParty = true,
+  exclude = [],
+) {
+  const ex = new Set(exclude);
+  const basePool = Object.values(SUPPORT_GEMS).filter(
     (sg) => (sg.minZone || 1) <= zone,
   );
-  if (!pool.length) return null;
+  const pool = basePool.filter((sg) => !ex.has(sg.id));
+  const finalPool = pool.length ? pool : basePool;
+  if (!finalPool.length) return null;
   if (preferParty && party?.length) {
     const partySkills = [];
     for (const h of party) {
@@ -14814,14 +14823,14 @@ function rollSupportGem(rng, party = [], zone = 1, preferParty = true) {
         partySkills.push(sid);
       }
     }
-    const compat = pool.filter((sg) =>
+    const compat = finalPool.filter((sg) =>
       partySkills.some((sid) => isSupportCompatible(sid, sg.id)),
     );
     if (compat.length && rng.chance(0.85)) {
       return rng.pick(compat).id;
     }
   }
-  return rng.pick(pool).id;
+  return rng.pick(finalPool).id;
 }
 
 // ===== src/loot.js =====
@@ -14880,7 +14889,7 @@ function cloneItemInstance(ref) {
   if (!src || ref === "none") return null;
   return {
     ...src,
-    uid: src.uid && typeof ref === "object" ? src.uid : nextLootUid(),
+    uid: nextLootUid(),
     dmg: src.dmg ? [...src.dmg] : undefined,
     stats: src.stats ? { ...src.stats } : undefined,
     sockets: socketsForItem(src),
@@ -14963,20 +14972,16 @@ function mergeBonus(dst, src) {
   }
 }
 
-function rollLootItem(rng, tier = 1, minRarity = "common", zone = 1) {
+function rollLootItem(
+  rng,
+  tier = 1,
+  minRarity = "common",
+  zone = 1,
+  party = null,
+) {
   const rarity = rollRarity(rng, tier, minRarity);
   if (rarity === "legendary") {
-    const uPool = UNIQUES.filter((u) => !u.minZone || u.minZone <= zone);
-    const u = rng.pick(uPool);
-    return {
-      ...u,
-      dmg: u.dmg ? [...u.dmg] : undefined,
-      stats: u.stats ? { ...u.stats } : undefined,
-      sockets: SOCKETS_BY_RARITY.legendary,
-      gems: [],
-      affixes: [],
-      uid: nextLootUid(),
-    };
+    return rollPartyUnique(rng, party || [], zone);
   }
 
   const meta = RARITIES[rarity];
@@ -15298,9 +15303,11 @@ function compareItems(newRef, oldRef) {
 function rollPartyUnique(rng, party = [], zone = 1) {
   const pool = UNIQUES.filter((u) => !u.minZone || u.minZone <= zone);
   if (!pool.length) return null;
-  const partyFit = pool.filter(
-    (u) => u.slot !== "weapon" || party.some((h) => canHeroEquip(h, u)),
-  );
+  const partyFit = party?.length
+    ? pool.filter(
+        (u) => u.slot !== "weapon" || party.some((h) => canHeroEquip(h, u)),
+      )
+    : pool;
   const chosen = rng.pick(partyFit.length ? partyFit : pool);
   return cloneItemInstance(chosen);
 }
@@ -16509,6 +16516,10 @@ function calcHitChance(acc, eva) {
 function assignGridPositions(units, side, rng) {
   const taken = new Set();
   for (const u of units) {
+    if (u.hp <= 0) {
+      u.grid = null;
+      continue;
+    }
     const preferFront =
       side === "hero"
         ? CLASSES[u.classId]?.front === true
@@ -16563,11 +16574,29 @@ function getCoverInfo(state, side, unit) {
   };
 }
 
+function clearDeadAt(allUnits, row, col, except = null) {
+  for (const u of allUnits) {
+    if (
+      u !== except &&
+      u.hp <= 0 &&
+      u.grid?.row === row &&
+      u.grid?.col === col
+    ) {
+      u.grid = null;
+    }
+  }
+}
+
 function moveUnitToCell(allUnits, unit, newRow, newCol) {
   const occupant = allUnits.find(
     (u) =>
-      u !== unit && u.grid && u.grid.row === newRow && u.grid.col === newCol,
+      u !== unit &&
+      u.hp > 0 &&
+      u.grid &&
+      u.grid.row === newRow &&
+      u.grid.col === newCol,
   );
+  clearDeadAt(allUnits, newRow, newCol, unit);
   const old = { ...unit.grid };
   unit.grid = { row: newRow, col: newCol };
   if (occupant) occupant.grid = old;
@@ -16617,7 +16646,7 @@ function pickEnemyMoveDest(state, enemy) {
   for (let row = 0; row < 2; row++) {
     for (let col = 0; col < 4; col++) {
       const busy = c.enemies.some(
-        (e) => e.grid && e.grid.row === row && e.grid.col === col,
+        (e) => e.hp > 0 && e.grid && e.grid.row === row && e.grid.col === col,
       );
       if (busy) continue;
       const sc = scoreEnemyCell(state, enemy, row, col);
@@ -16783,7 +16812,8 @@ function rollEnemyIntent(state, enemy) {
     for (const ally of backAllies) {
       const col = ally.grid.col;
       const frontOccupied = c.enemies.some(
-        (e) => e !== enemy && e.grid?.row === 0 && e.grid?.col === col,
+        (e) =>
+          e !== enemy && e.hp > 0 && e.grid?.row === 0 && e.grid?.col === col,
       );
       if (
         !frontOccupied &&
@@ -17306,7 +17336,7 @@ function heroCombatStats(h) {
     crit: 0.08 + h.stats.agi * 0.005 + sum("crit"),
     pierce: sum("pierce"),
     lifesteal: sum("lifesteal"),
-    stun: sum("stun") + (w.family === "mace" ? 0.15 : 0),
+    stun: sum("stun"),
     chill: sum("chill"),
     cleave: sum("cleave"),
     thorns: sum("thorns"),
@@ -17335,7 +17365,6 @@ function previewHeroAction(
     let heal = 3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0);
     if (sups.includes("extend")) heal += 3;
     if (sups.includes("overlord")) heal += 3;
-    if (sups.includes("echo")) heal += Math.max(1, Math.round(heal * 0.45));
     return { kind: "heal", heal };
   }
   if (skillId === "holy_mend") {
@@ -17650,12 +17679,17 @@ function performAttack(state, attacker, target, opts = {}) {
       }
     }
 
-    // Оглушение
+    // Оглушение (архетип «Булава» даёт +15% только обычной атаке)
+    const maceStun =
+      attacker.kind === "hero" && opts.normalAttack && wFam === "mace"
+        ? 0.15
+        : 0;
+    const stunChance = (a.stun || 0) + maceStun;
     if (
       !result.killed &&
       target.kind === "enemy" &&
-      a.stun > 0 &&
-      rng.chance(a.stun)
+      stunChance > 0 &&
+      rng.chance(stunChance)
     ) {
       target.ref.stunned = true;
       target.ref.intent = { type: "stunned" };
@@ -17956,7 +17990,7 @@ function pickSmokeStepCol(state, hero, allHeroSide) {
   const freeCols = [0, 1, 2, 3].filter(
     (col) =>
       !allHeroSide.some(
-        (h) => h.grid && h.grid.row === 1 && h.grid.col === col,
+        (h) => h.hp > 0 && h.grid && h.grid.row === 1 && h.grid.col === col,
       ),
   );
   // Не прыгаем на плохие клетки (огонь, камни, трясина, лёд)
@@ -18018,15 +18052,16 @@ function performSkill(
   const sups = getSkillSupports(hero, skillId);
   const focused = !!optsIn.focused;
   hero.cds = hero.cds || {};
-  hero.cds[skillId] = sk.cd + (sups.includes("echo") ? 1 : 0);
+  const setCd = () => {
+    hero.cds[skillId] = sk.cd + (sups.includes("echo") ? 1 : 0);
+  };
 
   if (skillId === "bulwark") {
+    setCd();
     hero.defending = true;
     let rawHeal = 3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0);
     if (sups.includes("extend")) rawHeal += 3;
     if (sups.includes("overlord")) rawHeal += 3;
-    if (sups.includes("echo"))
-      rawHeal += Math.max(1, Math.round(rawHeal * 0.45));
     const heal = Math.min(hero.maxHp - hero.hp, rawHeal);
     hero.hp += heal;
     const allHeroSide = [...state.party, ...(c.allies || [])];
@@ -18036,7 +18071,11 @@ function performSkill(
     let movedTo = null;
     for (const ally of backAllies) {
       const frontBusy = allHeroSide.some(
-        (h) => h !== hero && h.grid?.row === 0 && h.grid?.col === ally.grid.col,
+        (h) =>
+          h !== hero &&
+          h.hp > 0 &&
+          h.grid?.row === 0 &&
+          h.grid?.col === ally.grid.col,
       );
       if (!frontBusy) {
         moveUnitToCell(allHeroSide, hero, 0, ally.grid.col);
@@ -18047,7 +18086,9 @@ function performSkill(
     if (!movedTo && hero.grid?.row === 1) {
       const freeCol = [0, 1, 2, 3].find(
         (col) =>
-          !allHeroSide.some((h) => h.grid?.row === 0 && h.grid?.col === col),
+          !allHeroSide.some(
+            (h) => h.hp > 0 && h.grid?.row === 0 && h.grid?.col === col,
+          ),
       );
       if (freeCol !== undefined) moveUnitToCell(allHeroSide, hero, 0, freeCol);
     }
@@ -18066,6 +18107,7 @@ function performSkill(
   }
 
   if (skillId === "holy_mend") {
+    setCd();
     const living = state.party.filter((h) => h.hp > 0);
     const patient =
       living.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] || hero;
@@ -18101,7 +18143,7 @@ function performSkill(
 
     const occupied = new Set(
       [...state.party, ...c.allies]
-        .filter((u) => u.grid)
+        .filter((u) => u.hp > 0 && u.grid)
         .map((u) => `${u.grid.row},${u.grid.col}`),
     );
     const cellScore = (row, col) => {
@@ -18134,6 +18176,7 @@ function performSkill(
       }
     }
     if (!bestCell) return { hit: false };
+    setCd();
 
     const corpses = c.enemies
       .filter((e) => e.hp <= 0 && !e.raised)
@@ -18189,6 +18232,12 @@ function performSkill(
       };
     }
 
+    clearDeadAt(
+      [...state.party, ...c.allies],
+      bestCell.row,
+      bestCell.col,
+      ally,
+    );
     c.allies.push(ally);
     c.order.push({ kind: "ally", ref: ally });
     c.log.push({
@@ -18211,6 +18260,8 @@ function performSkill(
     return { hit: true, summonedUid: ally.uid };
   }
 
+  if (!targetEnemy || targetEnemy.hp <= 0) return { hit: false };
+  setCd();
   const target = { kind: "enemy", ref: targetEnemy };
   let opts = {};
   if (skillId === "shield_bash")
@@ -18308,9 +18359,10 @@ function performSkill(
 
   const origGrid = targetEnemy.grid ? { ...targetEnemy.grid } : null;
   const res = performAttack(state, attacker, target, opts);
+  const isColdSkill = (sk.tags || []).includes("cold");
   const chillTurns =
     2 +
-    (sups.includes("deep_chill") ? 1 : 0) +
+    (isColdSkill && sups.includes("deep_chill") ? 1 : 0) +
     (sups.includes("extend") ? 1 : 0);
   const weakenCharges = sups.includes("extend") ? 2 : 1;
 
@@ -18628,6 +18680,7 @@ function performSkill(
       const allHeroSide = [...state.party, ...(c.allies || [])];
       const freeBackCol = pickSmokeStepCol(state, hero, allHeroSide);
       if (freeBackCol !== undefined) {
+        clearDeadAt(allHeroSide, 1, freeBackCol, hero);
         hero.grid = { row: 1, col: freeBackCol };
         c.log.push({
           text: `💨 ${hero.name} отскакивает в тыл!`,
@@ -18670,8 +18723,14 @@ function performMove(state, unitWrapper, row, col) {
       ? [...state.party, ...(c.allies || [])]
       : c.enemies;
   const occupant = allUnits.find(
-    (u) => u !== unit && u.grid && u.grid.row === row && u.grid.col === col,
+    (u) =>
+      u !== unit &&
+      u.hp > 0 &&
+      u.grid &&
+      u.grid.row === row &&
+      u.grid.col === col,
   );
+  clearDeadAt(allUnits, row, col, unit);
   const old = unit.grid ? { ...unit.grid } : { row, col };
   unit.grid = { row, col };
   if (occupant) occupant.grid = old;
@@ -18743,12 +18802,39 @@ function executeEnemyTurn(state, enemy) {
   const c = state.combat;
   const intent = enemy.intent || { type: "attack" };
 
+  if (enemy.frozen || intent.type === "frozen") {
+    enemy.frozen = false;
+    enemy.chilled = 0;
+    enemy.intent = { type: "done" };
+    c.log.push({
+      text: `🧊 ${enemy.name} скован льдом и пропускает ход!`,
+      cls: "cl-miss",
+    });
+    return { action: "frozen" };
+  }
+  if (enemy.stunned || intent.type === "stunned") {
+    enemy.stunned = false;
+    enemy.intent = { type: "done" };
+    c.log.push({
+      text: `💫 ${enemy.name} оглушён и пропускает ход!`,
+      cls: "cl-miss",
+    });
+    return { action: "stunned" };
+  }
+  if (intent.type === "done") {
+    return { action: "done" };
+  }
+
   if (intent.type === "move") {
     let dest = intent.dest;
     const taken =
       !dest ||
       c.enemies.some(
-        (e) => e.grid && e.grid.row === dest.row && e.grid.col === dest.col,
+        (e) =>
+          e.hp > 0 &&
+          e.grid &&
+          e.grid.row === dest.row &&
+          e.grid.col === dest.col,
       );
     if (taken) dest = pickEnemyMoveDest(state, enemy);
     if (dest) {
@@ -18757,6 +18843,14 @@ function executeEnemyTurn(state, enemy) {
       performMove(state, { kind: "enemy", ref: enemy }, dest.row, dest.col);
       return { action: "move" };
     }
+    enemy.justMoved = false;
+    enemy.defending = true;
+    enemy.intent = { type: "done" };
+    c.log.push({
+      text: `🛡️ ${enemy.name} не находит места для маневра и уходит в оборону.`,
+      cls: "cl-heal",
+    });
+    return { action: "guard", heal: 0 };
   }
   enemy.justMoved = false;
 
@@ -18808,13 +18902,17 @@ function executeEnemyTurn(state, enemy) {
       !dest ||
       c.enemies.some(
         (e) =>
-          e !== enemy && e.grid?.row === dest.row && e.grid?.col === dest.col,
+          e !== enemy &&
+          e.hp > 0 &&
+          e.grid?.row === dest.row &&
+          e.grid?.col === dest.col,
       );
     let moved = false;
     if (
       !occupied &&
       !(enemy.grid?.row === dest.row && enemy.grid?.col === dest.col)
     ) {
+      clearDeadAt(c.enemies, dest.row, dest.col, enemy);
       enemy.grid = { row: dest.row, col: dest.col };
       moved = true;
       onUnitEnterTile(state, "enemy", enemy, enemyTier(state));
@@ -18832,7 +18930,9 @@ function executeEnemyTurn(state, enemy) {
   if (intent.type === "summon") {
     const aliveEnemies = c.enemies.filter((e) => e.hp > 0);
     const occupied = new Set(
-      c.enemies.filter((e) => e.grid).map((e) => `${e.grid.row},${e.grid.col}`),
+      c.enemies
+        .filter((e) => e.hp > 0 && e.grid)
+        .map((e) => `${e.grid.row},${e.grid.col}`),
     );
     let freeCell = null;
     for (const row of [0, 1]) {
@@ -18859,6 +18959,10 @@ function executeEnemyTurn(state, enemy) {
         minion.num = sameCount + 1;
         minion.name = `${minion.name} #${minion.num}`;
       }
+      minion.summoned = true;
+      minion.xp = 0;
+      minion.gold = 0;
+      clearDeadAt(c.enemies, freeCell.row, freeCell.col, minion);
       minion.grid = freeCell;
       minion.intent = rollEnemyIntent(state, minion);
       c.enemies.push(minion);
@@ -18999,6 +19103,10 @@ function executeEnemyTurn(state, enemy) {
   }
 
   const target = findHeroSideTarget(state, intent.targetId);
+  if (!target) {
+    enemy.intent = { type: "done" };
+    return { action: "done" };
+  }
   const mod = ENEMY_INTENT_MODS[intent.type] || ENEMY_INTENT_MODS.attack;
   const targetKind = target.summon ? "ally" : "hero";
   const isColdTarget = (target.chilled || 0) > 0 || !!target.frozen;
@@ -19142,25 +19250,9 @@ function executeEnemyTurn(state, enemy) {
   return { action: "attack", targetId: target.uid || target.id, ...res };
 }
 
-function combatRewards(state, opts = {}) {
-  if (opts.roomOnly) {
-    const c = state.combat;
-    const gold = Math.max(
-      1,
-      c.enemies.reduce((s, e) => s + e.gold, 0),
-    );
-    const xpTotal = c.enemies.reduce((s, e) => s + e.xp, 0);
-    const share = Math.ceil(xpTotal / Math.max(1, state.party.length));
-    state.gold += gold;
-    for (const h of state.party) gainXp(state, h, share);
-    addLog(
-      state,
-      `⚔️ Зал зачищен! +${gold} золота, +${share} опыта каждому.`,
-      "gold",
-    );
-    return { gold, xp: share, drop: null, items: [], gem: null, shards: 0 };
-  }
+function combatRewards(state) {
   const c = state.combat;
+  const baseEnemies = c.enemies.filter((e) => !e.summoned);
   const pReward = c.patrolReward;
   const goldMult =
     (1 +
@@ -19170,9 +19262,9 @@ function combatRewards(state, opts = {}) {
     (pReward === "high" ? 1.4 : pReward === "low" ? 0.8 : 1);
   const gold = Math.max(
     1,
-    Math.round(c.enemies.reduce((s, e) => s + e.gold, 0) * goldMult),
+    Math.round(baseEnemies.reduce((s, e) => s + e.gold, 0) * goldMult),
   );
-  const xpTotal = c.enemies.reduce((s, e) => s + e.xp, 0);
+  const xpTotal = baseEnemies.reduce((s, e) => s + e.xp, 0);
   const share = Math.ceil(
     (xpTotal / state.party.length) * (pReward === "high" ? 1.3 : 1),
   );
@@ -19198,7 +19290,7 @@ function combatRewards(state, opts = {}) {
   const zLoot = zoneLoot(z);
   const baseGearChance = Math.min(
     BAL.gearDrop.cap,
-    zLoot.gear + c.enemies.length * BAL.gearDrop.perEnemy,
+    zLoot.gear + baseEnemies.length * BAL.gearDrop.perEnemy,
   );
   const gearChance =
     pReward === "high"
@@ -19213,7 +19305,7 @@ function combatRewards(state, opts = {}) {
         ? "uncommon"
         : zLoot.minRarity;
   if (state.rng.chance(gearChance)) {
-    const it = rollLootItem(state.rng, tier, minRarity, z);
+    const it = rollLootItem(state.rng, tier, minRarity, z, state.party);
     state.stash.push(it);
     items.push(it);
   }
@@ -19227,7 +19319,7 @@ function combatRewards(state, opts = {}) {
         ? Math.max(0.05, baseGemChance - 0.08)
         : baseGemChance;
   if (state.rng.chance(gemChance)) {
-    gem = rollGem(state.rng, z, pReward === "high" || c.enemies.length >= 3);
+    gem = rollGem(state.rng, z, pReward === "high" || baseEnemies.length >= 3);
     state.gems = state.gems || [];
     state.gems.push(gem);
   }
@@ -19313,6 +19405,31 @@ function reviveDowned(state) {
 
 
 
+let contractUid = 0;
+
+function syncContractUid(state) {
+  for (const c of state.contracts || []) {
+    const m = typeof c.id === "string" ? c.id.match(/^ct_(\d+)$/) : null;
+    if (m) contractUid = Math.max(contractUid, Number(m[1]));
+  }
+}
+
+function busyTargetKeys(state, kind, originCell = null) {
+  const keys = new Set();
+  for (const c of state.contracts || []) {
+    if (c.kind === kind && c.targetKey) keys.add(c.targetKey);
+  }
+  for (const cell of state.map?.cells?.values() || []) {
+    if (cell === originCell || cell.poi !== "town" || cell.contractTaken)
+      continue;
+    const offer = cell.contract;
+    if (offer && offer.kind === kind && offer.targetKey) {
+      keys.add(offer.targetKey);
+    }
+  }
+  return keys;
+}
+
 function townQuestGiver(cell) {
   const idx =
     Math.abs((cell?.q || 0) * 7 + (cell?.r || 0) * 13) % QUEST_GIVERS.length;
@@ -19320,11 +19437,7 @@ function townQuestGiver(cell) {
 }
 
 function findDungeonTarget(state, originCell) {
-  const activeKeys = new Set(
-    (state.contracts || [])
-      .filter((c) => c.kind === "dungeon" && c.targetKey)
-      .map((c) => c.targetKey),
-  );
+  const activeKeys = busyTargetKeys(state, "dungeon", originCell);
   const candidates = [...state.map.cells.values()]
     .filter(
       (c) =>
@@ -19339,11 +19452,7 @@ function findDungeonTarget(state, originCell) {
 }
 
 function findPoiTarget(state, originCell, poiType) {
-  const activeKeys = new Set(
-    (state.contracts || [])
-      .filter((c) => c.kind === "explore_poi" && c.targetKey)
-      .map((c) => c.targetKey),
-  );
+  const activeKeys = busyTargetKeys(state, "explore_poi", originCell);
   const candidates = [...state.map.cells.values()]
     .filter(
       (c) => c.poi === poiType && !c.used && !activeKeys.has(hexKey(c.q, c.r)),
@@ -19358,11 +19467,7 @@ function findPoiTarget(state, originCell, poiType) {
 
 function findCourierTarget(state, originCell) {
   const originKey = hexKey(originCell.q, originCell.r);
-  const activeTowns = new Set(
-    (state.contracts || [])
-      .filter((c) => c.kind === "courier" && c.targetKey)
-      .map((c) => c.targetKey),
-  );
+  const activeTowns = busyTargetKeys(state, "courier", originCell);
   const candidates = [...state.map.cells.values()]
     .filter((c) => {
       const k = hexKey(c.q, c.r);
@@ -19378,7 +19483,17 @@ function findCourierTarget(state, originCell) {
 
 function ensureTownContract(state, cell) {
   if (!cell || cell.poi !== "town" || cell.contractTaken) return null;
-  if (cell.contract) return cell.contract;
+  if (cell.contract) {
+    const ct = cell.contract;
+    const targetCell = ct.targetKey ? state.map.cells.get(ct.targetKey) : null;
+    const targetUsed =
+      (ct.kind === "dungeon" || ct.kind === "explore_poi") &&
+      (!targetCell || targetCell.used);
+    const alreadyBusy =
+      !!ct.targetKey && busyTargetKeys(state, ct.kind, cell).has(ct.targetKey);
+    if (!targetUsed && !alreadyBusy) return ct;
+    cell.contract = null;
+  }
 
   const zone = cell.zone || 1;
   const pool = CONTRACT_TEMPLATES.filter(
@@ -19465,11 +19580,22 @@ function acceptContract(state, townKey) {
   if (state.contracts.length >= MAX_ACTIVE_CONTRACTS) return null;
 
   const offer = cell.contract;
+  if (
+    offer.targetKey &&
+    (offer.kind === "dungeon" || offer.kind === "explore_poi") &&
+    state.map.cells.get(offer.targetKey)?.used
+  ) {
+    cell.contract = null;
+    ensureTownContract(state, cell);
+    return null;
+  }
+
   cell.contractTaken = true;
   cell.contract = null;
 
+  syncContractUid(state);
   const ct = {
-    id: `ct_${state.turn}_${state.rng.int(100, 999)}`,
+    id: `ct_${++contractUid}`,
     ...offer,
     originKey: townKey,
     progress: 0,
@@ -19574,7 +19700,7 @@ function onTurnAdvance(state) {
   const expired = [];
   const keep = [];
   for (const ct of state.contracts || []) {
-    if (!ct.ready && ct.deadlineTurn && state.turn > ct.deadlineTurn) {
+    if (!ct.ready && ct.deadlineTurn && state.turn >= ct.deadlineTurn) {
       expired.push(ct);
       addLog(
         state,
@@ -19599,6 +19725,7 @@ function getContractRewardChoices(state, ct) {
     Math.min(MAX_ZONE + 1, z + 1),
     ct.minRarity || zoneLoot(z).highRarity,
     z,
+    state.party,
   );
   const gemId = rollGem(state.rng, z, z >= 2);
   const supportGemId =
@@ -19754,6 +19881,7 @@ function applyRewardBundle(state, bundle) {
       enemyTier(state),
       minR,
       currentZone(state),
+      state.party,
     );
     state.stash.push(gear);
     parts.push(`${gear.emoji} ${gear.name}`);
@@ -19908,6 +20036,7 @@ function chestLoot(state) {
           Math.min(MAX_ZONE + 1, enemyTier(state) + 1),
           minRarity,
           z,
+          state.party,
         );
 
   const gem = rollGem(state.rng, z, true);
@@ -20379,7 +20508,8 @@ function transferAffix(state, hero, slot, stashIdx, affixIdx) {
   const donor = getItem(donorRef);
   const affix = donor?.affixes?.[affixIdx];
   const targetRef = hero?.[slot];
-  if (!donor || !affix || !canTransferAffix(targetRef, affix)) return null;
+  if (!donor || donor.locked || !affix || !canTransferAffix(targetRef, affix))
+    return null;
 
   const cost = transferCost(targetRef);
   if (!cost || (state.shards || 0) < cost.shards || state.gold < cost.gold) {
@@ -20768,9 +20898,25 @@ function onPatrolFled(state, patrolId) {
         hexDist(b.q, b.r, state.pos.q, state.pos.r) -
         hexDist(a.q, a.r, state.pos.q, state.pos.r),
     );
-  if (away[0]) {
-    p.q = away[0].q;
-    p.r = away[0].r;
+  let dest = away[0];
+  if (!dest) {
+    dest = [...state.map.cells.values()]
+      .filter(
+        (c) =>
+          isPassableForPatrol(c) &&
+          !occupied.has(hexKey(c.q, c.r)) &&
+          !(c.q === state.pos.q && c.r === state.pos.r),
+      )
+      .sort(
+        (a, b) =>
+          hexDist(a.q, a.r, p.q, p.r) - hexDist(b.q, b.r, p.q, p.r) ||
+          hexDist(b.q, b.r, state.pos.q, state.pos.r) -
+            hexDist(a.q, a.r, state.pos.q, state.pos.r),
+      )[0];
+  }
+  if (dest) {
+    p.q = dest.q;
+    p.r = dest.r;
   }
   addLog(
     state,
@@ -20896,7 +21042,8 @@ class Game {
       const here = cellAt(s, q, r);
       if (
         here &&
-        (here.poi === "town" ||
+        (patrolAt(s, q, r) ||
+          here.poi === "town" ||
           ((here.poi === "shrine" ||
             here.poi === "lore" ||
             here.poi === "dungeon") &&
@@ -20965,10 +21112,10 @@ class Game {
             1 + Math.floor((s.turn - 1) / 8) + zShop.tierBonus,
           );
           cell.shop = [
-            rollLootItem(s.rng, tier, zShop.baseRarity, z),
-            rollLootItem(s.rng, tier, zShop.topRarity, z),
-            rollLootItem(s.rng, tier, zShop.baseRarity, z),
-            rollLootItem(s.rng, tier + 1, zShop.baseRarity, z),
+            rollLootItem(s.rng, tier, zShop.baseRarity, z, s.party),
+            rollLootItem(s.rng, tier, zShop.topRarity, z, s.party),
+            rollLootItem(s.rng, tier, zShop.baseRarity, z, s.party),
+            rollLootItem(s.rng, tier + 1, zShop.baseRarity, z, s.party),
           ];
         }
         if (!cell.supportShop) {
@@ -20976,7 +21123,7 @@ class Game {
           const cnt = z >= 2 ? 2 : 1;
           const list = [];
           for (let i = 0; i < cnt; i++) {
-            const sgId = rollSupportGem(s.rng, s.party, z, true);
+            const sgId = rollSupportGem(s.rng, s.party, z, true, list);
             if (sgId && !list.includes(sgId)) list.push(sgId);
           }
           cell.supportShop = list;
@@ -21059,21 +21206,17 @@ class Game {
       default: {
         const ev = pickArrivalEvent(s);
         if (!ev) return;
-        if (ev.kind === "combat") {
-          this.beginCombat(pickAmbush(s));
-        } else {
-          s.pendingEvent = {
-            kind: "dice",
-            def: ev.def,
-            choiceIdx: ev.def.choices ? null : 0,
-            heroId: null,
-            result: null,
-            passed: false,
-            autoDone: false,
-            autoOutcome: null,
-          };
-          s.phase = "event";
-        }
+        s.pendingEvent = {
+          kind: "dice",
+          def: ev.def,
+          choiceIdx: ev.def.choices ? null : 0,
+          heroId: null,
+          result: null,
+          passed: false,
+          autoDone: false,
+          autoOutcome: null,
+        };
+        s.phase = "event";
       }
     }
   }
@@ -21193,7 +21336,8 @@ class Game {
     const c = s.combat;
     if (s.phase !== "combat" || !c || c.over || c.busy) return;
     const act = activeUnit(s);
-    if (!act || act.kind !== "hero") return;
+    if (!act || act.kind !== "hero" || act.ref.stunned || act.ref.frozen)
+      return;
     const hero = act.ref;
 
     if (action === "attack") {
@@ -21251,8 +21395,15 @@ class Game {
       if (!sk || (hero.cds && hero.cds[skillId] > 0)) return;
       const focused = !!(wantFocus && hero.focus > 0);
       if (!sk.needTarget) {
-        if (focused) hero.focus--;
         const res = performSkill(s, act, skillId, null, { focused });
+        if (!res || res.hit === false) {
+          this.toast(
+            "Невозможно применить навык — нет места или достигнут лимит.",
+          );
+          this.refresh();
+          return;
+        }
+        if (focused) hero.focus--;
         c.busy = true;
         this.refresh();
         if (res.summonedUid) {
@@ -21308,9 +21459,8 @@ class Game {
       if ((row !== 0 && row !== 1) || col < 0 || col > 3) return;
       if (hero.grid && hero.grid.row === row && hero.grid.col === col) return;
       const occupant = [...s.party, ...(c.allies || [])].find(
-        (h) => h.grid && h.grid.row === row && h.grid.col === col,
+        (h) => h.hp > 0 && h.grid && h.grid.row === row && h.grid.col === col,
       );
-      if (occupant && occupant.hp <= 0) return;
 
       const freeMove = !!(wantFocus && hero.focus > 0);
       if (freeMove) {
@@ -21533,6 +21683,13 @@ class Game {
       this.flushTileFx(160);
     } else if (res.action === "aoe") {
       this.fx({ type: "enemy_aoe", a: act.ref.uid, hits: res.hits });
+    } else if (res.action === "frozen" || res.action === "stunned") {
+      this.fx({
+        type: res.action === "frozen" ? "hero_frozen" : "hero_stun",
+        t: act.ref.uid,
+      });
+    } else if (res.action === "done") {
+      /* без анимации атаки */
     } else {
       this.fx({
         type: "attack",
@@ -21559,6 +21716,29 @@ class Game {
     if (!act || act.kind !== "ally") return;
     if (act.ref.hp <= 0) {
       this.postAction();
+      return;
+    }
+    if (act.ref.frozen || act.ref.stunned) {
+      const wasFrozen = !!act.ref.frozen;
+      act.ref.stunned = false;
+      act.ref.frozen = false;
+      if (wasFrozen) act.ref.chilled = 0;
+      s.combat.log.push({
+        text: wasFrozen
+          ? `🧊 ${act.ref.name} скован льдом и пропускает ход!`
+          : `💫 ${act.ref.name} оглушён и пропускает ход!`,
+        cls: "cl-miss",
+      });
+      s.combat.busy = true;
+      this.refresh();
+      this.fx({
+        type: wasFrozen ? "hero_frozen" : "hero_stun",
+        t: act.ref.uid,
+      });
+      this.bDelay(() => {
+        if (s.combat) s.combat.busy = false;
+        this.postAction();
+      }, 450);
       return;
     }
     const res = executeAllyTurn(s, act.ref);
@@ -21593,7 +21773,8 @@ class Game {
     c.over = true;
     let loot = null;
     if (result === "victory") {
-      s.stats.kills += c.enemies.length;
+      const baseKills = c.enemies.filter((e) => !e.summoned).length;
+      s.stats.kills += baseKills;
       if (c.patrolId) removePatrol(s, c.patrolId);
       const inDungeonRun = !!(c.dungeonKey && s.dungeonRun);
       const isDungeonRoomMid = inDungeonRun && s.dungeonRun.roomIdx < 2;
@@ -21641,9 +21822,7 @@ class Game {
         chest = chestLoot(s);
         doneContracts.push(...onDungeonCleared(s, c.dungeonKey));
       }
-      doneContracts.push(
-        ...onCombatVictory(s, c.enemies.length, currentZone(s)),
-      );
+      doneContracts.push(...onCombatVictory(s, baseKills, currentZone(s)));
       if (doneContracts.length && !c.boss) {
         this.toast(`📜 Поручение «${doneContracts[0].title}» выполнено!`);
       }
@@ -22354,9 +22533,16 @@ class Game {
   acceptTownContract() {
     const s = this.state;
     if (s.phase !== "town" || !s.townKey) return;
+    if ((s.contracts || []).length >= MAX_ACTIVE_CONTRACTS) {
+      this.toast(
+        `Нельзя взять больше ${MAX_ACTIVE_CONTRACTS} поручений одновременно.`,
+      );
+      return;
+    }
     const ct = acceptContract(s, s.townKey);
     if (!ct) {
-      this.toast("Нельзя взять больше 2 поручений одновременно.");
+      this.toast("Цель поручения уже зачищена — список обновлён.");
+      this.refresh();
       return;
     }
     sfx.loot();
@@ -23403,7 +23589,8 @@ const TRACKS = {
   combat_autumn: { song: SONG_COMBAT_AUTUMN, combat: true },
   boss: { song: SONG_BOSS, combat: true },
 };
-const cache = {};
+const cache = new Map();
+const MAX_CACHE = 2;
 let activeEntry = null;
 const fadingOut = new Set();
 let currentTrack = null;
@@ -23460,9 +23647,19 @@ const music = {
     }
     currentTrack = trackName;
     try {
-      if (!cache[trackName])
-        cache[trackName] = buildSong(...TRACKS[trackName].song);
-      activeEntry = playLoop(cache[trackName], 0.24, fadeSec);
+      let songData = cache.get(trackName);
+      if (songData) {
+        // Обновляем порядок использования (LRU)
+        cache.delete(trackName);
+      } else {
+        songData = buildSong(...TRACKS[trackName].song);
+      }
+      cache.set(trackName, songData);
+      while (cache.size > MAX_CACHE) {
+        const oldest = cache.keys().next().value;
+        cache.delete(oldest);
+      }
+      activeEntry = playLoop(songData, 0.24, fadeSec);
     } catch {
       currentTrack = null;
       activeEntry = null;
@@ -23474,6 +23671,7 @@ const music = {
       activeEntry = null;
     }
     for (const entry of [...fadingOut]) fadeOutEntry(entry, 0);
+    cache.clear();
     currentTrack = null;
   },
   toggle() {
@@ -24016,12 +24214,12 @@ function wfxFrame(now) {
     for (const d of wfx.drops) {
       d.x += d.spd * dt;
       if (d.x - d.rx > wfx.w) d.x = -d.rx;
-      const g = c.createRadialGradient(d.x, d.y, 10, d.x, d.y, d.rx);
-      g.addColorStop(0, `rgba(205, 218, 232, ${d.alpha.toFixed(3)})`);
-      g.addColorStop(1, "rgba(205, 218, 232, 0)");
       c.save();
       c.translate(d.x, d.y);
       c.scale(1, d.ry / d.rx);
+      const g = c.createRadialGradient(0, 0, 10, 0, 0, d.rx);
+      g.addColorStop(0, `rgba(205, 218, 232, ${d.alpha.toFixed(3)})`);
+      g.addColorStop(1, "rgba(205, 218, 232, 0)");
       c.fillStyle = g;
       c.beginPath();
       c.arc(0, 0, d.rx, 0, Math.PI * 2);
@@ -24095,6 +24293,7 @@ function setWeatherFxMode(weather) {
 // хроника, тосты, подсказки. Общение с игрой — через game.*,
 // делегирование кликов по data-action.
 // ============================================================
+
 
 
 
@@ -24201,6 +24400,8 @@ function createView(game) {
   let pickedClasses = ["warrior", "ranger", "mage"];
   let newGameSeed = randomSeed();
   let newGameInitial = false;
+  let returnToNewGame = false;
+  let partyRollSeq = 0;
   let diceAnimating = false;
   let toastTimer = null;
   let lastEventRef = null;
@@ -24221,12 +24422,14 @@ function createView(game) {
     battleFx,
     openLoot,
     openHelp: () => {
+      returnToNewGame = localModal === "newgame";
       helpTab = "explore";
       openLocal("help", helpHtml());
     },
     openNewGame: (initial = false) => {
       newGameInitial = initial;
       newGameSeed = randomSeed();
+      partyRollSeq = 0;
       pickedClasses = pickedClasses.filter((id) => CLASSES[id]);
       if (pickedClasses.length < 1 || pickedClasses.length > 3)
         pickedClasses = ["warrior", "ranger", "mage"];
@@ -24785,7 +24988,7 @@ function createView(game) {
     const cellCoord = u.grid ? `data-cell="${u.grid.row},${u.grid.col}"` : "";
     return `<div class="battle-unit ${kind}${allyCls}${tileCls}${swapCls}" data-uid="${id}" data-lane="${col}" ${cellCoord} ${actionAttrs}>
       ${kind === "enemy" ? '<div class="bu-chance hidden"></div><div class="bu-intent hidden"></div>' : ""}
-      ${swapOpts ? '<div class="swap-tag">🔄 Обмен</div>' : u.summon ? '<div class="summon-tag">💀 Слуга</div>' : ""}
+      ${swapOpts ? `<div class="swap-tag">${swapOpts.label || "🔄 Обмен"}</div>` : u.summon ? '<div class="summon-tag">💀 Слуга</div>' : ""}
       ${tileTag}
       <div class="bu-badges"></div>
       <div class="bu-stage">
@@ -24813,9 +25016,17 @@ function createView(game) {
     const cells = [];
     for (let col = 0; col < 4; col++) {
       for (const row of rowOrder) {
-        const u = units.find(
-          (it) => it.grid && it.grid.row === row && it.grid.col === col,
-        );
+        const u =
+          units.find(
+            (it) =>
+              it.hp > 0 &&
+              it.grid &&
+              it.grid.row === row &&
+              it.grid.col === col,
+          ) ||
+          units.find(
+            (it) => it.grid && it.grid.row === row && it.grid.col === col,
+          );
         const tile = getTileAt(combat, side, { grid: { row, col } });
         if (u) {
           const resist =
@@ -24823,7 +25034,7 @@ function createView(game) {
               ? heroCombatStats(u).hazardResist || 0
               : 0;
           let swapOpts = null;
-          if (side === "hero" && canMove && u !== activeRef && u.hp > 0) {
+          if (side === "hero" && canMove && u !== activeRef) {
             const posLabel = row === 0 ? "Авангард" : "Тыл";
             const tileNote = tile
               ? ` (${tile.meta.emoji} ${tile.meta.name})`
@@ -24831,7 +25042,11 @@ function createView(game) {
             swapOpts = {
               row,
               col,
-              hint: `🔄 Поменяться местами с ${u.name} → ${posLabel}${tileNote}`,
+              label: u.hp > 0 ? "🔄 Обмен" : "👣 Занять",
+              hint:
+                u.hp > 0
+                  ? `🔄 Поменяться местами с ${u.name} → ${posLabel}${tileNote}`
+                  : `👣 Встать на клетку павшего (${u.name}) → ${posLabel}${tileNote}`,
             };
           }
           cells.push(
@@ -26540,9 +26755,11 @@ function createView(game) {
     const gems = s.gems || [];
     const extractors = s.bag.extractor || 0;
 
+    const curDonor =
+      forgeDonorIdx !== null ? getItem(s.stash[forgeDonorIdx]) : null;
     if (
       forgeDonorIdx !== null &&
-      !getItem(s.stash[forgeDonorIdx])?.affixes?.[forgeAffixIdx]
+      (!curDonor || curDonor.locked || !curDonor.affixes?.[forgeAffixIdx])
     ) {
       forgeDonorIdx = null;
       forgeAffixIdx = null;
@@ -26636,7 +26853,7 @@ function createView(game) {
       } else {
         const donors = s.stash
           .map((ref, idx) => ({ it: getItem(ref), idx }))
-          .filter(({ it }) => it?.affixes?.length > 0);
+          .filter(({ it }) => it?.affixes?.length > 0 && !it.locked);
         const donorHtml = donors.length
           ? `<div class="shop-grid">${donors
               .map(({ it, idx }) => {
@@ -26650,14 +26867,14 @@ function createView(game) {
                 return `<div class="shop-item forge-stash-item rarity-${it.rarity || "common"}">
                   <span class="si-emoji">${it.emoji}</span>
                   <div style="min-width:0">
-                    <div class="si-name" style="color:${rm.color}">${it.locked ? "🔒 " : ""}${esc(it.name)}</div>
+                    <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
                     <div class="si-sub">${slotLabel(it.slot)} · ${esc(itemDesc(it, false))}</div>
                     <div class="forge-af-row">${afBtns}</div>
                   </div>
                 </div>`;
               })
               .join("")}</div>`
-          : `<div class="bag-hint">В вещмешке нет предметов с переносимыми аффиксами.</div>`;
+          : `<div class="bag-hint">В вещмешке нет доступных предметов с аффиксами (заблокированные 🔒 скрыты).</div>`;
         body = `<div class="forge-guide">Шаг 1: выберите аффикс на предмете-доноре из вещмешка (донор уничтожится при переносе).</div>
           ${donorHtml}`;
       }
@@ -27043,6 +27260,11 @@ function createView(game) {
     showModal(html);
   }
   function closeLocal() {
+    if (localModal === "help" && returnToNewGame) {
+      returnToNewGame = false;
+      openLocal("newgame", newGameHtml());
+      return;
+    }
     localModal = null;
     lootState = null;
     equipFor = null;
@@ -27576,7 +27798,10 @@ function createView(game) {
     if (!cell.seen) {
       html = `<div class="tip-title">Неизведанные земли</div><div class="tip-sub">Что там — узнает лишь разведка.</div>`;
     } else {
-      const t = TERRAINS[cell.terrain];
+      const t = TERRAINS[cell.terrain] || {
+        name: "Неизвестная земля",
+        cost: 1,
+      };
       const reach = game.getReachable().get(key);
       const parts = [
         `<div class="tip-title">${cell.poi ? POI_META[cell.poi].emoji + " " + (cell.name || POI_META[cell.poi].name) : t.name}</div>`,
@@ -27655,6 +27880,8 @@ function createView(game) {
 
   function afterStateSwap() {
     localModal = null;
+    newGameInitial = false;
+    returnToNewGame = false;
     lootState = null;
     diceAnimating = false;
     selectedTarget = null;
@@ -27708,7 +27935,10 @@ function createView(game) {
   });
   els.modalBox.addEventListener("mouseleave", hideShopTip);
   els.modalBox.addEventListener("input", (e) => {
-    if (e.target?.id === "seed-input") newGameSeed = e.target.value;
+    if (e.target?.id === "seed-input") {
+      newGameSeed = e.target.value;
+      partyRollSeq = 0;
+    }
   });
 
   const setTlHighlight = (uid, on) => {
@@ -27905,6 +28135,7 @@ function createView(game) {
       case "help":
         if (localModal === "help") closeLocal();
         else {
+          returnToNewGame = localModal === "newgame";
           helpTab = "explore";
           openLocal("help", helpHtml());
         }
@@ -27932,12 +28163,10 @@ function createView(game) {
         break;
       }
       case "random-party": {
-        const all = Object.keys(CLASSES);
-        for (let i = all.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [all[i], all[j]] = [all[j], all[i]];
-        }
-        pickedClasses = all.slice(0, 3);
+        const input = document.getElementById("seed-input");
+        const curSeed = (input && input.value.trim()) || newGameSeed || "party";
+        const rng = makeRng(`${curSeed}:party:${partyRollSeq++}`);
+        pickedClasses = rng.shuffle(Object.keys(CLASSES)).slice(0, 3);
         showModal(newGameHtml());
         break;
       }
@@ -27976,12 +28205,15 @@ function createView(game) {
         const input = document.getElementById("seed-input");
         const seed =
           (input && input.value.trim()) || newGameSeed || randomSeed();
+        newGameInitial = false;
+        returnToNewGame = false;
         localModal = null;
         game.restart(seed, [...pickedClasses]);
         break;
       }
       case "random-seed": {
         newGameSeed = randomSeed();
+        partyRollSeq = 0;
         const input = document.getElementById("seed-input");
         if (input) input.value = newGameSeed;
         break;
@@ -28011,7 +28243,12 @@ function createView(game) {
           break;
         }
         const act = activeUnit(s);
-        const heroTurn = act && act.kind === "hero" && !s.combat?.over;
+        const heroTurn =
+          act &&
+          act.kind === "hero" &&
+          !act.ref.stunned &&
+          !act.ref.frozen &&
+          !s.combat?.over;
         if (heroTurn && selectedTarget === uid) {
           const useFocus = focusMode;
           focusMode = false;
@@ -28139,6 +28376,12 @@ function createView(game) {
       case "buy-consumable":
         game.buyConsumable(el.dataset.item);
         break;
+      case "buy-equip": {
+        const idx = Number(el.dataset.idx);
+        equipFor = Number.isInteger(idx) && equipFor !== idx ? idx : null;
+        refresh();
+        break;
+      }
       case "buy-support":
         game.buySupportGem(Number(el.dataset.idx));
         break;
@@ -28210,6 +28453,9 @@ function createView(game) {
         break;
       case "stash-equip":
         localModal = null;
+        forgeDonorIdx = null;
+        forgeAffixIdx = null;
+        townEquipIdx = null;
         game.equipFromStash(Number(el.dataset.idx), el.dataset.hero);
         hideModal();
         break;
@@ -28372,6 +28618,9 @@ function createView(game) {
         break;
       case "stash-drop":
         localModal = null;
+        forgeDonorIdx = null;
+        forgeAffixIdx = null;
+        townEquipIdx = null;
         game.dropStashItem(Number(el.dataset.idx));
         hideModal();
         break;
@@ -28572,6 +28821,7 @@ function createView(game) {
         openLocal("help", helpHtml());
       }
     } else if (e.code === "Escape") {
+      if (localModal === "newgame" && newGameInitial) return;
       if (localModal) closeLocal();
       else if (s.phase === "town") {
         equipFor = null;
@@ -28793,6 +29043,8 @@ class MapRenderer {
     this.camera.x = px.x;
     this.camera.y = px.y;
     this.partyAnim = { x: px.x, y: px.y };
+    this.hoverKey = null;
+    this.lifts.clear();
     this.patrolAnims.clear();
   }
 
@@ -28840,6 +29092,9 @@ class MapRenderer {
   orderedCells(s) {
     if (this._orderFor !== s.map) {
       this._orderFor = s.map;
+      this.lifts.clear();
+      this.patrolAnims.clear();
+      this.hoverKey = null;
       this._order = [...s.map.cells.values()].sort(
         (a, b) => a.r - b.r || a.q - b.q,
       );
@@ -29150,8 +29405,9 @@ class MapRenderer {
     const boxCy = (minY + maxY) / 2;
     const halfW = Math.max(20, (maxX - minX) / 2);
     const halfH = Math.max(20, (maxY - minY) / 2);
-    const rx = bsp.x - boxCx;
-    const ry = bsp.y - boxCy;
+    let rx = bsp.x - boxCx;
+    let ry = bsp.y - boxCy;
+    if (Math.abs(rx) <= 0.001 && Math.abs(ry) <= 0.001) ry = -1;
     const scale = Math.min(
       Math.abs(rx) > 0.001 ? halfW / Math.abs(rx) : Infinity,
       Math.abs(ry) > 0.001 ? halfH / Math.abs(ry) : Infinity,
@@ -29299,7 +29555,7 @@ class MapRenderer {
       return;
     }
 
-    const color = TERRAINS[cell.terrain].color;
+    const color = TERRAINS[cell.terrain]?.color || "#46603a";
     // боковые грани (свет сверху-справа)
     this.quad(T[1], T[2], B[2], B[1], shadeColor(color, 0.62));
     this.quad(T[2], T[3], B[3], B[2], shadeColor(color, 0.45));
@@ -30097,8 +30353,12 @@ function validateContent() {
     }
   };
 
+  const seenEventIds = new Set();
   for (const ev of DICE_EVENTS) {
     const L = `DICE_EVENTS «${ev.id}»`;
+    if (!ev.id) E("DICE_EVENTS: событие без id");
+    else if (seenEventIds.has(ev.id)) E(`${L}: дублируется id события`);
+    else seenEventIds.add(ev.id);
     checkZoneNum(L, ev.minZone);
     const list = ev.choices ? ev.choices : [{ kind: "dice", ...ev }];
     if (!Array.isArray(list) || !list.length) {
@@ -30127,6 +30387,10 @@ function validateContent() {
           E(`${CL}: need не положительное число`);
         if (ch.dice < ch.need)
           E(`${CL}: need=${ch.need} > dice=${ch.dice} — событие непроходимо`);
+        if (!ch.success || !Object.keys(ch.success).length)
+          E(`${CL}: у dice-варианта нет эффектов success`);
+        if (!ch.fail || !Object.keys(ch.fail).length)
+          E(`${CL}: у dice-варианта нет эффектов fail`);
         checkEventBundle(`${CL}.success`, ch.success);
         checkEventBundle(`${CL}.fail`, ch.fail);
       } else if (kind === "auto") {
@@ -30168,9 +30432,16 @@ function validateContent() {
     E("QUEST_GIVERS: пустой список квестодателей");
   }
   const CONTRACT_KINDS = new Set(["hunt", "dungeon", "courier", "explore_poi"]);
+  const seenContractIds = new Set();
   for (const ct of CONTRACT_TEMPLATES) {
     const L = `CONTRACT «${ct.id}»`;
+    if (!ct.id) E("CONTRACT_TEMPLATES: шаблон без id");
+    else if (seenContractIds.has(ct.id)) E(`${L}: дублируется id контракта`);
+    else seenContractIds.add(ct.id);
     if (!CONTRACT_KINDS.has(ct.kind)) E(`${L}: неизвестный kind "${ct.kind}"`);
+    if (ct.kind === "explore_poi" && (!ct.poiType || !POI_META[ct.poiType])) {
+      E(`${L} (explore_poi): неизвестный poiType "${ct.poiType}"`);
+    }
     checkZoneNum(L, ct.minZone);
     if (ct.maxZone != null && ct.minZone != null && ct.maxZone < ct.minZone)
       E(`${L}: maxZone < minZone`);

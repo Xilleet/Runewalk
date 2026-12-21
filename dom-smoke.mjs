@@ -132,6 +132,9 @@ globalThis.window = {
   innerHeight: 800,
   addEventListener() {},
 };
+globalThis.SVGElement = class {};
+globalThis.NodeList = class {};
+globalThis.HTMLCollection = class {};
 globalThis.location = { search: "?seed=dom-test" };
 const store = new Map();
 globalThis.localStorage = {
@@ -146,6 +149,7 @@ globalThis.requestAnimationFrame = (fn) => {
   }
   return 0;
 };
+globalThis.cancelAnimationFrame = () => {};
 globalThis.ResizeObserver = class {
   observe() {}
 };
@@ -229,6 +233,11 @@ try {
     } else {
       game.enemyStep();
     }
+    if (game.state.combat?.busy) {
+      game.clearTimers();
+      game.state.combat.busy = false;
+      game.postAction();
+    }
   }
   game.clearTimers();
   check(
@@ -300,9 +309,14 @@ try {
   click("buy-consumable", { item: "potion" });
   check("покупка зелья через UI", game.state.bag.potion === potBefore + 1);
   const shopBefore = town.shop.length;
-  click("buy-equip", { idx: "0" });
-  check("выбор героя для экипировки", modalHtml().includes("Кому надеть"));
-  for (const h of game.state.party) click("equip-hero", { hero: h.id });
+  for (const h of game.state.party) {
+    if (town.shop.length < shopBefore) break;
+    click("buy-equip", { idx: "0" });
+    if (h === game.state.party[0]) {
+      check("выбор героя для экипировки", modalHtml().includes("Кому надеть"));
+    }
+    click("equip-hero", { hero: h.id });
+  }
   check("экипировка куплена", town.shop.length === shopBefore - 1);
   game.state.party[0].hp = 5;
   click("rest");
