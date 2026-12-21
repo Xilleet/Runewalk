@@ -789,6 +789,20 @@ kbd {
   position: fixed; inset: 0; z-index: 19;
   pointer-events: none;
 }
+#weather-canvas {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  z-index: 19; pointer-events: none;
+}
+.stat .weather-left { color: var(--muted); font-size: 11px; margin-left: 3px; }
+.stat.weather-rain { border-color: #4f7299; color: #b6d6f5; }
+.stat.weather-rain.heavy { border-color: #4472a8; color: #9ecbff; background: rgba(68, 114, 168, 0.16); }
+.stat.weather-fog { border-color: #6a7485; color: #d1d8e4; }
+.stat.weather-snow { border-color: #6d99bd; color: #d9eeff; }
+.battle-weather {
+  font-size: 11.5px; padding: 2px 8px; border-radius: 99px;
+  background: rgba(18, 28, 42, 0.8); border: 1px solid #4f7299;
+  color: #cde6ff; cursor: help;
+}
 
 /* ---------- 3D-кубики поверх событий ---------- */
 #dice3d-overlay {

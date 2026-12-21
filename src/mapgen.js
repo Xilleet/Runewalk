@@ -176,10 +176,10 @@ export function generateMap(rng, radius = MAP_RADIUS) {
     placePoi("lore", 2, (c) => c.zone === z, spread);
   }
 
-  // Служебные поля шума больше не нужны
+  // Округляем рельеф и влажность — используются системой погоды (сильный дождь в низинах)
   for (const c of cells.values()) {
-    delete c.elev;
-    delete c.moist;
+    c.elev = Math.round(c.elev * 100) / 100;
+    c.moist = Math.round(c.moist * 100) / 100;
   }
 
   return {

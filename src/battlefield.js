@@ -13,7 +13,13 @@ export { TILE_META };
 
 export const tileKey = (row, col) => `${row},${col}`;
 
-export function generateBattlefield(biome, rng, heroes, enemies) {
+export function generateBattlefield(
+  biome,
+  rng,
+  heroes,
+  enemies,
+  weather = null,
+) {
   const pool = BIOME_POOLS[biome] || BIOME_POOLS.plains;
   const tiles = { hero: {}, enemy: {} };
 
@@ -48,9 +54,12 @@ export function generateBattlefield(biome, rng, heroes, enemies) {
   for (const [r, c] of allCoords()) {
     if (placed >= enemyCount) break;
     const busy = occupied(enemies, r, c);
+    const suppressFire = !!weather?.suppressNaturalFire;
     const candidates = busy
       ? pool.filter((t) => t !== "fire" && t !== "shards")
-      : pool;
+      : suppressFire
+        ? pool.filter((t) => t !== "fire")
+        : pool;
     const type = candidates.length ? rng.pick(candidates) : "bush";
     tiles.enemy[tileKey(r, c)] = { type, ttl: null };
     placed++;

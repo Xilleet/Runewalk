@@ -69,10 +69,10 @@ kbd {
 .stat.seed { font-size: 12px; color: var(--muted); }
 .stat.boss-warn { border-color: #8f6327; color: var(--gold-bright); }
 .stat.boss-awake { border-color: #8c3b35; color: #ff8e85; background: rgba(140, 59, 53, 0.16); }
-.stat.zone-z1 { border-color: #3f5e39; color: #9ad182; }
-.stat.zone-z2 { border-color: #7d582c; color: #f0b667; }
-.stat.zone-z3 { border-color: #6b4880; color: #d69bf0; }
-.stat.zone-z4 { border-color: #5d93bd; color: #bfe4ff; background: rgba(93, 147, 189, 0.14); }
+.stat.zone {
+  color: var(--zone-color, #9ad182);
+  border-color: var(--zone-color, #3f5e39);
+}
 .night-badge {
   margin-left: 5px; padding: 0 5px; border-radius: 5px;
   font-size: 11px; color: #b7cbff;
@@ -797,6 +797,20 @@ kbd {
   position: fixed; inset: 0; z-index: 19;
   pointer-events: none;
 }
+#weather-canvas {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  z-index: 19; pointer-events: none;
+}
+.stat .weather-left { color: var(--muted); font-size: 11px; margin-left: 3px; }
+.stat.weather-rain { border-color: #4f7299; color: #b6d6f5; }
+.stat.weather-rain.heavy { border-color: #4472a8; color: #9ecbff; background: rgba(68, 114, 168, 0.16); }
+.stat.weather-fog { border-color: #6a7485; color: #d1d8e4; }
+.stat.weather-snow { border-color: #6d99bd; color: #d9eeff; }
+.battle-weather {
+  font-size: 11.5px; padding: 2px 8px; border-radius: 99px;
+  background: rgba(18, 28, 42, 0.8); border: 1px solid #4f7299;
+  color: #cde6ff; cursor: help;
+}
 
 /* ---------- 3D-кубики поверх событий ---------- */
 #dice3d-overlay {
@@ -1116,11 +1130,10 @@ kbd {
 .battle-stage.biome-snow_mountain   { background: radial-gradient(900px 420px at 50% 45%, #2e3e52 0%, #101621 75%); }
 .battle-stage.biome-frozen_lake     { background: radial-gradient(900px 420px at 50% 45%, #23435a 0%, #0d1822 75%); }
 
-#tile-tip .tip-zone { font-size: 10.5px; margin: 2px 0; font-weight: 600; }
-#tile-tip .tip-zone.z1 { color: var(--green); }
-#tile-tip .tip-zone.z2 { color: #e8a856; }
-#tile-tip .tip-zone.z3 { color: #d69bf0; }
-#tile-tip .tip-zone.z4 { color: #bfe4ff; }
+#tile-tip .tip-zone {
+  font-size: 10.5px; margin: 2px 0; font-weight: 600;
+  color: var(--zone-color, var(--green));
+}
 #tile-tip .tip-patrol {
   margin-top: 4px;
   padding: 4px 6px;
@@ -1581,6 +1594,7 @@ kbd {
     <div class="stat" title="Золото отряда"><span class="stat-label">Золото</span> <b id="gold-num" class="gold">0</b></div>
     <div class="stat" id="zone-stat" title="Текущий регион королевства"></div>
     <div class="stat" id="time-stat" title="Время суток: ночью видимость падает до 1 гекса, нежить сильнее и дальше чует отряд"></div>
+    <div class="stat" id="weather-stat" title="Текущая погода"></div>
     <div class="stat" title="Угроза растёт каждый ход: патрули становятся агрессивнее, дальше чуют отряд и чаще выходят из подземелий"><span class="stat-label">Угроза</span> <b id="threat-num" class="threat">0</b>&nbsp;💀</div>
     <div class="stat seed" title="Сид генерации мира"><span class="stat-label">Сид</span> <span id="seed-label"></span></div>
   </div>
@@ -1628,6 +1642,7 @@ kbd {
 </main>
 
 <div id="particles-layer"></div>
+<canvas id="weather-canvas"></canvas>
 <div id="battle-root" class="hidden"></div>
 <div id="modal-root" class="hidden"><div id="modal-box"></div></div>
 <div id="dice3d-overlay" class="dice3d-hidden"><div id="dice3d-box"></div></div>
@@ -10291,15 +10306,28 @@ function hexRound(q, r) {
 // Базовая карточка ландшафта: цена хода, цвет, декор.
 const TERRAINS = {
   plains: { name: "Равнина", cost: 1, color: "#46603a", deco: "" },
-  forest: { name: "Лес", cost: 1, color: "#2e4c33", deco: "🌲" },
+  forest: {
+    name: "Лес",
+    cost: 1,
+    color: "#2e4c33",
+    deco: "🌲",
+    wisp: "rgba(190,230,120,%s)",
+  },
   mountain: { name: "Горы", cost: 2, color: "#66625a", deco: "⛰️" },
-  swamp: { name: "Топи", cost: 2, color: "#4c5535", deco: "🍄" },
+  swamp: {
+    name: "Топи",
+    cost: 2,
+    color: "#4c5535",
+    deco: "🍄",
+    wisp: "rgba(190,230,120,%s)",
+  },
   autumn_plains: { name: "Золотая степь", cost: 1, color: "#8c6d36", deco: "" },
   autumn_forest: {
     name: "Багровый лес",
     cost: 1,
     color: "#7a3b2a",
     deco: "🍂",
+    wisp: "rgba(255,175,75,%s)",
   },
   autumn_mountain: {
     name: "Ржавые горы",
@@ -10307,17 +10335,36 @@ const TERRAINS = {
     color: "#755240",
     deco: "⛰️",
   },
-  autumn_swamp: { name: "Рыжие топи", cost: 2, color: "#6c5928", deco: "🍄" },
+  autumn_swamp: {
+    name: "Рыжие топи",
+    cost: 2,
+    color: "#6c5928",
+    deco: "🍄",
+    wisp: "rgba(255,175,75,%s)",
+  },
   ash: { name: "Пепелище", cost: 1, color: "#4c3e42", deco: "" },
-  deadwood: { name: "Мёртвый лес", cost: 1, color: "#342738", deco: "" },
+  deadwood: {
+    name: "Мёртвый лес",
+    cost: 1,
+    color: "#342738",
+    deco: "",
+    wisp: "rgba(210,120,255,%s)",
+  },
   obsidian: { name: "Чёрные скалы", cost: 2, color: "#3d394a", deco: "" },
-  blight: { name: "Чумные топи", cost: 2, color: "#414b29", deco: "" },
+  blight: {
+    name: "Чумные топи",
+    cost: 2,
+    color: "#414b29",
+    deco: "",
+    wisp: "rgba(210,120,255,%s)",
+  },
   snow_plains: { name: "Снежная пустошь", cost: 1, color: "#8ea2b3", deco: "" },
   snow_forest: {
     name: "Заснеженный лес",
     cost: 1,
     color: "#556c7a",
     deco: "🌲",
+    wisp: "rgba(180,225,255,%s)",
   },
   snow_mountain: {
     name: "Ледяные пики",
@@ -10330,6 +10377,7 @@ const TERRAINS = {
     cost: 2,
     color: "#5c7c96",
     deco: "❄️",
+    wisp: "rgba(180,225,255,%s)",
   },
   water: { name: "Вода", cost: Infinity, color: "#203a55", deco: "" },
 };
@@ -10562,7 +10610,7 @@ const SAFE_HERO_TILES = new Set([
 const ZONES = {
   1: {
     name: "Пограничье",
-    tip: { cls: "z1", label: "Пограничье (Ур. 1)" },
+    tip: { cls: "z1", label: "Пограничье (Ур. 1)", color: "#9ad182" },
     terrainMap: null,
     poiTerrain: "plains",
     pools: {
@@ -10574,6 +10622,21 @@ const ZONES = {
     ambush: { lateTier: 2, earlyCount: [1, 2], lateCount: [2, 2] },
     dungeonCount: [2, 2],
     patrolLimit: 3,
+    towns: { count: 0 }, // стартовый город ставится в mapgen.js напрямую
+    patrols: [
+      { name: "Стая волков", emoji: "🐺", enemies: ["rat", "wolf"] },
+      { name: "Волчий выводок", emoji: "🐺", enemies: ["wolf", "wolf"] },
+      { name: "Шайка гоблинов", emoji: "👺", enemies: ["goblin", "goblin"] },
+      { name: "Ночной дозор", emoji: "💀", enemies: ["skeleton", "skeleton"] },
+      {
+        name: "Банда тракта",
+        emoji: "🗡️",
+        enemies: ["bandit", "bandit", "goblin"],
+      },
+    ],
+    loot: { gear: 0.35, gem: 0.15, minRarity: "common", highRarity: "rare" },
+    shop: { tierBonus: 0, baseRarity: "uncommon", topRarity: "rare" },
+    weatherProfile: { weights: { clear: 55, rain: 30, fog: 15 } },
     music: { explore: "explore", combat: "combat" },
     mapParticles: null,
     hasForge: false,
@@ -10585,7 +10648,7 @@ const ZONES = {
   },
   2: {
     name: "Осенние земли",
-    tip: { cls: "z2", label: "🍂 Осенние земли (Ур. 2)" },
+    tip: { cls: "z2", label: "🍂 Осенние земли (Ур. 2)", color: "#f0b667" },
     terrainMap: {
       plains: "autumn_plains",
       forest: "autumn_forest",
@@ -10601,7 +10664,34 @@ const ZONES = {
     tier: { min: 2, max: 3, bonus: 0 },
     ambush: { lateTier: 3, earlyCount: [2, 2], lateCount: [2, 2] },
     dungeonCount: [2, 3],
-    patrolLimit: 3,
+    patrolLimit: 4,
+    towns: { count: 2 },
+    patrols: [
+      { name: "Гон вепрей", emoji: "🐗", enemies: ["boar", "boar", "crow"] },
+      {
+        name: "Стая падальщиков",
+        emoji: "🦅",
+        enemies: ["crow", "crow", "boar"],
+      },
+      {
+        name: "Осенний дозор",
+        emoji: "🦌",
+        enemies: ["stag", "bandit", "crow"],
+      },
+      {
+        name: "Ковен топей",
+        emoji: "🧙‍♀️",
+        enemies: ["bog_witch", "leshy", "boar"],
+      },
+      {
+        name: "Отряд мятежников",
+        emoji: "🪓",
+        enemies: ["reaver", "reaver", "stag"],
+      },
+    ],
+    loot: { gear: 0.45, gem: 0.25, minRarity: "uncommon", highRarity: "rare" },
+    shop: { tierBonus: 1, baseRarity: "rare", topRarity: "rare" },
+    weatherProfile: { weights: { clear: 40, rain: 40, fog: 20 } },
     music: { explore: "explore_autumn", combat: "combat_autumn" },
     mapParticles: "leaves",
     hasForge: true,
@@ -10618,7 +10708,7 @@ const ZONES = {
   },
   3: {
     name: "Проклятые земли",
-    tip: { cls: "z3", label: "⚠️ Проклятые земли (Ур. 3)" },
+    tip: { cls: "z3", label: "⚠️ Проклятые земли (Ур. 3)", color: "#d69bf0" },
     terrainMap: {
       plains: "ash",
       forest: "deadwood",
@@ -10634,7 +10724,39 @@ const ZONES = {
     tier: { min: 3, max: 4, bonus: 1 },
     ambush: { lateTier: 4, earlyCount: [2, 3], lateCount: [2, 3] },
     dungeonCount: [3, 3],
-    patrolLimit: 2,
+    patrolLimit: 5,
+    towns: { count: 1 },
+    patrols: [
+      {
+        name: "Гончие праха",
+        emoji: "🧟",
+        enemies: ["ghoul", "ghoul", "skeleton"],
+      },
+      {
+        name: "Призрачный патруль",
+        emoji: "👻",
+        enemies: ["wraith", "cultist", "skeleton"],
+      },
+      {
+        name: "Каменный авангард",
+        emoji: "👿",
+        enemies: ["gargoyle", "gargoyle", "cultist"],
+      },
+      {
+        name: "Свита Цитадели",
+        emoji: "🪖",
+        enemies: ["death_knight", "cultist", "ghoul", "skeleton"],
+      },
+    ],
+    loot: {
+      gear: 0.58,
+      gem: 0.35,
+      minRarity: "rare",
+      highRarity: "epic",
+      guaranteedGem: true,
+    },
+    shop: { tierBonus: 2, baseRarity: "rare", topRarity: "epic" },
+    weatherProfile: { weights: { clear: 40, fog: 35, rain: 25 } },
     music: { explore: "explore2", combat: "combat" },
     mapParticles: "ash",
     hasForge: true,
@@ -10651,7 +10773,7 @@ const ZONES = {
   },
   4: {
     name: "Морозный предел",
-    tip: { cls: "z4", label: "❄️ Морозный предел (Ур. 4)" },
+    tip: { cls: "z4", label: "❄️ Морозный предел (Ур. 4)", color: "#bfe4ff" },
     terrainMap: {
       plains: "snow_plains",
       forest: "snow_forest",
@@ -10674,7 +10796,39 @@ const ZONES = {
     tier: { min: 4, max: 5, bonus: 1 },
     ambush: { lateTier: 5, earlyCount: [2, 3], lateCount: [3, 3] },
     dungeonCount: [3, 3],
-    patrolLimit: 2,
+    patrolLimit: 6,
+    towns: { count: 1, awayFromBoss: 3 },
+    patrols: [
+      {
+        name: "Стая белых волков",
+        emoji: "🐺",
+        enemies: ["frost_wolf", "frost_wolf", "draugr_archer"],
+      },
+      {
+        name: "Вьюжный ковен",
+        emoji: "🧙‍♂️",
+        enemies: ["cryomancer", "blizzard_wraith", "frost_wolf"],
+      },
+      {
+        name: "Ледяная фаланга",
+        emoji: "🧊",
+        enemies: ["frost_golem", "draugr_archer", "cryomancer"],
+      },
+      {
+        name: "Дружина стужи",
+        emoji: "👹",
+        enemies: ["frost_giant", "frost_golem", "blizzard_wraith"],
+      },
+    ],
+    loot: {
+      gear: 0.7,
+      gem: 0.45,
+      minRarity: "epic",
+      highRarity: "epic",
+      guaranteedGem: true,
+    },
+    shop: { tierBonus: 3, baseRarity: "rare", topRarity: "epic" },
+    weatherProfile: { weights: { clear: 35, snow: 45, fog: 20 } },
     music: { explore: "explore2", combat: "combat" },
     mapParticles: "snow",
     hasForge: true,
@@ -10698,6 +10852,21 @@ const ZONE_IDS = Object.keys(ZONES)
   .map(Number)
   .sort((a, b) => a - b);
 const MAX_ZONE = Math.max(...ZONE_IDS);
+
+// Единые геттеры настроек лута и лавки зоны — без дублей лестниц редкостей в движке.
+const zoneLoot = (z) =>
+  ZONES[z]?.loot ?? {
+    gear: 0.3,
+    gem: 0.1,
+    minRarity: "common",
+    highRarity: "rare",
+  };
+const zoneShop = (z) =>
+  ZONES[z]?.shop ?? {
+    tierBonus: 0,
+    baseRarity: "uncommon",
+    topRarity: "rare",
+  };
 
 // Пулы врагов по зонам (ранее ZONE_POOLS в data.js) — собран из ZONES
 // для обратной совместимости: combat.js и валидатор читают ZONES напрямую.
@@ -13437,15 +13606,11 @@ const BAL = {
   // --- ночная нежить (combat.js: makeEnemy) ---
   nightUndeadSpd: 1, // +скорости нежити ночью (урон = NIGHT_UNDEAD_BONUS)
 
-  // --- дроп за победу (combat.js: combatRewards) ---
-  gearDrop: { 1: 0.35, 2: 0.45, 3: 0.58, 4: 0.7, perEnemy: 0.14, cap: 0.92 },
-  gemDrop: { 1: 0.15, 2: 0.25, 3: 0.35, 4: 0.45 },
+  // --- дроп за победу (шансы по зонам живут в zones.js → ZONES[z].loot) ---
+  gearDrop: { perEnemy: 0.14, cap: 0.92 },
 
   // --- финальный бой (game.js: handleArrival "boss") ---
   bossParty: ["frost_golem", "cryomancer", "lich"],
-
-  // --- город (game.js: handleArrival "town") ---
-  townTierBonus: { 2: 1, 3: 2, 4: 3 }, // добавка к ярусу товаров лавки по зоне
 };
 
 // ===== src/content/contracts.js =====
@@ -13637,6 +13802,81 @@ const CONTRACT_TEMPLATES = [
   },
 ];
 
+// ===== src/content/weather.js =====
+// ============================================================
+// content/weather.js — определения погодных состояний,
+// базовых весов и порогов эффектов.
+// Новый тип погоды = одна запись в WEATHER (+ при желании
+// вес в DEFAULT_WEATHER_WEIGHTS или ZONES[z].weatherProfile).
+// ============================================================
+
+const WEATHER_CONFIG = {
+  initialType: "clear",
+  initialIntensity: "normal",
+  initialTurns: 2,
+  // Пороги «влажной низины» для сильного дождя (близко к порогам топей в mapgen.js)
+  wetElevMax: 0.48,
+  wetMoistMin: 0.62,
+  heavyRainChance: 0.45,
+};
+
+const DEFAULT_WEATHER_WEIGHTS = {
+  clear: 50,
+  rain: 32,
+  fog: 18,
+};
+
+const WEATHER = {
+  clear: {
+    name: "Ясно",
+    icon: "☀️",
+    duration: [2, 3],
+    allowRepeat: false,
+    effects: {},
+    enterText: {
+      default: "☀️ Небо прояснилось.",
+    },
+  },
+  rain: {
+    name: "Дождь",
+    icon: "🌧️",
+    duration: [1, 3],
+    allowRepeat: false,
+    intensities: ["light", "heavy"],
+    effects: {
+      heavyWetGroundCost: 1,
+      suppressNaturalFire: true,
+    },
+    enterText: {
+      light: "🌦️ Накрапывает мелкий дождь.",
+      heavy: "🌧️ Хлынул сильный дождь — низины размывает.",
+      default: "🌧️ Начался дождь.",
+    },
+  },
+  fog: {
+    name: "Туман",
+    icon: "🌫️",
+    duration: [1, 2],
+    allowRepeat: false,
+    effects: {
+      visionDelta: -1,
+    },
+    enterText: {
+      default: "🌫️ Земли окутал густой туман.",
+    },
+  },
+  snow: {
+    name: "Снегопад",
+    icon: "❄️",
+    duration: [1, 3],
+    allowRepeat: false,
+    effects: {},
+    enterText: {
+      default: "❄️ Поднялся холодный снегопад.",
+    },
+  },
+};
+
 // ===== src/content/index.js =====
 // ============================================================
 // content/index.js — агрегатор контента. Единственный файл,
@@ -13645,6 +13885,7 @@ const CONTRACT_TEMPLATES = [
 //
 // Добавили новый контент-файл — подключите его тут.
 // ============================================================
+
 
 
 
@@ -14563,27 +14804,23 @@ function generateMap(rng, radius = MAP_RADIUS) {
     }
   };
 
-  placePoi(
-    "town",
-    2,
-    (c) => c.zone === 2,
-    4,
-    (i) => TOWN_NAMES[1 + i],
-  );
-  placePoi(
-    "town",
-    1,
-    (c) => c.zone === 3,
-    4,
-    () => TOWN_NAMES[3],
-  );
-  placePoi(
-    "town",
-    1,
-    (c) => c.zone === 4 && hexDist(c.q, c.r, boss.q, boss.r) >= 3,
-    4,
-    () => TOWN_NAMES[4],
-  );
+  let townNameIdx = 1; // индекс 0 занят стартовым городом
+  const nextTownName = () =>
+    TOWN_NAMES[townNameIdx++] || `Застава ${townNameIdx}`;
+  for (const z of ZONE_IDS) {
+    const t = ZONES[z]?.towns;
+    if (!t?.count) continue;
+    const minBossDist = t.awayFromBoss ?? 0;
+    placePoi(
+      "town",
+      t.count,
+      (c) =>
+        c.zone === z &&
+        (minBossDist <= 0 || hexDist(c.q, c.r, boss.q, boss.r) >= minBossDist),
+      4,
+      nextTownName,
+    );
+  }
   for (const z of ZONE_IDS) {
     const spread = z === 1 ? 2 : 3;
     placePoi("dungeon", 2, (c) => c.zone === z, spread);
@@ -14591,10 +14828,10 @@ function generateMap(rng, radius = MAP_RADIUS) {
     placePoi("lore", 2, (c) => c.zone === z, spread);
   }
 
-  // Служебные поля шума больше не нужны
+  // Округляем рельеф и влажность — используются системой погоды (сильный дождь в низинах)
   for (const c of cells.values()) {
-    delete c.elev;
-    delete c.moist;
+    c.elev = Math.round(c.elev * 100) / 100;
+    c.moist = Math.round(c.moist * 100) / 100;
   }
 
   return {
@@ -14631,6 +14868,185 @@ function pickCell(list, filter, scoreFn, rng) {
   return rng.pick(top);
 }
 
+// ===== src/weather.js =====
+// ============================================================
+// weather.js — чистая логика погоды (без DOM, UI и render).
+// Детерминирована по seed + номер хода: основной state.rng
+// НЕ расходуется, поэтому последовательности боёв/лута не сдвигаются.
+// ============================================================
+
+
+
+function createInitialWeather() {
+  return {
+    type: WEATHER_CONFIG.initialType,
+    intensity: WEATHER_CONFIG.initialIntensity,
+    turnsLeft: WEATHER_CONFIG.initialTurns,
+  };
+}
+
+function normalizeWeather(raw) {
+  if (!raw || typeof raw !== "object" || !WEATHER[raw.type]) {
+    return createInitialWeather();
+  }
+  const def = WEATHER[raw.type];
+  const intensity =
+    def.intensities && def.intensities.includes(raw.intensity)
+      ? raw.intensity
+      : "normal";
+  const turnsLeft =
+    typeof raw.turnsLeft === "number" &&
+    Number.isFinite(raw.turnsLeft) &&
+    raw.turnsLeft >= 1
+      ? Math.floor(raw.turnsLeft)
+      : def.duration[0];
+  return { type: raw.type, intensity, turnsLeft };
+}
+
+function getZoneWeights(zone) {
+  const custom = ZONES[zone]?.weatherProfile?.weights;
+  if (custom && Object.keys(custom).length) return custom;
+  return DEFAULT_WEATHER_WEIGHTS;
+}
+
+function pickWeightedWeather(rng, weights, currentType) {
+  const entries = Object.entries(weights).filter(
+    ([type, w]) => WEATHER[type] && typeof w === "number" && w > 0,
+  );
+  if (!entries.length) return "clear";
+  const noRepeat = entries.filter(
+    ([type]) => type !== currentType || WEATHER[type].allowRepeat,
+  );
+  const pool = noRepeat.length ? noRepeat : entries;
+  const total = pool.reduce((s, [, w]) => s + w, 0);
+  let r = rng.next() * total;
+  for (const [type, w] of pool) {
+    r -= w;
+    if (r <= 0) return type;
+  }
+  return pool[pool.length - 1][0];
+}
+
+// Вызывается ровно один раз в Game.endTurn().
+// Возвращает { changed, weather, text, tone } — запись в хронику делает caller.
+function advanceWeather(state) {
+  state.weather = normalizeWeather(state.weather);
+  const cur = state.weather;
+  cur.turnsLeft--;
+  if (cur.turnsLeft > 0) {
+    return { changed: false, weather: cur, text: null, tone: null };
+  }
+
+  const wrng = makeRng(`${state.seed}:weather:${state.turn}`);
+  const cell = state.map?.cells?.get(`${state.pos.q},${state.pos.r}`);
+  const zone = cell?.zone || 1;
+  const weights = getZoneWeights(zone);
+  const nextType = pickWeightedWeather(wrng, weights, cur.type);
+  const def = WEATHER[nextType];
+  const nextIntensity =
+    nextType === "rain"
+      ? wrng.chance(WEATHER_CONFIG.heavyRainChance)
+        ? "heavy"
+        : "light"
+      : "normal";
+  const nextTurns = wrng.int(def.duration[0], def.duration[1]);
+
+  state.weather = {
+    type: nextType,
+    intensity: nextIntensity,
+    turnsLeft: nextTurns,
+  };
+  const text =
+    def.enterText?.[nextIntensity] ||
+    def.enterText?.default ||
+    `${def.icon} Погода изменилась: ${def.name}.`;
+  return {
+    changed: true,
+    weather: state.weather,
+    text,
+    tone: "system",
+  };
+}
+
+function getWeatherMovementModifier(state, cell) {
+  if (!cell || !state?.weather) return 0;
+  const w = state.weather;
+  const def = WEATHER[w.type];
+  if (!def?.effects?.heavyWetGroundCost || w.intensity !== "heavy") return 0;
+  if (typeof cell.elev !== "number" || typeof cell.moist !== "number") return 0;
+  if (
+    cell.elev < WEATHER_CONFIG.wetElevMax &&
+    cell.moist > WEATHER_CONFIG.wetMoistMin
+  ) {
+    return def.effects.heavyWetGroundCost;
+  }
+  return 0;
+}
+
+// Единая стоимость перехода для getReachable() и tryMoveTo().
+function getMovementCost(state, cell) {
+  if (!cell) return Infinity;
+  const base = TERRAINS[cell.terrain]?.cost;
+  if (base === undefined || base === Infinity) return Infinity;
+  return base + getWeatherMovementModifier(state, cell);
+}
+
+// Подписанная поправка к радиусу обзора (например, −1 в туман).
+function getWeatherVisionModifier(state) {
+  const w = state?.weather;
+  if (!w) return 0;
+  return WEATHER[w.type]?.effects?.visionDelta || 0;
+}
+
+// Снимок наружной погоды для старта боя (подземелья и босс по умолчанию игнорируют погоду).
+function getWeatherCombatSnapshot(state, opts = {}) {
+  if (opts.boss || opts.dungeonKey) return null;
+  const w = normalizeWeather(state?.weather);
+  const def = WEATHER[w.type];
+  return {
+    type: w.type,
+    intensity: w.intensity,
+    suppressNaturalFire: !!(
+      def?.effects?.suppressNaturalFire && w.intensity === "heavy"
+    ),
+  };
+}
+
+function getWeatherDescription(weather) {
+  const w = normalizeWeather(weather);
+  const def = WEATHER[w.type];
+  const isHeavyRain = w.type === "rain" && w.intensity === "heavy";
+  const isLightRain = w.type === "rain" && w.intensity === "light";
+  const label = isHeavyRain
+    ? "Сильный дождь"
+    : isLightRain
+      ? "Лёгкий дождь"
+      : def.name;
+  const icon = isLightRain ? "🌦️" : def.icon;
+  const effects = [];
+  if (isHeavyRain && def.effects.heavyWetGroundCost) {
+    effects.push(
+      `Влажные низины требуют +${def.effects.heavyWetGroundCost} ОД.`,
+    );
+  }
+  if (isHeavyRain && def.effects.suppressNaturalFire) {
+    effects.push("На открытом поле боя не появляется природный огонь.");
+  }
+  if (def.effects.visionDelta) {
+    effects.push(
+      `Обзор снижен на ${Math.abs(def.effects.visionDelta)} гекс (мин. 1).`,
+    );
+  }
+  return {
+    type: w.type,
+    intensity: w.intensity,
+    turnsLeft: w.turnsLeft,
+    icon,
+    label,
+    effects,
+  };
+}
+
 // ===== src/version.js =====
 // ============================================================
 // version.js — версии игры и сохранений.
@@ -14658,6 +15074,7 @@ const MIN_SAVE_VERSION = 4;
 
 
 
+
 function currentHour(state) {
   return (START_HOUR + (state.turn - 1) * HOURS_PER_TURN) % 24;
 }
@@ -14675,7 +15092,8 @@ function isNight(state) {
 }
 
 function visionRadius(state) {
-  return isNight(state) ? 1 : VISION_RADIUS;
+  const base = isNight(state) ? 1 : VISION_RADIUS;
+  return Math.max(1, base + getWeatherVisionModifier(state));
 }
 
 function makeHero(classId, rng, idx) {
@@ -14742,6 +15160,7 @@ function newGameState(
     pendingEvent: null,
     townKey: null,
     threat: 0,
+    weather: createInitialWeather(),
     bossEmpowered: false,
     enteredZones: new Set(),
     log: [],
@@ -14867,6 +15286,7 @@ function deserializeState(json) {
   state.stash = state.stash || [];
   if (!Array.isArray(state.contracts)) state.contracts = [];
   if (!Array.isArray(state.patrols)) state.patrols = [];
+  state.weather = normalizeWeather(raw.weather);
   if (state.shards === undefined) state.shards = 0;
   if (!Array.isArray(state.gems)) state.gems = [];
   const entered = new Set(state.enteredZones || []);
@@ -14898,7 +15318,13 @@ function deserializeState(json) {
 
 const tileKey = (row, col) => `${row},${col}`;
 
-function generateBattlefield(biome, rng, heroes, enemies) {
+function generateBattlefield(
+  biome,
+  rng,
+  heroes,
+  enemies,
+  weather = null,
+) {
   const pool = BIOME_POOLS[biome] || BIOME_POOLS.plains;
   const tiles = { hero: {}, enemy: {} };
 
@@ -14933,9 +15359,12 @@ function generateBattlefield(biome, rng, heroes, enemies) {
   for (const [r, c] of allCoords()) {
     if (placed >= enemyCount) break;
     const busy = occupied(enemies, r, c);
+    const suppressFire = !!weather?.suppressNaturalFire;
     const candidates = busy
       ? pool.filter((t) => t !== "fire" && t !== "shards")
-      : pool;
+      : suppressFire
+        ? pool.filter((t) => t !== "fire")
+        : pool;
     const type = candidates.length ? rng.pick(candidates) : "bush";
     tiles.enemy[tileKey(r, c)] = { type, ttl: null };
     placed++;
@@ -15783,6 +16212,7 @@ function startCombat(state, enemyIds, opts = {}) {
     dungeonKey: opts.dungeonKey || null,
     patrolId: opts.patrolId || null,
     patrolReward: opts.patrolReward || null,
+    weather: opts.weather || null,
     tiles: null,
     pendingTileFx: [],
     log: [],
@@ -15794,6 +16224,7 @@ function startCombat(state, enemyIds, opts = {}) {
     state.rng,
     state.party,
     enemies,
+    state.combat.weather,
   );
   buildOrder(state);
   state.phase = "combat";
@@ -17201,10 +17632,10 @@ function combatRewards(state) {
   const items = [];
   const tier = enemyTier(state);
   const z = currentZone(state);
+  const zLoot = zoneLoot(z);
   const baseGearChance = Math.min(
     BAL.gearDrop.cap,
-    (BAL.gearDrop[z] ?? BAL.gearDrop[1]) +
-      c.enemies.length * BAL.gearDrop.perEnemy,
+    zLoot.gear + c.enemies.length * BAL.gearDrop.perEnemy,
   );
   const gearChance =
     pReward === "high"
@@ -17214,16 +17645,10 @@ function combatRewards(state) {
         : baseGearChance;
   const minRarity =
     pReward === "high"
-      ? z >= 3
-        ? "epic"
-        : "rare"
-      : z >= MAX_ZONE
-        ? "epic"
-        : z >= 3
-          ? "rare"
-          : z === 2 || tier >= 3
-            ? "uncommon"
-            : "common";
+      ? zLoot.highRarity
+      : zLoot.minRarity === "common" && tier >= 3
+        ? "uncommon"
+        : zLoot.minRarity;
   if (state.rng.chance(gearChance)) {
     const it = rollLootItem(state.rng, tier, minRarity, z);
     state.stash.push(it);
@@ -17231,7 +17656,7 @@ function combatRewards(state) {
   }
 
   let gem = null;
-  const baseGemChance = BAL.gemDrop[z] ?? BAL.gemDrop[1];
+  const baseGemChance = zLoot.gem;
   const gemChance =
     pReward === "high"
       ? Math.min(0.85, baseGemChance + 0.25)
@@ -17449,8 +17874,7 @@ function ensureTownContract(state, cell) {
     turnWindow: pick.turnWindow || null,
     gold: tpl.gold + (tpl.kind === "dungeon" ? z * 18 : 0),
     xp: tpl.xp + (tpl.kind === "dungeon" ? z * 6 : 0),
-    minRarity:
-      tpl.minRarity || (z >= 3 ? "epic" : z === 2 ? "rare" : "uncommon"),
+    minRarity: tpl.minRarity || zoneLoot(z).highRarity,
     rareTool: !!tpl.rareTool,
   };
   return cell.contract;
@@ -17595,7 +18019,7 @@ function getContractRewardChoices(state, ct) {
   const gear = rollLootItem(
     state.rng,
     Math.min(MAX_ZONE + 1, z + 1),
-    ct.minRarity || (z >= 3 ? "epic" : z === 2 ? "rare" : "uncommon"),
+    ct.minRarity || zoneLoot(z).highRarity,
     z,
   );
   const gemId = rollGem(state.rng, z, z >= 2);
@@ -17885,15 +18309,16 @@ function chestLoot(state) {
   ]);
   const xp = 12;
   const z = currentZone(state);
+  const zLoot = zoneLoot(z);
   const item = rollLootItem(
     state.rng,
     Math.min(MAX_ZONE, enemyTier(state) + 1),
-    z >= 3 ? "epic" : "rare",
+    zLoot.highRarity,
     z,
   );
 
   let gem = null;
-  if (z >= 3 || state.rng.chance(0.75)) {
+  if (zLoot.guaranteedGem || state.rng.chance(0.75)) {
     gem = rollGem(state.rng, z, true);
     state.gems = state.gems || [];
     state.gems.push(gem);
@@ -18125,89 +18550,6 @@ function transferAffix(state, hero, slot, stashIdx, affixIdx) {
 
 let patrolUid = 0;
 
-// Готовые отряды патрулей
-// можно и нужно увеличивать разнообразие при увелчении кол-ва врагов
-const PATROL_TEMPLATES = {
-  1: [
-    { name: "Стая волков", emoji: "🐺", enemies: ["rat", "wolf"] },
-    { name: "Волчий выводок", emoji: "🐺", enemies: ["wolf", "wolf"] },
-    { name: "Шайка гоблинов", emoji: "👺", enemies: ["goblin", "goblin"] },
-    { name: "Ночной дозор", emoji: "💀", enemies: ["skeleton", "skeleton"] },
-    {
-      name: "Банда тракта",
-      emoji: "🗡️",
-      enemies: ["bandit", "bandit", "goblin"],
-    },
-  ],
-  2: [
-    { name: "Гон вепрей", emoji: "🐗", enemies: ["boar", "boar", "crow"] },
-    {
-      name: "Стая падальщиков",
-      emoji: "🦅",
-      enemies: ["crow", "crow", "boar"],
-    },
-    {
-      name: "Осенний дозор",
-      emoji: "🦌",
-      enemies: ["stag", "bandit", "crow"],
-    },
-    {
-      name: "Ковен топей",
-      emoji: "🧙‍♀️",
-      enemies: ["bog_witch", "leshy", "boar"],
-    },
-    {
-      name: "Отряд мятежников",
-      emoji: "🪓",
-      enemies: ["reaver", "reaver", "stag"],
-    },
-  ],
-  3: [
-    {
-      name: "Гончие праха",
-      emoji: "🧟",
-      enemies: ["ghoul", "ghoul", "skeleton"],
-    },
-    {
-      name: "Призрачный патруль",
-      emoji: "👻",
-      enemies: ["wraith", "cultist", "skeleton"],
-    },
-    {
-      name: "Каменный авангард",
-      emoji: "👿",
-      enemies: ["gargoyle", "gargoyle", "cultist"],
-    },
-    {
-      name: "Свита Цитадели",
-      emoji: "🪖",
-      enemies: ["death_knight", "cultist", "ghoul", "skeleton"],
-    },
-  ],
-  4: [
-    {
-      name: "Стая белых волков",
-      emoji: "🐺",
-      enemies: ["frost_wolf", "frost_wolf", "draugr_archer"],
-    },
-    {
-      name: "Вьюжный ковен",
-      emoji: "🧙‍♂️",
-      enemies: ["cryomancer", "blizzard_wraith", "frost_wolf"],
-    },
-    {
-      name: "Ледяная фаланга",
-      emoji: "🧊",
-      enemies: ["frost_golem", "draugr_archer", "cryomancer"],
-    },
-    {
-      name: "Дружина стужи",
-      emoji: "👹",
-      enemies: ["frost_giant", "frost_golem", "blizzard_wraith"],
-    },
-  ],
-};
-
 function syncPatrolUid(state) {
   for (const p of state.patrols || []) {
     const m = typeof p.id === "string" ? p.id.match(/^pt(\d+)$/) : null;
@@ -18308,7 +18650,8 @@ function isPassableForPatrol(cell) {
 
 function makePatrol(state, zone, cell) {
   syncPatrolUid(state);
-  const pool = PATROL_TEMPLATES[zone] || PATROL_TEMPLATES[1];
+  const pool = ZONES[zone]?.patrols || ZONES[1]?.patrols || [];
+  if (!pool.length) return null;
   const tpl = state.rng.pick(pool);
   const p = {
     id: "pt" + ++patrolUid,
@@ -18353,7 +18696,9 @@ function spawnInitialPatrols(state) {
         (p) => hexDist(p.q, p.r, c.q, c.r) < 3,
       );
       if (tooClose) continue;
-      state.patrols.push(makePatrol(state, z, c));
+      const patrol = makePatrol(state, z, c);
+      if (!patrol) continue;
+      state.patrols.push(patrol);
       occupied.add(k);
       placed++;
     }
@@ -18392,6 +18737,7 @@ function maybeRespawnPatrol(state) {
 
     const spot = state.rng.pick(spawnSpots);
     const patrol = makePatrol(state, z, spot);
+    if (!patrol) continue;
     state.patrols.push(patrol);
     return patrol;
   }
@@ -18540,6 +18886,7 @@ function onPatrolFled(state, patrolId) {
 
 
 
+
 class Game {
   constructor(seed, partyClasses) {
     this.state = newGameState(seed, partyClasses);
@@ -18599,7 +18946,7 @@ class Game {
       for (const [nq, nr] of hexNeighbors(q, r)) {
         const cell = cellAt(s, nq, nr);
         if (!cell || cell.terrain === "water") continue;
-        const nd = d + TERRAINS[cell.terrain].cost;
+        const nd = d + getMovementCost(s, cell);
         if (nd > s.ap) continue;
         const nk = hexKey(nq, nr);
         if (nd < (dist.get(nk) ?? Infinity)) {
@@ -18656,7 +19003,7 @@ class Game {
     const step = (i) => {
       const [cq, cr] = path[i].split(",").map(Number);
       const cell = cellAt(s, cq, cr);
-      s.ap -= TERRAINS[cell.terrain].cost;
+      s.ap -= getMovementCost(s, cell);
       s.pos = { q: cq, r: cr };
       s.stats.steps++;
       sfx.step();
@@ -18697,15 +19044,16 @@ class Game {
       case "town":
         if (!cell.shop) {
           const z = cell.zone || 1;
+          const zShop = zoneShop(z);
           const tier = Math.min(
             MAX_ZONE + 1,
-            1 + Math.floor((s.turn - 1) / 8) + (BAL.townTierBonus[z] || 0),
+            1 + Math.floor((s.turn - 1) / 8) + zShop.tierBonus,
           );
           cell.shop = [
-            rollLootItem(s.rng, tier, z >= 2 ? "rare" : "uncommon", z),
-            rollLootItem(s.rng, tier, z >= 3 ? "epic" : "rare", z),
-            rollLootItem(s.rng, tier, z >= 2 ? "rare" : "uncommon", z),
-            rollLootItem(s.rng, tier + 1, z >= 2 ? "rare" : "uncommon", z),
+            rollLootItem(s.rng, tier, zShop.baseRarity, z),
+            rollLootItem(s.rng, tier, zShop.topRarity, z),
+            rollLootItem(s.rng, tier, zShop.baseRarity, z),
+            rollLootItem(s.rng, tier + 1, zShop.baseRarity, z),
           ];
         }
         s.phase = "town";
@@ -18787,6 +19135,8 @@ class Game {
     s.ap = AP_PER_TURN;
     s.threat++;
     const expired = onTurnAdvance(s);
+    const wChange = advanceWeather(s);
+    if (wChange?.text) addLog(s, wChange.text, wChange.tone || "system");
     revealAround(s);
     if (expired.length) {
       this.toast(`⏳ Истёк срок поручения «${expired[0].title}».`);
@@ -18824,7 +19174,8 @@ class Game {
         : cell
           ? cell.terrain
           : "plains";
-    startCombat(this.state, enemyIds, { ...opts, biome });
+    const weather = getWeatherCombatSnapshot(this.state, opts);
+    startCombat(this.state, enemyIds, { ...opts, biome, weather });
     this.refresh();
     this.scheduleEnemy();
   }
@@ -20810,13 +21161,13 @@ function playLoop([left, right], vol = 0.24, fadeInSec = 0.25) {
 }
 
 const TRACKS = {
-  explore: SONG_EXPLORE,
-  explore_autumn: SONG_EXPLORE_AUTUMN,
-  explore2: SONG_EXPLORE_Z2,
-  town: SONG_TOWN,
-  combat: SONG_COMBAT,
-  combat_autumn: SONG_COMBAT_AUTUMN,
-  boss: SONG_BOSS,
+  explore: { song: SONG_EXPLORE },
+  explore_autumn: { song: SONG_EXPLORE_AUTUMN },
+  explore2: { song: SONG_EXPLORE_Z2 },
+  town: { song: SONG_TOWN },
+  combat: { song: SONG_COMBAT, combat: true },
+  combat_autumn: { song: SONG_COMBAT_AUTUMN, combat: true },
+  boss: { song: SONG_BOSS, combat: true },
 };
 const cache = {};
 let activeEntry = null;
@@ -20865,14 +21216,8 @@ const music = {
     }
     if (trackName === currentTrack && activeEntry) return;
 
-    const isBattle =
-      trackName === "combat" ||
-      trackName === "combat_autumn" ||
-      trackName === "boss";
-    const wasBattle =
-      currentTrack === "combat" ||
-      currentTrack === "combat_autumn" ||
-      currentTrack === "boss";
+    const isBattle = !!TRACKS[trackName]?.combat;
+    const wasBattle = !!TRACKS[currentTrack]?.combat;
     const fadeSec = !currentTrack ? 0.25 : isBattle || wasBattle ? 0.35 : 1.4;
 
     if (activeEntry) {
@@ -20881,7 +21226,8 @@ const music = {
     }
     currentTrack = trackName;
     try {
-      if (!cache[trackName]) cache[trackName] = buildSong(...TRACKS[trackName]);
+      if (!cache[trackName])
+        cache[trackName] = buildSong(...TRACKS[trackName].song);
       activeEntry = playLoop(cache[trackName], 0.24, fadeSec);
     } catch {
       currentTrack = null;
@@ -21331,12 +21677,192 @@ function skip3dDice() {
   cleanup3d(true);
 }
 
+// ===== src/weatherFx.js =====
+// ============================================================
+// weatherFx.js — независимый Canvas2D-слой осадков и тумана.
+// Работает поверх карты и наружных боёв одновременно с particles.js.
+// ============================================================
+
+const wfx = {
+  cv: null,
+  ctx: null,
+  raf: 0,
+  mode: null, // null | "rain_light" | "rain_heavy" | "fog" | "snow"
+  w: 0,
+  h: 0,
+  dpr: 1,
+  drops: [],
+  lastTime: 0,
+};
+
+function wfxSeedParticles() {
+  wfx.drops = [];
+  if (!wfx.mode || !wfx.w || !wfx.h) return;
+
+  if (wfx.mode === "rain_light" || wfx.mode === "rain_heavy") {
+    const count = wfx.mode === "rain_heavy" ? 130 : 52;
+    for (let i = 0; i < count; i++) {
+      wfx.drops.push({
+        x: Math.random() * (wfx.w + 180) - 90,
+        y: Math.random() * wfx.h,
+        len: (wfx.mode === "rain_heavy" ? 18 : 12) + Math.random() * 14,
+        spd: (wfx.mode === "rain_heavy" ? 680 : 470) + Math.random() * 200,
+        alpha: (wfx.mode === "rain_heavy" ? 0.24 : 0.16) + Math.random() * 0.22,
+      });
+    }
+  } else if (wfx.mode === "fog") {
+    for (let i = 0; i < 8; i++) {
+      wfx.drops.push({
+        x: Math.random() * wfx.w,
+        y: (i / 8) * wfx.h + Math.random() * (wfx.h * 0.12),
+        rx: 180 + Math.random() * 220,
+        ry: 55 + Math.random() * 55,
+        spd: 14 + Math.random() * 16,
+        alpha: 0.05 + Math.random() * 0.055,
+      });
+    }
+  } else if (wfx.mode === "snow") {
+    for (let i = 0; i < 42; i++) {
+      wfx.drops.push({
+        x: Math.random() * wfx.w,
+        y: Math.random() * wfx.h,
+        r: 1.4 + Math.random() * 2.4,
+        spd: 42 + Math.random() * 48,
+        drift: 16 + Math.random() * 22,
+        phase: Math.random() * Math.PI * 2,
+        alpha: 0.28 + Math.random() * 0.42,
+      });
+    }
+  }
+}
+
+function wfxResize() {
+  if (!wfx.cv) return;
+  wfx.dpr = Math.min(2, window.devicePixelRatio || 1);
+  wfx.w = Math.max(1, window.innerWidth);
+  wfx.h = Math.max(1, window.innerHeight);
+  wfx.cv.width = Math.round(wfx.w * wfx.dpr);
+  wfx.cv.height = Math.round(wfx.h * wfx.dpr);
+  wfxSeedParticles();
+}
+
+function wfxFrame(now) {
+  if (!wfx.mode || !wfx.ctx) {
+    wfx.raf = 0;
+    return;
+  }
+  const dt = Math.min(
+    0.05,
+    Math.max(0.001, (now - wfx.lastTime) / 1000 || 0.016),
+  );
+  wfx.lastTime = now;
+
+  const c = wfx.ctx;
+  c.setTransform(wfx.dpr, 0, 0, wfx.dpr, 0, 0);
+  c.clearRect(0, 0, wfx.w, wfx.h);
+
+  if (wfx.mode === "rain_light" || wfx.mode === "rain_heavy") {
+    const slope = wfx.mode === "rain_heavy" ? 0.28 : 0.2;
+    c.lineWidth = wfx.mode === "rain_heavy" ? 1.4 : 1.0;
+    c.lineCap = "round";
+    for (const d of wfx.drops) {
+      d.x -= d.spd * slope * dt;
+      d.y += d.spd * dt;
+      if (d.y > wfx.h + d.len || d.x < -120) {
+        d.x = Math.random() * (wfx.w + 180);
+        d.y = -d.len - Math.random() * 60;
+      }
+      c.strokeStyle = `rgba(176, 210, 240, ${d.alpha.toFixed(3)})`;
+      c.beginPath();
+      c.moveTo(d.x, d.y);
+      c.lineTo(d.x + d.len * slope, d.y - d.len);
+      c.stroke();
+    }
+  } else if (wfx.mode === "fog") {
+    for (const d of wfx.drops) {
+      d.x += d.spd * dt;
+      if (d.x - d.rx > wfx.w) d.x = -d.rx;
+      const g = c.createRadialGradient(d.x, d.y, 10, d.x, d.y, d.rx);
+      g.addColorStop(0, `rgba(205, 218, 232, ${d.alpha.toFixed(3)})`);
+      g.addColorStop(1, "rgba(205, 218, 232, 0)");
+      c.save();
+      c.translate(d.x, d.y);
+      c.scale(1, d.ry / d.rx);
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(0, 0, d.rx, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+  } else if (wfx.mode === "snow") {
+    for (const d of wfx.drops) {
+      d.phase += dt * 1.4;
+      d.x += (d.drift + Math.sin(d.phase) * 14) * dt;
+      d.y += d.spd * dt;
+      if (d.y > wfx.h + 8) {
+        d.y = -8;
+        d.x = Math.random() * wfx.w;
+      }
+      if (d.x > wfx.w + 10) d.x = -10;
+      c.fillStyle = `rgba(232, 244, 255, ${d.alpha.toFixed(3)})`;
+      c.beginPath();
+      c.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+
+  wfx.raf = requestAnimationFrame(wfxFrame);
+}
+
+function mountWeatherFx(canvasEl) {
+  wfx.cv = canvasEl;
+  if (!wfx.cv) return;
+  wfx.ctx = wfx.cv.getContext("2d");
+  wfxResize();
+  window.addEventListener("resize", wfxResize);
+}
+
+function setWeatherFxMode(weather) {
+  let next = null;
+  if (weather?.type === "rain") {
+    next = weather.intensity === "heavy" ? "rain_heavy" : "rain_light";
+  } else if (weather?.type === "fog") {
+    next = "fog";
+  } else if (weather?.type === "snow") {
+    next = "snow";
+  }
+
+  if (next === wfx.mode) return;
+  wfx.mode = next;
+
+  if (!wfx.mode) {
+    if (wfx.raf) {
+      cancelAnimationFrame(wfx.raf);
+      wfx.raf = 0;
+    }
+    if (wfx.ctx) {
+      wfx.ctx.setTransform(wfx.dpr, 0, 0, wfx.dpr, 0, 0);
+      wfx.ctx.clearRect(0, 0, wfx.w, wfx.h);
+    }
+    wfx.drops = [];
+    return;
+  }
+
+  wfxSeedParticles();
+  if (!wfx.raf) {
+    wfx.lastTime = performance.now();
+    wfx.raf = requestAnimationFrame(wfxFrame);
+  }
+}
+
 // ===== src/ui.js =====
 // ============================================================
 // ui.js — весь DOM: панели, модалки (бой/события/город/финал),
 // хроника, тосты, подсказки. Общение с игрой — через game.*,
 // делегирование кликов по data-action.
 // ============================================================
+
+
 
 
 
@@ -21405,6 +21931,7 @@ function createView(game) {
     legend: $("map-legend"),
     endTurn: $("btn-end-turn"),
     time: $("time-stat"),
+    weather: $("weather-stat"),
     battleRoot: $("battle-root"),
     musicBtn: $("btn-music"),
     bagPanel: $("bag-panel"),
@@ -21557,7 +22084,8 @@ function createView(game) {
     if (els.zone && here) {
       const z = here.zone || 1;
       const zc = ZONES[z] || ZONES[1];
-      els.zone.className = `stat zone-z${z}`;
+      els.zone.className = "stat zone";
+      els.zone.style.setProperty("--zone-color", zc.tip?.color || "#9ad182");
       els.zone.innerHTML = `<span class="stat-label">Зона ${z}</span> <b>${esc(zc.name)}</b>`;
     }
 
@@ -21570,6 +22098,24 @@ function createView(game) {
           ? `<span class="night-badge" title="Ночь: обзор 1 гекс, нежить +2 к урону и +1 к скорости">👁️1 · 💀+</span>`
           : "";
       els.time.innerHTML = `${tm.icon} <span class="stat-label">${tm.name}</span> <b>${hh}:00</b>${nightTag}`;
+    }
+
+    if (els.weather) {
+      const wd = getWeatherDescription(s.weather);
+      const clsHeavy = wd.intensity === "heavy" ? " heavy" : "";
+      els.weather.className = `stat weather-${wd.type}${clsHeavy}`;
+      els.weather.innerHTML = `${wd.icon} <b>${esc(wd.label)}</b> <span class="weather-left">${wd.turnsLeft} х.</span>`;
+      els.weather.title = wd.effects.length
+        ? `${wd.label} (ещё ${wd.turnsLeft} х.)\n• ${wd.effects.join("\n• ")}`
+        : `${wd.label} (ещё ${wd.turnsLeft} х.) — без игровых штрафов`;
+    }
+
+    if (s.phase === "combat") {
+      setWeatherFxMode(s.combat?.weather || null);
+    } else if (s.phase === "town") {
+      setWeatherFxMode(null);
+    } else {
+      setWeatherFxMode(s.weather);
     }
 
     if (els.poiBtn) {
@@ -22093,6 +22639,7 @@ function createView(game) {
           <div class="battle-title">${title}</div>
           <div class="battle-round-row">
             <div class="battle-round"></div>
+            <span class="battle-weather hidden"></span>
             <button class="btn small" data-action="combat-speed" title="Переключить скорость анимаций боя (1× / 2×)"></button>
           </div>
           <div class="battle-timeline"></div>
@@ -22458,6 +23005,19 @@ function createView(game) {
 
     els.battleRoot.querySelector(".battle-round").textContent =
       `Раунд ${c.round}`;
+    const bwEl = els.battleRoot.querySelector(".battle-weather");
+    if (bwEl) {
+      if (c.weather && c.weather.type !== "clear") {
+        const wd = getWeatherDescription({ ...c.weather, turnsLeft: 1 });
+        bwEl.textContent = `${wd.icon} ${wd.label}`;
+        bwEl.title = wd.effects.length
+          ? wd.effects.join("\n")
+          : `${wd.label} — атмосферный эффект`;
+        bwEl.classList.remove("hidden");
+      } else {
+        bwEl.classList.add("hidden");
+      }
+    }
     els.battleRoot.querySelector(".battle-timeline").innerHTML =
       timelineHtml(s);
 
@@ -23944,6 +24504,7 @@ function createView(game) {
         <li><b>Движение:</b> 4 ОД на ход. Равнина/лес — 1 ОД, горы/топи — 2 ОД, вода непроходима. За <b>1 Фокус ⚡</b> можно взять +1 ОД прямо с карточки героя.</li>
         <li><b>4 зоны мира:</b> Пограничье (Ур. 1) → Осенние земли (Ур. 2, появляются Кузницы) → Проклятые земли (Ур. 3) → Морозный предел (Ур. 4, Цитадель Лича).</li>
         <li><b>День и ночь:</b> 1 ход = 3 часа. Ночью (20:00–05:00) обзор падает до <b>1 гекса</b>, а нежить получает +2 к урону, +1 к скорости и дальше чует отряд.</li>
+        <li><b>Погода:</b> меняется каждые 1–3 хода. <b>Сильный дождь</b> удорожает влажные низины (+1 ОД) и гасит природный огонь на открытом поле боя; <b>Туман</b> снижает обзор на 1 гекс (минимум 1); <b>Снегопад</b> и <b>лёгкий дождь</b> — атмосферные.</li>
         <li><b>Странствующие отряды:</b> враги ходят по карте и оценивают свою силу против вашей. <b>Зелёное кольцо</b> — слабее (убегают, простой лут), <b>жёлтое</b> — равны, <b>красное</b> — опаснее (преследуют, но дают +40% золота, осколки и повышенный шанс редкого лута и камня).</li>
         <li><b>Точки на карте:</b> 🏰 <b>Город</b> (лавка, ночлег, 🌿 Лекарь с лечением и поручениями, в 2–3 зоне Кузница), 💀 <b>Подземелье</b> (стражи и сундук), 🗿 <b>Святилище</b> (+1 к статам и полный Фокус), 📜 <b>Камень знаний</b> (опыт). Пройденные места отмечены <b>✓</b>.</li>
         <li><b>Привал в пути:</b> ⛺ <b>Походный шатёр</b> (продаётся в городе) тратит ход (≥2 ОД), поднимает павших героев и восстанавливает часть ОЗ и +1 ⚡ прямо на карте.</li>
@@ -24160,7 +24721,7 @@ function createView(game) {
         const zc = ZONES[cell.zone || 1];
         if (zc?.tip)
           parts.push(
-            `<div class="tip-zone ${zc.tip.cls}">${zc.tip.label}</div>`,
+            `<div class="tip-zone" style="--zone-color:${esc(zc.tip.color || "#9ad182")}">${zc.tip.label}</div>`,
           );
       }
       if (cell.poi)
@@ -24198,11 +24759,14 @@ function createView(game) {
           `<div class="tip-patrol ${mood}"><b>${patrol.emoji} ${esc(patrol.name)}</b> (${patrol.enemies.length} вр.)<br>${moodText}<br><span class="tip-patrol-rew">${rewText}</span></div>`,
         );
       }
-      if (cell.terrain !== "water")
+      if (cell.terrain !== "water") {
+        const moveCost = getMovementCost(s, cell);
+        const wDelta = moveCost - t.cost;
+        const wNote = wDelta > 0 ? ` (🌧️ +${wDelta})` : "";
         parts.push(
-          `<div class="tip-sub">${t.name} · цена: ${t.cost} ОД${reach ? ` · дойти за ${reach.cost} ОД` : ""}</div>`,
+          `<div class="tip-sub">${t.name} · цена: ${moveCost} ОД${wNote}${reach ? ` · дойти за ${reach.cost} ОД` : ""}</div>`,
         );
-      else parts.push(`<div class="tip-sub">Непроходимо</div>`);
+      } else parts.push(`<div class="tip-sub">Непроходимо</div>`);
       html = parts.join("");
     }
     els.tip.innerHTML = html;
@@ -25032,6 +25596,118 @@ const TILT = 0.62; // сжатие Y = наклон камеры (1 = вид с�
 // Высоты тайлов и POI — в content/terrains.js (TILE_HEIGHTS, POI_HEIGHT_BONUS).
 const HOVER_LIFT = 7; // подъём тайла под курсором, px
 
+// Реестр декораций по id ландшафта (неизвестный ландшафт просто рисуется без декора).
+const TERRAIN_DECOR = {
+  forest: (r, _ctx, sp, rs, j) => {
+    r.drawPine(sp.x - rs * 0.32 + j * rs * 0.12, sp.y + rs * 0.02, rs * 0.95);
+    r.drawPine(sp.x + rs * 0.3, sp.y + rs * 0.24, rs * 0.68);
+  },
+  autumn_forest: (r, _ctx, sp, rs, j) => {
+    r.drawAutumnTree(
+      sp.x - rs * 0.3 + j * rs * 0.12,
+      sp.y + rs * 0.04,
+      rs * 0.9,
+      j,
+    );
+    r.drawAutumnTree(
+      sp.x + rs * 0.28,
+      sp.y + rs * 0.24,
+      rs * 0.66,
+      (j + 0.37) % 1,
+    );
+  },
+  autumn_mountain: (r, _ctx, sp, rs, j) => r.drawAutumnPeak(sp, rs, j),
+  autumn_swamp: (r, ctx, sp, rs) => {
+    ctx.globalAlpha = 0.9;
+    ctx.font = `${Math.round(rs * 0.48)}px serif`;
+    ctx.fillText("🍄", sp.x + rs * 0.2, sp.y - rs * 0.12);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "rgba(225, 130, 50, 0.65)";
+    ctx.beginPath();
+    ctx.arc(sp.x - rs * 0.22, sp.y + rs * 0.04, 2.2 * r.zoom, 0, Math.PI * 2);
+    ctx.fill();
+  },
+  autumn_plains: (_r, ctx, sp, rs, j) => {
+    if (j <= 0.38) return;
+    ctx.fillStyle =
+      j > 0.7 ? "rgba(215, 100, 42, 0.55)" : "rgba(232, 175, 62, 0.55)";
+    ctx.beginPath();
+    ctx.arc(
+      sp.x + (j - 0.68) * rs * 0.8,
+      sp.y + rs * 0.04,
+      2 * _r.zoom,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  },
+  deadwood: (r, _ctx, sp, rs, j) => {
+    r.drawDeadTree(
+      sp.x - rs * 0.28 + j * rs * 0.12,
+      sp.y + rs * 0.04,
+      rs * 0.85,
+    );
+    r.drawDeadTree(sp.x + rs * 0.28, sp.y + rs * 0.22, rs * 0.62);
+  },
+  mountain: (r, _ctx, sp, rs, j) => r.drawPeak(sp, rs, j),
+  obsidian: (r, _ctx, sp, rs, j) => r.drawObsidianPeak(sp, rs, j),
+  swamp: (_r, ctx, sp, rs) => {
+    ctx.globalAlpha = 0.9;
+    ctx.font = `${Math.round(rs * 0.5)}px serif`;
+    ctx.fillText("🍄", sp.x + rs * 0.2, sp.y - rs * 0.12);
+    ctx.globalAlpha = 1;
+  },
+  blight: (_r, ctx, sp, rs) => {
+    ctx.fillStyle = "rgba(180, 110, 235, 0.75)";
+    ctx.beginPath();
+    ctx.arc(sp.x - rs * 0.18, sp.y - rs * 0.04, rs * 0.11, 0, Math.PI * 2);
+    ctx.arc(sp.x + rs * 0.22, sp.y + rs * 0.1, rs * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+  },
+  ash: (r, ctx, sp, rs, j) => {
+    if (j <= 0.45) return;
+    ctx.fillStyle = "rgba(235, 105, 65, 0.45)";
+    ctx.beginPath();
+    ctx.arc(sp.x + (j - 0.7) * rs * 0.7, sp.y, 1.8 * r.zoom, 0, Math.PI * 2);
+    ctx.fill();
+  },
+  snow_forest: (r, _ctx, sp, rs, j) => {
+    r.drawSnowPine(
+      sp.x - rs * 0.32 + j * rs * 0.12,
+      sp.y + rs * 0.02,
+      rs * 0.95,
+    );
+    r.drawSnowPine(sp.x + rs * 0.3, sp.y + rs * 0.24, rs * 0.68);
+  },
+  snow_mountain: (r, _ctx, sp, rs, j) => r.drawIcePeak(sp, rs, j),
+  frozen_lake: (r, ctx, sp, rs) => {
+    ctx.strokeStyle = "rgba(220, 240, 255, 0.38)";
+    ctx.lineWidth = Math.max(1, 1.1 * r.zoom);
+    ctx.beginPath();
+    ctx.moveTo(sp.x - rs * 0.28, sp.y - rs * 0.06);
+    ctx.lineTo(sp.x - rs * 0.02, sp.y + rs * 0.04);
+    ctx.lineTo(sp.x + rs * 0.24, sp.y - rs * 0.04);
+    ctx.moveTo(sp.x - rs * 0.02, sp.y + rs * 0.04);
+    ctx.lineTo(sp.x + rs * 0.12, sp.y + rs * 0.18);
+    ctx.stroke();
+  },
+  snow_plains: (_r, ctx, sp, rs, j) => {
+    if (j <= 0.42) return;
+    ctx.fillStyle = "rgba(235, 245, 255, 0.45)";
+    ctx.beginPath();
+    ctx.ellipse(
+      sp.x + (j - 0.7) * rs * 0.75,
+      sp.y + rs * 0.02,
+      rs * 0.18,
+      rs * 0.07,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  },
+};
+
 function hash2(q, r) {
   let h = (q * 374761393 + r * 668265263) | 0;
   h = ((h ^ (h >> 13)) * 1274126177) | 0;
@@ -25564,18 +26240,12 @@ class MapRenderer {
       ctx.fill();
     }
 
-    // светлячки над лесами и топями
+    // светлячки над ландшафтами, у которых задано поле wisp в content/terrains.js
     let count = 0;
     for (const cell of order) {
       if (count >= 14) break;
-      const isZ1Wisp = cell.terrain === "forest" || cell.terrain === "swamp";
-      const isZ2Wisp =
-        cell.terrain === "autumn_forest" || cell.terrain === "autumn_swamp";
-      const isZ3Wisp = cell.terrain === "deadwood" || cell.terrain === "blight";
-      const isZ4Wisp =
-        cell.terrain === "snow_forest" || cell.terrain === "frozen_lake";
-      if (!cell.seen || (!isZ1Wisp && !isZ2Wisp && !isZ3Wisp && !isZ4Wisp))
-        continue;
+      const wisp = TERRAINS[cell.terrain]?.wisp;
+      if (!cell.seen || !wisp) continue;
       const h = hash2(cell.q, cell.r);
       const wp = hexToPixel(cell.q, cell.r, this.size);
       const fx = wp.x + Math.sin(time / 1300 + h * 40) * this.size * 0.55;
@@ -25586,13 +26256,7 @@ class MapRenderer {
         (0.25 + 0.45 * Math.max(0, Math.sin(time / 300 + h * 80))) * nightness;
       ctx.beginPath();
       ctx.arc(sp.x, sp.y, 1.7 * this.zoom, 0, Math.PI * 2);
-      ctx.fillStyle = isZ4Wisp
-        ? `rgba(180,225,255,${a.toFixed(3)})`
-        : isZ3Wisp
-          ? `rgba(210,120,255,${a.toFixed(3)})`
-          : isZ2Wisp
-            ? `rgba(255,175,75,${a.toFixed(3)})`
-            : `rgba(190,230,120,${a.toFixed(3)})`;
+      ctx.fillStyle = wisp.replace("%s", a.toFixed(3));
       ctx.fill();
       count++;
     }
@@ -25648,122 +26312,9 @@ class MapRenderer {
       ctx.stroke();
     }
 
-    // декор: сосны, осенние рощи, мёртвые деревья, горные/ржавые/обсидиановые пики
-    if (cell.terrain === "forest") {
-      this.drawPine(
-        sp.x - rs * 0.32 + jitter * rs * 0.12,
-        sp.y + rs * 0.02,
-        rs * 0.95,
-      );
-      this.drawPine(sp.x + rs * 0.3, sp.y + rs * 0.24, rs * 0.68);
-    } else if (cell.terrain === "autumn_forest") {
-      this.drawAutumnTree(
-        sp.x - rs * 0.3 + jitter * rs * 0.12,
-        sp.y + rs * 0.04,
-        rs * 0.9,
-        jitter,
-      );
-      this.drawAutumnTree(
-        sp.x + rs * 0.28,
-        sp.y + rs * 0.24,
-        rs * 0.66,
-        (jitter + 0.37) % 1,
-      );
-    } else if (cell.terrain === "autumn_mountain") {
-      this.drawAutumnPeak(sp, rs, jitter);
-    } else if (cell.terrain === "autumn_swamp") {
-      ctx.globalAlpha = 0.9;
-      ctx.font = `${Math.round(rs * 0.48)}px serif`;
-      ctx.fillText("🍄", sp.x + rs * 0.2, sp.y - rs * 0.12);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = "rgba(225, 130, 50, 0.65)";
-      ctx.beginPath();
-      ctx.arc(
-        sp.x - rs * 0.22,
-        sp.y + rs * 0.04,
-        2.2 * this.zoom,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-    } else if (cell.terrain === "autumn_plains" && jitter > 0.38) {
-      ctx.fillStyle =
-        jitter > 0.7 ? "rgba(215, 100, 42, 0.55)" : "rgba(232, 175, 62, 0.55)";
-      ctx.beginPath();
-      ctx.arc(
-        sp.x + (jitter - 0.68) * rs * 0.8,
-        sp.y + rs * 0.04,
-        2 * this.zoom,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-    } else if (cell.terrain === "deadwood") {
-      this.drawDeadTree(
-        sp.x - rs * 0.28 + jitter * rs * 0.12,
-        sp.y + rs * 0.04,
-        rs * 0.85,
-      );
-      this.drawDeadTree(sp.x + rs * 0.28, sp.y + rs * 0.22, rs * 0.62);
-    } else if (cell.terrain === "mountain") {
-      this.drawPeak(sp, rs, jitter);
-    } else if (cell.terrain === "obsidian") {
-      this.drawObsidianPeak(sp, rs, jitter);
-    } else if (cell.terrain === "swamp") {
-      ctx.globalAlpha = 0.9;
-      ctx.font = `${Math.round(rs * 0.5)}px serif`;
-      ctx.fillText("🍄", sp.x + rs * 0.2, sp.y - rs * 0.12);
-      ctx.globalAlpha = 1;
-    } else if (cell.terrain === "blight") {
-      ctx.fillStyle = "rgba(180, 110, 235, 0.75)";
-      ctx.beginPath();
-      ctx.arc(sp.x - rs * 0.18, sp.y - rs * 0.04, rs * 0.11, 0, Math.PI * 2);
-      ctx.arc(sp.x + rs * 0.22, sp.y + rs * 0.1, rs * 0.08, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (cell.terrain === "ash" && jitter > 0.45) {
-      ctx.fillStyle = "rgba(235, 105, 65, 0.45)";
-      ctx.beginPath();
-      ctx.arc(
-        sp.x + (jitter - 0.7) * rs * 0.7,
-        sp.y,
-        1.8 * this.zoom,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-    } else if (cell.terrain === "snow_forest") {
-      this.drawSnowPine(
-        sp.x - rs * 0.32 + jitter * rs * 0.12,
-        sp.y + rs * 0.02,
-        rs * 0.95,
-      );
-      this.drawSnowPine(sp.x + rs * 0.3, sp.y + rs * 0.24, rs * 0.68);
-    } else if (cell.terrain === "snow_mountain") {
-      this.drawIcePeak(sp, rs, jitter);
-    } else if (cell.terrain === "frozen_lake") {
-      ctx.strokeStyle = "rgba(220, 240, 255, 0.38)";
-      ctx.lineWidth = Math.max(1, 1.1 * this.zoom);
-      ctx.beginPath();
-      ctx.moveTo(sp.x - rs * 0.28, sp.y - rs * 0.06);
-      ctx.lineTo(sp.x - rs * 0.02, sp.y + rs * 0.04);
-      ctx.lineTo(sp.x + rs * 0.24, sp.y - rs * 0.04);
-      ctx.moveTo(sp.x - rs * 0.02, sp.y + rs * 0.04);
-      ctx.lineTo(sp.x + rs * 0.12, sp.y + rs * 0.18);
-      ctx.stroke();
-    } else if (cell.terrain === "snow_plains" && jitter > 0.42) {
-      ctx.fillStyle = "rgba(235, 245, 255, 0.45)";
-      ctx.beginPath();
-      ctx.ellipse(
-        sp.x + (jitter - 0.7) * rs * 0.75,
-        sp.y + rs * 0.02,
-        rs * 0.18,
-        rs * 0.07,
-        0,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-    }
+    // декор: реестр TERRAIN_DECOR (неизвестный ландшафт рисуется без декора)
+    const decorFn = TERRAIN_DECOR[cell.terrain];
+    if (decorFn) decorFn(this, ctx, sp, rs, jitter);
 
     // точка интереса: тень + emoji-спрайт «стоя» на тайле
     if (cell.poi) {
@@ -26207,9 +26758,102 @@ function validateContent() {
         E(`ZONES[${z}].terrainMap: базового ландшафта "${base}" нет`);
       if (!TERRAINS[t])
         E(`ZONES[${z}].terrainMap: целевого ландшафта "${t}" нет`);
+      if (TERRAINS[t] && !TILE_HEIGHTS[t])
+        E(`ZONES[${z}].terrainMap: у "${t}" нет высоты в TILE_HEIGHTS`);
+      if (TERRAINS[t] && !BATTLE_PALETTES[t])
+        E(`ZONES[${z}].terrainMap: у "${t}" нет палитры в BATTLE_PALETTES`);
     }
     if (cfg.poiTerrain && !TERRAINS[cfg.poiTerrain])
       E(`ZONES[${z}].poiTerrain "${cfg.poiTerrain}" не найден в TERRAINS`);
+
+    // Патрули зоны
+    if (!Array.isArray(cfg.patrols) || !cfg.patrols.length) {
+      E(`ZONES[${z}].patrols: пустой список патрулей`);
+    } else {
+      for (const p of cfg.patrols) {
+        if (!Array.isArray(p.enemies) || !p.enemies.length) {
+          E(`ZONES[${z}].patrols «${p.name}»: пустой состав врагов`);
+          continue;
+        }
+        for (const eid of p.enemies) {
+          if (!ENEMIES[eid])
+            E(`ZONES[${z}].patrols «${p.name}»: неизвестный враг "${eid}"`);
+        }
+      }
+    }
+
+    // Города, лут, лавка и приветствие при входе
+    if (!cfg.towns || !isNum(cfg.towns.count) || cfg.towns.count < 0)
+      E(`ZONES[${z}].towns.count не задан или отрицателен`);
+    if (
+      !cfg.loot ||
+      !isNum(cfg.loot.gear) ||
+      !isNum(cfg.loot.gem) ||
+      !RARITY_IDS.includes(cfg.loot.minRarity) ||
+      !RARITY_IDS.includes(cfg.loot.highRarity)
+    ) {
+      E(`ZONES[${z}].loot: неполный или содержит неизвестную редкость`);
+    }
+    if (
+      !cfg.shop ||
+      !isNum(cfg.shop.tierBonus) ||
+      !RARITY_IDS.includes(cfg.shop.baseRarity) ||
+      !RARITY_IDS.includes(cfg.shop.topRarity)
+    ) {
+      E(`ZONES[${z}].shop: неполный или содержит неизвестную редкость`);
+    }
+    if (Number(z) > 1 && !cfg.entry?.log)
+      E(`ZONES[${z}].entry: нет текста при первом входе в зону`);
+    if (!cfg.tip?.color)
+      E(`ZONES[${z}].tip.color не задан (CSS-переменная --zone-color)`);
+    if (cfg.weatherProfile?.weights) {
+      const ws = Object.entries(cfg.weatherProfile.weights);
+      if (!ws.length) E(`ZONES[${z}].weatherProfile.weights пуст`);
+      let sum = 0;
+      for (const [wt, w] of ws) {
+        if (!WEATHER[wt])
+          E(`ZONES[${z}].weatherProfile: неизвестная погода "${wt}"`);
+        if (!isNum(w) || w < 0)
+          E(`ZONES[${z}].weatherProfile.${wt} не неотрицательное число`);
+        else sum += w;
+      }
+      if (sum <= 0)
+        E(`ZONES[${z}].weatherProfile.weights: сумма весов должна быть > 0`);
+    }
+  }
+
+  // Проверка реестра погоды и базовых весов
+  for (const [wt, def] of Object.entries(WEATHER)) {
+    if (!def.name || !def.icon) E(`WEATHER.${wt}: нет name/icon`);
+    if (!isPair(def.duration) || def.duration[0] < 1)
+      E(`WEATHER.${wt}: duration не пара [min>=1, max]`);
+    if (!def.effects || typeof def.effects !== "object")
+      E(`WEATHER.${wt}: нет объекта effects`);
+  }
+  if (!WEATHER[WEATHER_CONFIG.initialType])
+    E(
+      `WEATHER_CONFIG.initialType "${WEATHER_CONFIG.initialType}" не в WEATHER`,
+    );
+  for (const [wt, w] of Object.entries(DEFAULT_WEATHER_WEIGHTS)) {
+    if (!WEATHER[wt]) E(`DEFAULT_WEATHER_WEIGHTS: неизвестная погода "${wt}"`);
+    if (!isNum(w) || w < 0)
+      E(`DEFAULT_WEATHER_WEIGHTS.${wt} не неотрицательное число`);
+  }
+
+  // Проверка запаса названий городов и ширины карты под число зон
+  const extraTowns = ZONE_IDS.reduce(
+    (s, z) => s + (ZONES[z]?.towns?.count || 0),
+    0,
+  );
+  if (TOWN_NAMES.length < 1 + extraTowns) {
+    E(
+      `TOWN_NAMES: нужно минимум ${1 + extraTowns} названий (1 старт + ${extraTowns} в зонах), сейчас ${TOWN_NAMES.length}`,
+    );
+  }
+  if (MAP_RADIUS < 4 * ZONE_IDS.length) {
+    E(
+      `MAP_RADIUS=${MAP_RADIUS} < ${4 * ZONE_IDS.length} — зоны будут слишком узкими`,
+    );
   }
 
   // --- 2. Карточки врагов и их поведение ---
@@ -26466,14 +27110,9 @@ function validateContent() {
     });
   }
 
-  // --- 9. Баланс: ссылки босс-пати и городов ---
+  // --- 9. Баланс: ссылки босс-пати ---
   for (const id of BAL.bossParty ?? [])
     if (!ENEMIES[id]) E(`BAL.bossParty: неизвестный враг "${id}"`);
-  for (const z of Object.keys(BAL.townTierBonus ?? {}))
-    if (!ZONES[z]) E(`BAL.townTierBonus: зоны "${z}" нет в ZONES`);
-  for (const [z, p] of Object.entries(BAL.gearDrop ?? {}))
-    if (isNum(z) && Number(z) > MAX_ZONE)
-      E(`BAL.gearDrop.${z}: зоны не существует — шанс недостижим`);
 
   // --- 10. Рендер: высоты, палитры и пулы боевых клеток ---
   for (const t of Object.keys(TERRAINS))
@@ -26490,6 +27129,9 @@ function validateContent() {
   }
   for (const t of SAFE_HERO_TILES)
     if (!TILE_META[t]) E(`SAFE_HERO_TILES: типа клетки "${t}" нет в TILE_META`);
+  for (const [tid, tm] of Object.entries(TILE_META))
+    if (!tm.cls || typeof tm.cls !== "string")
+      E(`TILE_META.${tid}: пустое поле cls`);
 
   // --- 11. Поручения и квестодатели ---
   if (!Array.isArray(QUEST_GIVERS) || !QUEST_GIVERS.length) {
@@ -26527,6 +27169,7 @@ function validateContent() {
 
 
 
+
 const params = new URLSearchParams(location.search);
 const seed = params.get("seed") || randomSeed();
 
@@ -26537,14 +27180,45 @@ game.view = view;
 const canvas = document.getElementById("map-canvas");
 view.renderer = new MapRenderer(canvas, game);
 
+mountWeatherFx(document.getElementById("weather-canvas"));
+
 const mapShader = document.getElementById("map-shader");
 mountFogShader(mapShader, () => {
   const p = dayPhase(game.state);
   const z = currentZone(game.state);
   const fog = (ZONES[z] || ZONES[1]).fog;
-  if (p === "night") return fog.night;
-  if (p === "dusk" || p === "dawn") return fog.dusk;
-  return fog.day;
+  const base =
+    p === "night"
+      ? fog.night
+      : p === "dusk" || p === "dawn"
+        ? fog.dusk
+        : fog.day;
+  const w = game.state.weather;
+  // Возвращаем новый объект, чтобы не мутировать палитру внутри ZONES
+  if (!w || w.type === "clear") return base;
+  if (w.type === "fog") {
+    return {
+      a: [0.5, 0.56, 0.64],
+      b: [0.38, 0.44, 0.52],
+      strength: Math.min(0.62, base.strength + 0.2),
+    };
+  }
+  if (w.type === "rain") {
+    const boost = w.intensity === "heavy" ? 0.12 : 0.05;
+    return {
+      a: [0.16, 0.26, 0.4],
+      b: [0.12, 0.18, 0.3],
+      strength: Math.min(0.55, base.strength + boost),
+    };
+  }
+  if (w.type === "snow") {
+    return {
+      a: base.a,
+      b: [0.45, 0.58, 0.74],
+      strength: Math.min(0.55, base.strength + 0.08),
+    };
+  }
+  return base;
 });
 
 view.refresh();

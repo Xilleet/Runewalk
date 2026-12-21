@@ -592,6 +592,7 @@ export function startCombat(state, enemyIds, opts = {}) {
     dungeonKey: opts.dungeonKey || null,
     patrolId: opts.patrolId || null,
     patrolReward: opts.patrolReward || null,
+    weather: opts.weather || null,
     tiles: null,
     pendingTileFx: [],
     log: [],
@@ -603,6 +604,7 @@ export function startCombat(state, enemyIds, opts = {}) {
     state.rng,
     state.party,
     enemies,
+    state.combat.weather,
   );
   buildOrder(state);
   state.phase = "combat";

@@ -47,6 +47,7 @@ export const ZONES = {
     ],
     loot: { gear: 0.35, gem: 0.15, minRarity: "common", highRarity: "rare" },
     shop: { tierBonus: 0, baseRarity: "uncommon", topRarity: "rare" },
+    weatherProfile: { weights: { clear: 55, rain: 30, fog: 15 } },
     music: { explore: "explore", combat: "combat" },
     mapParticles: null,
     hasForge: false,
@@ -74,7 +75,7 @@ export const ZONES = {
     tier: { min: 2, max: 3, bonus: 0 },
     ambush: { lateTier: 3, earlyCount: [2, 2], lateCount: [2, 2] },
     dungeonCount: [2, 3],
-    patrolLimit: 3,
+    patrolLimit: 4,
     towns: { count: 2 },
     patrols: [
       { name: "Гон вепрей", emoji: "🐗", enemies: ["boar", "boar", "crow"] },
@@ -101,6 +102,7 @@ export const ZONES = {
     ],
     loot: { gear: 0.45, gem: 0.25, minRarity: "uncommon", highRarity: "rare" },
     shop: { tierBonus: 1, baseRarity: "rare", topRarity: "rare" },
+    weatherProfile: { weights: { clear: 40, rain: 40, fog: 20 } },
     music: { explore: "explore_autumn", combat: "combat_autumn" },
     mapParticles: "leaves",
     hasForge: true,
@@ -133,7 +135,7 @@ export const ZONES = {
     tier: { min: 3, max: 4, bonus: 1 },
     ambush: { lateTier: 4, earlyCount: [2, 3], lateCount: [2, 3] },
     dungeonCount: [3, 3],
-    patrolLimit: 2,
+    patrolLimit: 5,
     towns: { count: 1 },
     patrols: [
       {
@@ -165,6 +167,7 @@ export const ZONES = {
       guaranteedGem: true,
     },
     shop: { tierBonus: 2, baseRarity: "rare", topRarity: "epic" },
+    weatherProfile: { weights: { clear: 40, fog: 35, rain: 25 } },
     music: { explore: "explore2", combat: "combat" },
     mapParticles: "ash",
     hasForge: true,
@@ -204,7 +207,7 @@ export const ZONES = {
     tier: { min: 4, max: 5, bonus: 1 },
     ambush: { lateTier: 5, earlyCount: [2, 3], lateCount: [3, 3] },
     dungeonCount: [3, 3],
-    patrolLimit: 2,
+    patrolLimit: 6,
     towns: { count: 1, awayFromBoss: 3 },
     patrols: [
       {
@@ -236,6 +239,7 @@ export const ZONES = {
       guaranteedGem: true,
     },
     shop: { tierBonus: 3, baseRarity: "rare", topRarity: "epic" },
+    weatherProfile: { weights: { clear: 35, snow: 45, fog: 20 } },
     music: { explore: "explore2", combat: "combat" },
     mapParticles: "snow",
     hasForge: true,

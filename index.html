@@ -18,6 +18,7 @@
     <div class="stat" title="Золото отряда"><span class="stat-label">Золото</span> <b id="gold-num" class="gold">0</b></div>
     <div class="stat" id="zone-stat" title="Текущий регион королевства"></div>
     <div class="stat" id="time-stat" title="Время суток: ночью видимость падает до 1 гекса, нежить сильнее и дальше чует отряд"></div>
+    <div class="stat" id="weather-stat" title="Текущая погода"></div>
     <div class="stat" title="Угроза растёт каждый ход: патрули становятся агрессивнее, дальше чуют отряд и чаще выходят из подземелий"><span class="stat-label">Угроза</span> <b id="threat-num" class="threat">0</b>&nbsp;💀</div>
     <div class="stat seed" title="Сид генерации мира"><span class="stat-label">Сид</span> <span id="seed-label"></span></div>
   </div>
@@ -65,6 +66,7 @@
 </main>
 
 <div id="particles-layer"></div>
+<canvas id="weather-canvas"></canvas>
 <div id="battle-root" class="hidden"></div>
 <div id="modal-root" class="hidden"><div id="modal-box"></div></div>
 <div id="dice3d-overlay" class="dice3d-hidden"><div id="dice3d-box"></div></div>

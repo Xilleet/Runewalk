@@ -50,3 +50,4 @@ export {
   CONTRACT_TEMPLATES,
   MAX_ACTIVE_CONTRACTS,
 } from "./contracts.js";
+export { WEATHER, WEATHER_CONFIG, DEFAULT_WEATHER_WEIGHTS } from "./weather.js";

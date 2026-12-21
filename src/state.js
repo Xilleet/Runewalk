@@ -19,6 +19,11 @@ import {
 import { sfx } from "./sfx.js";
 import { syncLootUid } from "./loot.js";
 import { generateMap } from "./mapgen.js";
+import {
+  createInitialWeather,
+  normalizeWeather,
+  getWeatherVisionModifier,
+} from "./weather.js";
 import { SAVE_KEY, SAVE_VERSION, MIN_SAVE_VERSION } from "./version.js";
 
 export { SAVE_KEY };
@@ -42,7 +47,8 @@ export function isNight(state) {
 }
 
 export function visionRadius(state) {
-  return isNight(state) ? 1 : VISION_RADIUS;
+  const base = isNight(state) ? 1 : VISION_RADIUS;
+  return Math.max(1, base + getWeatherVisionModifier(state));
 }
 
 export function makeHero(classId, rng, idx) {
@@ -109,6 +115,7 @@ export function newGameState(
     pendingEvent: null,
     townKey: null,
     threat: 0,
+    weather: createInitialWeather(),
     bossEmpowered: false,
     enteredZones: new Set(),
     log: [],
@@ -234,6 +241,7 @@ export function deserializeState(json) {
   state.stash = state.stash || [];
   if (!Array.isArray(state.contracts)) state.contracts = [];
   if (!Array.isArray(state.patrols)) state.patrols = [];
+  state.weather = normalizeWeather(raw.weather);
   if (state.shards === undefined) state.shards = 0;
   if (!Array.isArray(state.gems)) state.gems = [];
   const entered = new Set(state.enteredZones || []);

@@ -56,6 +56,14 @@ const {
   threatPressure,
   maybeRespawnPatrol,
 } = await import("./src/patrols.js");
+const {
+  advanceWeather,
+  normalizeWeather,
+  getMovementCost,
+  getWeatherCombatSnapshot,
+} = await import("./src/weather.js");
+const { generateBattlefield } = await import("./src/battlefield.js");
+const { visionRadius } = await import("./src/state.js");
 const { validateContent } = await import("./src/validate.js");
 const { Game } = await import("./src/game.js");
 const { sfx } = await import("./src/sfx.js");
@@ -440,7 +448,7 @@ function simulate(seed, policy) {
       const path = g.pathTo(...bestK.split(",").map(Number));
       for (const k of path) {
         const cell = st.map.cells.get(k);
-        st.ap -= TERRAINS[cell.terrain].cost;
+        st.ap -= getMovementCost(st, cell);
         const [cq, cr] = k.split(",").map(Number);
         st.pos = { q: cq, r: cr };
         revealAround(st);
@@ -471,6 +479,98 @@ for (let i = 0; i < 20; i++) {
   }
 }
 console.log("Авто-походы (20 сидов):", JSON.stringify(results));
+
+// ---------- 9. Погода ----------
+{
+  const a = newGameState("weather-seed");
+  const b = newGameState("weather-seed");
+  check("стартовая погода clear", a.weather.type === "clear");
+
+  const rngBefore = a.rng.s;
+  const seqA = [];
+  const seqB = [];
+  for (let i = 0; i < 20; i++) {
+    a.turn++;
+    b.turn++;
+    const prevType = a.weather.type;
+    const chA = advanceWeather(a);
+    advanceWeather(b);
+    if (chA.changed) {
+      check("погода не повторяется подряд", a.weather.type !== prevType);
+    }
+    seqA.push(
+      `${a.weather.type}:${a.weather.intensity}:${a.weather.turnsLeft}`,
+    );
+    seqB.push(
+      `${b.weather.type}:${b.weather.intensity}:${b.weather.turnsLeft}`,
+    );
+  }
+  check("погода детерминирована по seed", seqA.join("|") === seqB.join("|"));
+  check("погода не расходует state.rng", a.rng.s === rngBefore);
+
+  // Нормализация повреждённого / отсутствующего значения
+  check(
+    "битая погода -> clear",
+    normalizeWeather({ type: "meteor" }).type === "clear",
+  );
+  check("пустая погода -> clear", normalizeWeather(undefined).type === "clear");
+
+  // Старый сейв без поля weather
+  const rawSave = JSON.parse(serializeState(a));
+  delete rawSave.weather;
+  const loaded = deserializeState(JSON.stringify(rawSave));
+  check("старый сейв восстанавливает clear", loaded.weather.type === "clear");
+
+  // Стоимость перемещения: сильный дождь +1 только на влажных низинах, вода непроходима
+  a.weather = { type: "rain", intensity: "heavy", turnsLeft: 2 };
+  const wetCell = { terrain: "plains", elev: 0.3, moist: 0.8 };
+  const dryCell = { terrain: "plains", elev: 0.7, moist: 0.2 };
+  const waterCell = { terrain: "water", elev: 0.1, moist: 0.9 };
+  check(
+    "сильный дождь +1 на влажной низине",
+    getMovementCost(a, wetCell) === 2,
+  );
+  check(
+    "сильный дождь не меняет сухую клетку",
+    getMovementCost(a, dryCell) === 1,
+  );
+  check(
+    "вода остаётся непроходимой",
+    getMovementCost(a, waterCell) === Infinity,
+  );
+  a.weather = { type: "rain", intensity: "light", turnsLeft: 2 };
+  check("лёгкий дождь не меняет стоимость", getMovementCost(a, wetCell) === 1);
+
+  // Обзор: туман −1, минимум 1 даже ночью
+  a.weather = { type: "fog", intensity: "normal", turnsLeft: 2 };
+  a.turn = 1; // день (08:00), базовый обзор 2
+  check("туман днём снижает обзор до 1", visionRadius(a) === 1);
+  a.turn = 5; // ночь (20:00), базовый обзор 1
+  check("туман ночью не ниже 1", visionRadius(a) === 1);
+
+  // Снимок погоды для боя и подавление природного огня
+  a.weather = { type: "rain", intensity: "heavy", turnsLeft: 2 };
+  check(
+    "подземелье без погоды",
+    getWeatherCombatSnapshot(a, { dungeonKey: "0,0" }) === null,
+  );
+  check(
+    "босс без погоды",
+    getWeatherCombatSnapshot(a, { boss: true }) === null,
+  );
+  const snap = getWeatherCombatSnapshot(a, {});
+  check(
+    "наружный бой получает снимок дождя",
+    snap?.suppressNaturalFire === true,
+  );
+  let hasNaturalFire = false;
+  for (let i = 0; i < 20; i++) {
+    const bf = generateBattlefield("ash", makeRng("bf-" + i), [], [], snap);
+    if (Object.values(bf.enemy).some((t) => t.type === "fire"))
+      hasNaturalFire = true;
+  }
+  check("сильный дождь подавляет природный огонь", !hasNaturalFire);
+}
 
 // ---------- итог ----------
 console.log(`\nИтог: ${passed} проверок пройдено, ${failed} провалено.`);

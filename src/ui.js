@@ -68,6 +68,8 @@ import { roll3dDice, hide3dDice, skip3dDice } from "./dice3d.js";
 import { getTileAt, getTileMods, battlefieldSig } from "./battlefield.js";
 import { hexNeighbors, hexKey, hexDist } from "./hex.js";
 import { patrolAt, patrolMood, rewardTierForMood } from "./patrols.js";
+import { getWeatherDescription, getMovementCost } from "./weather.js";
+import { setWeatherFxMode } from "./weatherFx.js";
 import {
   salvageValue,
   upgradeCost,
@@ -125,6 +127,7 @@ export function createView(game) {
     legend: $("map-legend"),
     endTurn: $("btn-end-turn"),
     time: $("time-stat"),
+    weather: $("weather-stat"),
     battleRoot: $("battle-root"),
     musicBtn: $("btn-music"),
     bagPanel: $("bag-panel"),
@@ -291,6 +294,24 @@ export function createView(game) {
           ? `<span class="night-badge" title="Ночь: обзор 1 гекс, нежить +2 к урону и +1 к скорости">👁️1 · 💀+</span>`
           : "";
       els.time.innerHTML = `${tm.icon} <span class="stat-label">${tm.name}</span> <b>${hh}:00</b>${nightTag}`;
+    }
+
+    if (els.weather) {
+      const wd = getWeatherDescription(s.weather);
+      const clsHeavy = wd.intensity === "heavy" ? " heavy" : "";
+      els.weather.className = `stat weather-${wd.type}${clsHeavy}`;
+      els.weather.innerHTML = `${wd.icon} <b>${esc(wd.label)}</b> <span class="weather-left">${wd.turnsLeft} х.</span>`;
+      els.weather.title = wd.effects.length
+        ? `${wd.label} (ещё ${wd.turnsLeft} х.)\n• ${wd.effects.join("\n• ")}`
+        : `${wd.label} (ещё ${wd.turnsLeft} х.) — без игровых штрафов`;
+    }
+
+    if (s.phase === "combat") {
+      setWeatherFxMode(s.combat?.weather || null);
+    } else if (s.phase === "town") {
+      setWeatherFxMode(null);
+    } else {
+      setWeatherFxMode(s.weather);
     }
 
     if (els.poiBtn) {
@@ -814,6 +835,7 @@ export function createView(game) {
           <div class="battle-title">${title}</div>
           <div class="battle-round-row">
             <div class="battle-round"></div>
+            <span class="battle-weather hidden"></span>
             <button class="btn small" data-action="combat-speed" title="Переключить скорость анимаций боя (1× / 2×)"></button>
           </div>
           <div class="battle-timeline"></div>
@@ -1179,6 +1201,19 @@ export function createView(game) {
 
     els.battleRoot.querySelector(".battle-round").textContent =
       `Раунд ${c.round}`;
+    const bwEl = els.battleRoot.querySelector(".battle-weather");
+    if (bwEl) {
+      if (c.weather && c.weather.type !== "clear") {
+        const wd = getWeatherDescription({ ...c.weather, turnsLeft: 1 });
+        bwEl.textContent = `${wd.icon} ${wd.label}`;
+        bwEl.title = wd.effects.length
+          ? wd.effects.join("\n")
+          : `${wd.label} — атмосферный эффект`;
+        bwEl.classList.remove("hidden");
+      } else {
+        bwEl.classList.add("hidden");
+      }
+    }
     els.battleRoot.querySelector(".battle-timeline").innerHTML =
       timelineHtml(s);
 
@@ -2665,6 +2700,7 @@ export function createView(game) {
         <li><b>Движение:</b> 4 ОД на ход. Равнина/лес — 1 ОД, горы/топи — 2 ОД, вода непроходима. За <b>1 Фокус ⚡</b> можно взять +1 ОД прямо с карточки героя.</li>
         <li><b>4 зоны мира:</b> Пограничье (Ур. 1) → Осенние земли (Ур. 2, появляются Кузницы) → Проклятые земли (Ур. 3) → Морозный предел (Ур. 4, Цитадель Лича).</li>
         <li><b>День и ночь:</b> 1 ход = 3 часа. Ночью (20:00–05:00) обзор падает до <b>1 гекса</b>, а нежить получает +2 к урону, +1 к скорости и дальше чует отряд.</li>
+        <li><b>Погода:</b> меняется каждые 1–3 хода. <b>Сильный дождь</b> удорожает влажные низины (+1 ОД) и гасит природный огонь на открытом поле боя; <b>Туман</b> снижает обзор на 1 гекс (минимум 1); <b>Снегопад</b> и <b>лёгкий дождь</b> — атмосферные.</li>
         <li><b>Странствующие отряды:</b> враги ходят по карте и оценивают свою силу против вашей. <b>Зелёное кольцо</b> — слабее (убегают, простой лут), <b>жёлтое</b> — равны, <b>красное</b> — опаснее (преследуют, но дают +40% золота, осколки и повышенный шанс редкого лута и камня).</li>
         <li><b>Точки на карте:</b> 🏰 <b>Город</b> (лавка, ночлег, 🌿 Лекарь с лечением и поручениями, в 2–3 зоне Кузница), 💀 <b>Подземелье</b> (стражи и сундук), 🗿 <b>Святилище</b> (+1 к статам и полный Фокус), 📜 <b>Камень знаний</b> (опыт). Пройденные места отмечены <b>✓</b>.</li>
         <li><b>Привал в пути:</b> ⛺ <b>Походный шатёр</b> (продаётся в городе) тратит ход (≥2 ОД), поднимает павших героев и восстанавливает часть ОЗ и +1 ⚡ прямо на карте.</li>
@@ -2919,11 +2955,14 @@ export function createView(game) {
           `<div class="tip-patrol ${mood}"><b>${patrol.emoji} ${esc(patrol.name)}</b> (${patrol.enemies.length} вр.)<br>${moodText}<br><span class="tip-patrol-rew">${rewText}</span></div>`,
         );
       }
-      if (cell.terrain !== "water")
+      if (cell.terrain !== "water") {
+        const moveCost = getMovementCost(s, cell);
+        const wDelta = moveCost - t.cost;
+        const wNote = wDelta > 0 ? ` (🌧️ +${wDelta})` : "";
         parts.push(
-          `<div class="tip-sub">${t.name} · цена: ${t.cost} ОД${reach ? ` · дойти за ${reach.cost} ОД` : ""}</div>`,
+          `<div class="tip-sub">${t.name} · цена: ${moveCost} ОД${wNote}${reach ? ` · дойти за ${reach.cost} ОД` : ""}</div>`,
         );
-      else parts.push(`<div class="tip-sub">Непроходимо</div>`);
+      } else parts.push(`<div class="tip-sub">Непроходимо</div>`);
       html = parts.join("");
     }
     els.tip.innerHTML = html;

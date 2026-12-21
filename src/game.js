@@ -88,6 +88,11 @@ import {
   removePatrol,
   onPatrolFled,
 } from "./patrols.js";
+import {
+  advanceWeather,
+  getMovementCost,
+  getWeatherCombatSnapshot,
+} from "./weather.js";
 import { sfx } from "./sfx.js";
 
 export class Game {
@@ -149,7 +154,7 @@ export class Game {
       for (const [nq, nr] of hexNeighbors(q, r)) {
         const cell = cellAt(s, nq, nr);
         if (!cell || cell.terrain === "water") continue;
-        const nd = d + TERRAINS[cell.terrain].cost;
+        const nd = d + getMovementCost(s, cell);
         if (nd > s.ap) continue;
         const nk = hexKey(nq, nr);
         if (nd < (dist.get(nk) ?? Infinity)) {
@@ -206,7 +211,7 @@ export class Game {
     const step = (i) => {
       const [cq, cr] = path[i].split(",").map(Number);
       const cell = cellAt(s, cq, cr);
-      s.ap -= TERRAINS[cell.terrain].cost;
+      s.ap -= getMovementCost(s, cell);
       s.pos = { q: cq, r: cr };
       s.stats.steps++;
       sfx.step();
@@ -338,6 +343,8 @@ export class Game {
     s.ap = AP_PER_TURN;
     s.threat++;
     const expired = onTurnAdvance(s);
+    const wChange = advanceWeather(s);
+    if (wChange?.text) addLog(s, wChange.text, wChange.tone || "system");
     revealAround(s);
     if (expired.length) {
       this.toast(`⏳ Истёк срок поручения «${expired[0].title}».`);
@@ -375,7 +382,8 @@ export class Game {
         : cell
           ? cell.terrain
           : "plains";
-    startCombat(this.state, enemyIds, { ...opts, biome });
+    const weather = getWeatherCombatSnapshot(this.state, opts);
+    startCombat(this.state, enemyIds, { ...opts, biome, weather });
     this.refresh();
     this.scheduleEnemy();
   }

@@ -16,6 +16,9 @@ import {
   MAX_ZONE,
   TOWN_NAMES,
   MAP_RADIUS,
+  WEATHER,
+  WEATHER_CONFIG,
+  DEFAULT_WEATHER_WEIGHTS,
   WEAPONS,
   ARMORS,
   TRINKETS,
@@ -177,6 +180,38 @@ export function validateContent() {
       E(`ZONES[${z}].entry: нет текста при первом входе в зону`);
     if (!cfg.tip?.color)
       E(`ZONES[${z}].tip.color не задан (CSS-переменная --zone-color)`);
+    if (cfg.weatherProfile?.weights) {
+      const ws = Object.entries(cfg.weatherProfile.weights);
+      if (!ws.length) E(`ZONES[${z}].weatherProfile.weights пуст`);
+      let sum = 0;
+      for (const [wt, w] of ws) {
+        if (!WEATHER[wt])
+          E(`ZONES[${z}].weatherProfile: неизвестная погода "${wt}"`);
+        if (!isNum(w) || w < 0)
+          E(`ZONES[${z}].weatherProfile.${wt} не неотрицательное число`);
+        else sum += w;
+      }
+      if (sum <= 0)
+        E(`ZONES[${z}].weatherProfile.weights: сумма весов должна быть > 0`);
+    }
+  }
+
+  // Проверка реестра погоды и базовых весов
+  for (const [wt, def] of Object.entries(WEATHER)) {
+    if (!def.name || !def.icon) E(`WEATHER.${wt}: нет name/icon`);
+    if (!isPair(def.duration) || def.duration[0] < 1)
+      E(`WEATHER.${wt}: duration не пара [min>=1, max]`);
+    if (!def.effects || typeof def.effects !== "object")
+      E(`WEATHER.${wt}: нет объекта effects`);
+  }
+  if (!WEATHER[WEATHER_CONFIG.initialType])
+    E(
+      `WEATHER_CONFIG.initialType "${WEATHER_CONFIG.initialType}" не в WEATHER`,
+    );
+  for (const [wt, w] of Object.entries(DEFAULT_WEATHER_WEIGHTS)) {
+    if (!WEATHER[wt]) E(`DEFAULT_WEATHER_WEIGHTS: неизвестная погода "${wt}"`);
+    if (!isNum(w) || w < 0)
+      E(`DEFAULT_WEATHER_WEIGHTS.${wt} не неотрицательное число`);
   }
 
   // Проверка запаса названий городов и ширины карты под число зон
