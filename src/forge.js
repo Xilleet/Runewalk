@@ -65,7 +65,7 @@ export function canTransferAffix(targetRef, affix) {
 export function salvageItem(state, stashIdx) {
   const ref = state.stash[stashIdx];
   const item = getItem(ref);
-  if (!item) return null;
+  if (!item || item.locked) return null;
   const gain = salvageValue(ref);
   state.stash.splice(stashIdx, 1);
   state.shards = (state.shards || 0) + gain;

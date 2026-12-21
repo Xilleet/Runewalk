@@ -217,7 +217,8 @@ export function shrineBless(state, hero, stat) {
 }
 
 export function chestLoot(state) {
-  const gold = state.rng.int(20, 48);
+  const z = currentZone(state);
+  const gold = state.rng.int(28, 52) + z * 12;
   const potions = state.rng.int(1, 2);
   const bonusDrop = state.rng.pick([
     "bomb",
@@ -225,38 +226,37 @@ export function chestLoot(state) {
     "scroll_map",
     "elixir",
     "focus_crystal",
+    "tent",
     "extractor",
   ]);
-  const xp = 12;
-  const z = currentZone(state);
-  const zLoot = zoneLoot(z);
+  const xp = 15 + z * 5;
+  const shards = 6 + z * 4;
+  const minRarity = z >= 2 ? "epic" : "rare";
   const item = rollLootItem(
     state.rng,
-    Math.min(MAX_ZONE, enemyTier(state) + 1),
-    zLoot.highRarity,
+    Math.min(MAX_ZONE + 1, enemyTier(state) + 1),
+    minRarity,
     z,
   );
 
-  let gem = null;
-  if (zLoot.guaranteedGem || state.rng.chance(0.75)) {
-    gem = rollGem(state.rng, z, true);
-    state.gems = state.gems || [];
-    state.gems.push(gem);
-  }
+  const gem = rollGem(state.rng, z, true);
+  state.gems = state.gems || [];
+  state.gems.push(gem);
 
   state.gold += gold;
+  state.shards = (state.shards || 0) + shards;
   state.bag.potion += potions;
   state.bag[bonusDrop] = (state.bag[bonusDrop] || 0) + 1;
   state.stash.push(item);
   for (const h of state.party) gainXp(state, h, xp);
 
-  const gemTxt = gem ? `, ${GEMS[gem].emoji} ${GEMS[gem].name}` : "";
+  const gemTxt = GEMS[gem] ? `, ${GEMS[gem].emoji} ${GEMS[gem].name}` : "";
   addLog(
     state,
-    `🎁 Сундук: +${gold} золота, ${item.emoji} ${item.name}${gemTxt}, расходники и +${xp} опыта.`,
+    `🎁 Сундук подземелья: +${gold} золота, +${shards}🔩, ${item.emoji} ${item.name}${gemTxt}, припасы и +${xp} опыта.`,
     "gold",
   );
-  return { gold, potions, bonusDrop, item, xp, gem };
+  return { gold, potions, bonusDrop, item, xp, gem, shards };
 }
 
 export function loreStone(state) {

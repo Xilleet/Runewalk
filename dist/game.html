@@ -634,6 +634,29 @@ kbd {
   outline-offset: -2px;
   box-shadow: inset 0 0 14px rgba(224, 88, 80, 0.28);
 }
+.battle-unit.shift-dest,
+.grid-empty.shift-dest {
+  outline: 2px dashed rgba(242, 201, 107, 0.95);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 16px rgba(242, 201, 107, 0.3);
+}
+.battle-unit.shift-clash,
+.grid-empty.shift-clash {
+  outline: 2px solid rgba(255, 118, 74, 0.95);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 18px rgba(255, 118, 74, 0.38);
+}
+.battle-unit.shift-swap,
+.grid-empty.shift-swap {
+  outline: 2px dashed rgba(121, 198, 240, 0.95);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 16px rgba(121, 198, 240, 0.3);
+}
+.battle-unit.shift-cleave:not(.dead) {
+  outline: 2px dashed rgba(235, 168, 80, 0.9);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 14px rgba(235, 168, 80, 0.28);
+}
 .btn.skill-btn   { border-color: #4b5d82; background: linear-gradient(180deg, #27324a, #1d2538); }
 .bu-chance.good { color: #8fe070; border-color: #4c733d; }
 .bu-chance.mid  { color: var(--gold-bright); border-color: #705b24; }
@@ -1581,6 +1604,9 @@ kbd {
   padding: 3px 6px;
 }
 .socket-pip span { margin-right: auto; }
+.is-locked {
+  background: linear-gradient(180deg, rgba(212, 169, 78, 0.08), rgba(28, 34, 48, 0.95));
+}
 </style>
 </head>
 <body>
@@ -10615,8 +10641,8 @@ const ZONES = {
     poiTerrain: "plains",
     pools: {
       early: ["rat", "wolf", "goblin"],
-      late: ["wolf", "spider", "skeleton", "bandit"],
-      dungeon: ["spider", "skeleton", "bandit"],
+      late: ["wolf", "spider", "skeleton", "bandit", "sapper"],
+      dungeon: ["spider", "skeleton", "bandit", "sapper"],
     },
     tier: { min: 1, max: 2, bonus: 0 },
     ambush: { lateTier: 2, earlyCount: [1, 2], lateCount: [2, 2] },
@@ -10632,6 +10658,11 @@ const ZONES = {
         name: "Банда тракта",
         emoji: "🗡️",
         enemies: ["bandit", "bandit", "goblin"],
+      },
+      {
+        name: "Подрывной дозор",
+        emoji: "🧨",
+        enemies: ["goblin", "sapper"],
       },
     ],
     loot: { gear: 0.35, gem: 0.15, minRarity: "common", highRarity: "rare" },
@@ -10657,9 +10688,18 @@ const ZONES = {
     },
     poiTerrain: "autumn_plains",
     pools: {
-      early: ["boar", "crow", "stag", "bandit"],
-      late: ["boar", "crow", "stag", "leshy", "bog_witch", "reaver"],
-      dungeon: ["leshy", "bog_witch", "reaver", "stag"],
+      early: ["boar", "crow", "stag", "bandit", "sapper"],
+      late: [
+        "boar",
+        "crow",
+        "stag",
+        "leshy",
+        "bog_witch",
+        "reaver",
+        "shaman",
+        "ironclad",
+      ],
+      dungeon: ["leshy", "bog_witch", "reaver", "shaman", "ironclad"],
     },
     tier: { min: 2, max: 3, bonus: 0 },
     ambush: { lateTier: 3, earlyCount: [2, 2], lateCount: [2, 2] },
@@ -10687,6 +10727,16 @@ const ZONES = {
         name: "Отряд мятежников",
         emoji: "🪓",
         enemies: ["reaver", "reaver", "stag"],
+      },
+      {
+        name: "Подрывная шайка",
+        emoji: "🧨",
+        enemies: ["bandit", "sapper", "crow"],
+      },
+      {
+        name: "Железная фаланга",
+        emoji: "🧱",
+        enemies: ["ironclad", "shaman", "reaver"],
       },
     ],
     loot: { gear: 0.45, gem: 0.25, minRarity: "uncommon", highRarity: "rare" },
@@ -10717,9 +10767,24 @@ const ZONES = {
     },
     poiTerrain: "ash",
     pools: {
-      early: ["skeleton", "ghoul", "cultist", "wraith"],
-      late: ["ghoul", "gargoyle", "cultist", "wraith", "troll", "death_knight"],
-      dungeon: ["gargoyle", "cultist", "troll", "death_knight"],
+      early: ["skeleton", "ghoul", "cultist", "wraith", "shaman"],
+      late: [
+        "ghoul",
+        "gargoyle",
+        "cultist",
+        "wraith",
+        "troll",
+        "death_knight",
+        "ironclad",
+      ],
+      dungeon: [
+        "gargoyle",
+        "cultist",
+        "troll",
+        "death_knight",
+        "shaman",
+        "ironclad",
+      ],
     },
     tier: { min: 3, max: 4, bonus: 1 },
     ambush: { lateTier: 4, earlyCount: [2, 3], lateCount: [2, 3] },
@@ -10746,6 +10811,11 @@ const ZONES = {
         name: "Свита Цитадели",
         emoji: "🪖",
         enemies: ["death_knight", "cultist", "ghoul", "skeleton"],
+      },
+      {
+        name: "Бастион праха",
+        emoji: "🧱",
+        enemies: ["ironclad", "shaman", "cultist"],
       },
     ],
     loot: {
@@ -11021,7 +11091,7 @@ const ENEMIES = {
     tier: 2,
     front: true,
     pierce: 1,
-    skills: { snipe: 0.32, guard: 0.16, heavy: 0.16 },
+    skills: { flank_strike: 0.32, guard: 0.16, heavy: 0.16 },
   },
   wraith: {
     name: "Призрак",
@@ -11072,7 +11142,7 @@ const ENEMIES = {
     front: true,
     undead: true,
     lifesteal: 0.35,
-    skills: { heavy: 0.28, snipe: 0.2 },
+    skills: { heavy: 0.28, flank_strike: 0.2 },
   },
   gargoyle: {
     name: "Горгулья",
@@ -11135,7 +11205,7 @@ const ENEMIES = {
     xp: 12,
     gold: 9,
     tier: 2,
-    skills: { snipe: 0.3, aoe: 0.2, heavy: 0.15 },
+    skills: { flank_strike: 0.3, aoe: 0.2, heavy: 0.15 },
   },
   stag: {
     name: "Рогатый страж",
@@ -11318,6 +11388,52 @@ const ENEMIES = {
     regen: 3,
     skills: { row_cleave: 0.34, line: 0.28, push: 0.2 },
   },
+  sapper: {
+    name: "Гоблин-подрывник",
+    emoji: "🧨",
+    hp: 14,
+    dmg: [1, 4],
+    bonus: 1,
+    def: 0,
+    acc: 0.72,
+    eva: 0.14,
+    spd: 7,
+    xp: 11,
+    gold: 10,
+    tier: 2,
+    skills: { bomb_lob: 0.48, guard: 0.14 },
+  },
+  shaman: {
+    name: "Тёмный шаман",
+    emoji: "🎭",
+    hp: 18,
+    dmg: [1, 5],
+    bonus: 2,
+    def: 0,
+    acc: 0.75,
+    eva: 0.14,
+    spd: 6,
+    xp: 17,
+    gold: 15,
+    tier: 3,
+    skills: { heal_ally: 0.42, curse: 0.25 },
+  },
+  ironclad: {
+    name: "Панцирный ратник",
+    emoji: "🧱",
+    hp: 26,
+    dmg: [2, 6],
+    bonus: 2,
+    def: 3,
+    acc: 0.72,
+    eva: 0.04,
+    spd: 4,
+    xp: 22,
+    gold: 18,
+    tier: 3,
+    front: true,
+    skills: { cover_ally: 0.36, push: 0.26, guard: 0.14 },
+  },
   lich: {
     name: "Лич-Король",
     emoji: "👑",
@@ -11405,7 +11521,7 @@ const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
-    desc: "Урон и ослабление цели: её следующая атака нанесёт на 40% меньше урона.",
+    desc: "Ослабляет цель (−40% атаки), тушит огонь и вешает 🥶 Озноб (под ⚡ Фокусом 🧊 Замораживает озябшую цель).",
   },
   holy_mend: {
     name: "Свет милости",
@@ -11490,7 +11606,7 @@ const SKILLS = {
     owner: "enemy",
     desc: "Вытягивает героя из Тыла в Авангард (меняя местами с прикрывающим), срывая укрытие.",
   },
-  snipe: {
+  flank_strike: {
     name: "Удар в тыл",
     emoji: "🗡️",
     owner: "enemy",
@@ -11567,6 +11683,24 @@ const SKILLS = {
     emoji: "🌬️",
     owner: "enemy",
     desc: "Бьёт сквозь прикрытие, снимает 1 ⚡ Фокуса и вешает 🥶 Озноб.",
+  },
+  bomb_lob: {
+    name: "Бросок бомбы",
+    emoji: "💣",
+    owner: "enemy",
+    desc: "Кидает бомбу в зону 2×2: бьёт сквозь прикрытие по двум колонкам и поджигает заросли.",
+  },
+  heal_ally: {
+    name: "Тёмное врачевание",
+    emoji: "💚",
+    owner: "enemy",
+    desc: "Лечит самого раненого союзника (+5 + ярус ОЗ) и снимает с него ослабление и озноб.",
+  },
+  cover_ally: {
+    name: "Оплот стража",
+    emoji: "🧱",
+    owner: "enemy",
+    desc: "Встаёт в авангард перед тыловым союзником и уходит в глухую оборону.",
   },
 };
 
@@ -12128,6 +12262,78 @@ const GEMS = {
     weapon: { stun: 0.15 },
     other: { def: 1, hazardResist: 0.25 },
   },
+  aquamarine: {
+    id: "aquamarine",
+    name: "Аквамарин мороза",
+    emoji: "🧊",
+    kind: "simple",
+    minZone: 2,
+    weapon: { chill: 0.35 },
+    other: { def: 1, spdBonus: 1 },
+  },
+  garnet: {
+    id: "garnet",
+    name: "Гранат крови",
+    emoji: "♦️",
+    kind: "simple",
+    minZone: 1,
+    weapon: { lifesteal: 0.12 },
+    other: { regen: 2 },
+  },
+  opal: {
+    id: "opal",
+    name: "Лунный опал",
+    emoji: "⚪",
+    kind: "simple",
+    minZone: 1,
+    weapon: { crit: 0.06, spdBonus: 1 },
+    other: { goldBonus: 0.2, eva: 0.03 },
+  },
+  jade: {
+    id: "jade",
+    name: "Нефрит духа",
+    emoji: "❇️",
+    kind: "simple",
+    minZone: 1,
+    weapon: { stats: { int: 1 }, acc: 0.05 },
+    other: { stats: { vit: 1 }, regen: 1 },
+  },
+  onyx: {
+    id: "onyx",
+    name: "Оникс мощи",
+    emoji: "♠️",
+    kind: "simple",
+    minZone: 1,
+    weapon: { stats: { str: 1 }, pierce: 1 },
+    other: { stats: { agi: 1 }, spdBonus: 1 },
+  },
+  topaz: {
+    id: "topaz",
+    name: "Топаз бури",
+    emoji: "💛",
+    kind: "simple",
+    minZone: 2,
+    weapon: { cleave: 0.22 },
+    other: { spdBonus: 2, eva: 0.04 },
+  },
+  citrine: {
+    id: "citrine",
+    name: "Огненный цитрин",
+    emoji: "🔶",
+    kind: "simple",
+    minZone: 2,
+    weapon: { ignite: 0.28 },
+    other: { hazardResist: 0.35, thorns: 2 },
+  },
+  tigereye: {
+    id: "tigereye",
+    name: "Тигровый глаз",
+    emoji: "🟡",
+    kind: "simple",
+    minZone: 2,
+    weapon: { knockback: 0.65, dmgBonus: 1 },
+    other: { def: 1, thorns: 2 },
+  },
 
   // --- «Странные» камни (сильный плюс + цена, меняют билд) ---
   glass_eye: {
@@ -12218,6 +12424,14 @@ const GEMS = {
     minZone: 3,
     all: { focusGain: 0.65, crit: 0.2, hpBonus: -10 },
   },
+  permafrost_heart: {
+    id: "permafrost_heart",
+    name: "Осколок вечной стужи",
+    emoji: "❄️",
+    kind: "weird",
+    minZone: 2,
+    all: { chill: 1, crit: 0.1, spdBonus: -2, dmgBonus: -1 },
+  },
 };
 
 // Шанс «странного» камня при выпадении (sockets.js: rollGem):
@@ -12225,8 +12439,9 @@ const GEMS = {
 // Зона не описана (1) — шанс 0.
 const WEIRD_GEM_CHANCE = {
   1: { base: 0, boosted: 0 },
-  2: { base: 0.42, boosted: 0.55 },
-  3: { base: 0.58, boosted: 0.72 },
+  2: { base: 0.12, boosted: 0.2 },
+  3: { base: 0.16, boosted: 0.28 },
+  4: { base: 0.22, boosted: 0.35 },
 };
 
 // ===== src/content/affixes.js =====
@@ -12410,6 +12625,13 @@ const AFFIXES = [
     slots: ["weapon", "trinket"],
     minZone: 2,
     bonus: { stats: { str: 1, int: 1 } },
+  },
+  {
+    prefix: "Морозный",
+    suffix: "стужи",
+    slots: ["weapon", "trinket"],
+    minZone: 2,
+    bonus: { chill: 0.4 },
   },
 ];
 
@@ -13735,7 +13957,7 @@ const CONTRACT_TEMPLATES = [
     kind: "explore_poi",
     poiType: "shrine",
     minZone: 1,
-    maxZone: 3,
+    maxZone: 4,
     title: "Освятить забытый алтарь",
     desc: "Доберитесь до отмеченного святилища 🗿 и пробудите его древнюю силу.",
     gold: 34,
@@ -13746,7 +13968,7 @@ const CONTRACT_TEMPLATES = [
     kind: "explore_poi",
     poiType: "lore",
     minZone: 1,
-    maxZone: 3,
+    maxZone: 4,
     title: "Переписать руны обелиска",
     desc: "Прочтите письмена на отмеченном Камне знаний 📜 и вернитесь с вестями.",
     gold: 32,
@@ -13768,7 +13990,7 @@ const CONTRACT_TEMPLATES = [
     id: "courier_autumn",
     kind: "courier",
     minZone: 2,
-    maxZone: 3,
+    maxZone: 4,
     title: "Полевая аптечка для заставы",
     desc: "Срочно переправьте редкие настои в другой город.",
     gold: 64,
@@ -13792,7 +14014,7 @@ const CONTRACT_TEMPLATES = [
     id: "dungeon_deep",
     kind: "dungeon",
     minZone: 2,
-    maxZone: 3,
+    maxZone: 4,
     title: "Прорвать подземный бастион",
     desc: "Уничтожьте стражей отмеченного подземелья 💀 в дальних землях.",
     gold: 68,
@@ -13846,6 +14068,9 @@ const WEATHER = {
     effects: {
       heavyWetGroundCost: 1,
       suppressNaturalFire: true,
+      lightningBoostLight: 0.85,
+      lightningBoostHeavy: 1.0,
+      heavyFireTtl: 1,
     },
     enterText: {
       light: "🌦️ Накрапывает мелкий дождь.",
@@ -13860,6 +14085,8 @@ const WEATHER = {
     allowRepeat: false,
     effects: {
       visionDelta: -1,
+      patrolSenseDelta: -1,
+      backlineEvaBonus: 0.12,
     },
     enterText: {
       default: "🌫️ Земли окутал густой туман.",
@@ -13870,7 +14097,10 @@ const WEATHER = {
     icon: "❄️",
     duration: [1, 3],
     allowRepeat: false,
-    effects: {},
+    effects: {
+      frostBoltChills: true,
+      fireTtl: 2,
+    },
     enterText: {
       default: "❄️ Поднялся холодный снегопад.",
     },
@@ -14197,6 +14427,15 @@ function rollGem(rng, zone = 1, boostWeird = false) {
   return rng.pick(simple).id;
 }
 
+function rollWeirdGem(rng, zone = 1) {
+  const weird = Object.values(GEMS).filter(
+    (g) => g.kind === "weird" && g.minZone <= zone,
+  );
+  if (weird.length) return rng.pick(weird).id;
+  const allWeird = Object.values(GEMS).filter((g) => g.kind === "weird");
+  return allWeird.length ? rng.pick(allWeird).id : rollGem(rng, zone, false);
+}
+
 // ===== src/loot.js =====
 // ============================================================
 // loot.js — редкости, процедурная генерация снаряжения с аффиксами,
@@ -14405,6 +14644,7 @@ function rollLootItem(rng, tier = 1, minRarity = "common", zone = 1) {
       "spdBonus",
       "lifesteal",
       "stun",
+      "chill",
     ]) {
       if (base[k]) item[k] = base[k];
     }
@@ -14476,15 +14716,23 @@ function swapEquip(hero, newRef) {
     for (const [k, v] of Object.entries(newItem.stats)) hero.stats[k] += v;
   }
 
+  const prevMaxHp = Math.max(1, hero.maxHp);
   const oldHpBonus = oldItem?.hpBonus || 0;
   const newHpBonus = newItem.hpBonus || 0;
   if (oldHpBonus) hero.maxHp = Math.max(1, hero.maxHp - oldHpBonus);
-  if (newHpBonus) hero.maxHp += newHpBonus;
+  if (newHpBonus) hero.maxHp = Math.max(1, hero.maxHp + newHpBonus);
   if (hero.hp > 0) {
-    hero.hp = Math.min(
-      hero.maxHp,
-      Math.max(1, hero.hp - oldHpBonus + newHpBonus),
-    );
+    if (oldHpBonus < 0 || newHpBonus < 0) {
+      hero.hp = Math.min(
+        hero.maxHp,
+        Math.max(1, Math.round((hero.hp / prevMaxHp) * hero.maxHp)),
+      );
+    } else {
+      hero.hp = Math.min(
+        hero.maxHp,
+        Math.max(1, hero.hp - oldHpBonus + newHpBonus),
+      );
+    }
   }
 
   const oldFocusBonus = oldItem?.focusBonus || 0;
@@ -14527,8 +14775,10 @@ function itemDesc(ref, includeSockets = true) {
   if (item.lifesteal)
     parts.push(`вампиризм ${Math.round(item.lifesteal * 100)}%`);
   if (item.cleave)
-    parts.push(`урон по всем (${Math.round(item.cleave * 100)}%)`);
+    parts.push(`урон соседям (${Math.round(item.cleave * 100)}%)`);
   if (item.stun) parts.push(`${Math.round(item.stun * 100)}% оглушение`);
+  if (item.chill)
+    parts.push(`холод ${Math.round(Math.min(1, item.chill) * 100)}%`);
   if (item.thorns) parts.push(`шипы ${item.thorns}`);
   if (item.regen) parts.push(`+${item.regen} ОЗ после боя`);
   if (item.goldBonus)
@@ -14570,6 +14820,7 @@ const CMP_PCT_FIELDS = [
   ["lifesteal", "вампиризм"],
   ["cleave", "рассечение"],
   ["stun", "оглушение"],
+  ["chill", "холод"],
   ["ignite", "поджог"],
   ["knockback", "отбрасывание"],
   ["hazardResist", "защ. от огня/камней"],
@@ -15003,12 +15254,21 @@ function getWeatherCombatSnapshot(state, opts = {}) {
   if (opts.boss || opts.dungeonKey) return null;
   const w = normalizeWeather(state?.weather);
   const def = WEATHER[w.type];
+  const fx = def?.effects || {};
+  const isHeavyRain = w.type === "rain" && w.intensity === "heavy";
   return {
     type: w.type,
     intensity: w.intensity,
-    suppressNaturalFire: !!(
-      def?.effects?.suppressNaturalFire && w.intensity === "heavy"
-    ),
+    suppressNaturalFire: !!(fx.suppressNaturalFire && isHeavyRain),
+    fireTtl: isHeavyRain && fx.heavyFireTtl ? fx.heavyFireTtl : fx.fireTtl || 3,
+    backlineEvaBonus: fx.backlineEvaBonus || 0,
+    lightningMult:
+      w.type === "rain"
+        ? isHeavyRain
+          ? fx.lightningBoostHeavy || 1.0
+          : fx.lightningBoostLight || 0.85
+        : null,
+    frostBoltChills: !!fx.frostBoltChills,
   };
 }
 
@@ -15029,12 +15289,32 @@ function getWeatherDescription(weather) {
       `Влажные низины требуют +${def.effects.heavyWetGroundCost} ОД.`,
     );
   }
+  if (w.type === "rain") {
+    const lPct = Math.round(
+      ((isHeavyRain
+        ? def.effects.lightningBoostHeavy
+        : def.effects.lightningBoostLight) || 0.85) * 100,
+    );
+    effects.push(`⚡ «По линии» бьёт на ${lPct}% урона по второй цели.`);
+  }
   if (isHeavyRain && def.effects.suppressNaturalFire) {
-    effects.push("На открытом поле боя не появляется природный огонь.");
+    effects.push(
+      "В бою нет природного огня, а новый пожар гаснет через 1 ход и не зажигает заросли.",
+    );
   }
   if (def.effects.visionDelta) {
     effects.push(
-      `Обзор снижен на ${Math.abs(def.effects.visionDelta)} гекс (мин. 1).`,
+      `Обзор отряда и чутье патрулей снижены на ${Math.abs(def.effects.visionDelta)} гекс.`,
+    );
+  }
+  if (def.effects.backlineEvaBonus) {
+    effects.push(
+      `В открытом бою тыл получает +${Math.round(def.effects.backlineEvaBonus * 100)}% уклонения.`,
+    );
+  }
+  if (def.effects.frostBoltChills) {
+    effects.push(
+      "❄️ «Стужа» дополнительно вешает 🥶 Озноб; пожар гаснет за 2 хода.",
     );
   }
   return {
@@ -15089,6 +15369,10 @@ function dayPhase(state) {
 
 function isNight(state) {
   return dayPhase(state) === "night";
+}
+
+function bossWakeTurn(state) {
+  return BOSS_WARN_TURN + (state?.lichDelay || 0);
 }
 
 function visionRadius(state) {
@@ -15162,6 +15446,9 @@ function newGameState(
     threat: 0,
     weather: createInitialWeather(),
     bossEmpowered: false,
+    lichDelay: 0,
+    lichWeakened: 0,
+    dungeonRun: null,
     enteredZones: new Set(),
     log: [],
     stats: { kills: 0, steps: 0, events: 0 },
@@ -15254,6 +15541,7 @@ function serializeState(state) {
     map: { ...state.map, cells: [...state.map.cells.entries()] },
     combat: null,
     pendingEvent: null,
+    dungeonRun: null,
     townKey: null,
     phase: "explore",
   });
@@ -15279,10 +15567,13 @@ function deserializeState(json) {
     map: { ...raw.map, cells: new Map(raw.map.cells) },
     combat: null,
     pendingEvent: null,
+    dungeonRun: null,
     townKey: null,
     phase: "explore",
   };
 
+  state.lichDelay = raw.lichDelay || 0;
+  state.lichWeakened = raw.lichWeakened || 0;
   state.stash = state.stash || [];
   if (!Array.isArray(state.contracts)) state.contracts = [];
   if (!Array.isArray(state.patrols)) state.patrols = [];
@@ -15531,7 +15822,8 @@ function igniteTileAt(state, side, pos, reason = "Пламя") {
     });
     return true;
   }
-  c.tiles[side][k] = { type: "fire", ttl: 3 };
+  const fireTtl = c.weather?.fireTtl || 3;
+  c.tiles[side][k] = { type: "fire", ttl: fireTtl };
   c.log.push({
     text: `🔥 ${reason} поджигает клетку!`,
     cls: "cl-hit",
@@ -15560,8 +15852,8 @@ function igniteBushesAt(state, side, coords, reason = "Молния") {
   for (const pos of coords) {
     if (!pos) continue;
     const k = tileKey(pos.row, pos.col);
-    if (c.tiles[side][k]?.type === "bush") {
-      c.tiles[side][k] = { type: "fire", ttl: 3 };
+    if (c.tiles[side][k]?.type === "bush" && !c.weather?.suppressNaturalFire) {
+      c.tiles[side][k] = { type: "fire", ttl: c.weather?.fireTtl || 3 };
       ignited = true;
     } else if (c.tiles[side][k]?.type === "snowdrift") {
       c.tiles[side][k] = { type: "mire", ttl: 4 };
@@ -15589,8 +15881,8 @@ function igniteAllBushes(state, side = "enemy", reason = "Взрыв бомбы"
   let ignited = false;
   let melted = false;
   for (const [k, cell] of Object.entries(c.tiles[side])) {
-    if (cell.type === "bush") {
-      c.tiles[side][k] = { type: "fire", ttl: 3 };
+    if (cell.type === "bush" && !c.weather?.suppressNaturalFire) {
+      c.tiles[side][k] = { type: "fire", ttl: c.weather?.fireTtl || 3 };
       ignited = true;
     } else if (cell.type === "snowdrift") {
       c.tiles[side][k] = { type: "mire", ttl: 4 };
@@ -15791,10 +16083,12 @@ function scoreEnemyCell(state, enemy, row, col) {
   if (t) {
     if (t.type === "fire") score -= 100;
     else if (t.type === "shards") score -= 35;
-    else if (t.type === "mire") score -= 25;
+    else if (t.type === "mire") score -= 30;
+    else if (t.type === "ice") score -= 30;
     else if (t.type === "rune") score += 28;
     else if (t.type === "highground") score += 18;
-    else if (t.type === "bush") score += 14;
+    else if (t.type === "bush" || t.type === "snowdrift") score += 14;
+    else if (t.type === "bonfire") score += (enemy.chilled || 0) > 0 ? 22 : 6;
   }
 
   const isFront = ENEMIES[enemy.id]?.front === true;
@@ -15844,7 +16138,7 @@ const ENEMY_INTENT_MODS = {
   heavy: { mult: BAL.heavyMult, ignoreCover: false },
   push: { mult: 0.85, ignoreCover: false },
   pull: { mult: 0.75, ignoreCover: true },
-  snipe: { mult: 0.9, ignoreCover: true },
+  flank_strike: { mult: 0.9, ignoreCover: true },
   line: { mult: 0.8, ignoreCover: true },
   row_cleave: { mult: 0.8, ignoreCover: false },
   ignite: { mult: 0.7, ignoreCover: false },
@@ -15856,6 +16150,7 @@ const ENEMY_INTENT_MODS = {
   freeze_cast: { mult: 0.7, ignoreCover: true },
   ice_lance: { mult: 0.9, ignoreCover: true },
   frost_drain: { mult: 0.7, ignoreCover: true },
+  bomb_lob: { mult: 0.75, ignoreCover: true },
 };
 
 function meltUnit(state, unit, reason = "Тепло") {
@@ -15882,6 +16177,7 @@ function applyChill(state, side, unit, canFreeze = false) {
   if (canFreeze && (unit.chilled || 0) > 0 && !unit.frozen) {
     unit.frozen = true;
     unit.chilled = 0;
+    if (side === "enemy") unit.intent = { type: "frozen" };
     state.combat?.log.push({
       text: `🧊 ${unit.name} скован льдом (пропустит ход, +30% входящего урона)!`,
       cls: "cl-death",
@@ -15922,6 +16218,7 @@ function pickRowCleaveTarget(state, heroSide) {
 
 function rollEnemyIntent(state, enemy) {
   if (enemy.hp <= 0) return { type: "done" };
+  if (enemy.frozen) return { type: "frozen" };
   if (enemy.stunned) return { type: "stunned" };
   const rng = state.rng;
   const alive = state.party.filter((h) => h.hp > 0);
@@ -15932,7 +16229,10 @@ function rollEnemyIntent(state, enemy) {
     if (dest) {
       const onTile = getTileAt(state.combat, "enemy", enemy);
       const onFire = onTile?.type === "fire";
-      const onHazard = onTile?.type === "mire" || onTile?.type === "shards";
+      const onHazard =
+        onTile?.type === "mire" ||
+        onTile?.type === "shards" ||
+        onTile?.type === "ice";
       const moveP = onFire
         ? 0.85
         : onHazard || dest.gain >= 20
@@ -15967,6 +16267,44 @@ function rollEnemyIntent(state, enemy) {
   const aliveEnemies = (c?.enemies || []).filter((e) => e.hp > 0);
   if (type === "summon" && aliveEnemies.length >= 4) type = "attack";
 
+  if (type === "heal_ally") {
+    const wounded = aliveEnemies
+      .filter((e) => e.hp < e.maxHp)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
+    if (wounded.length) {
+      return { type: "heal_ally", targetId: wounded[0].uid };
+    }
+    type = enemySkills?.curse ? "curse" : "attack";
+  }
+
+  if (type === "cover_ally") {
+    const backAllies = aliveEnemies
+      .filter((e) => e !== enemy && e.grid?.row === 1)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
+    let dest = null;
+    let covered = null;
+    for (const ally of backAllies) {
+      const col = ally.grid.col;
+      const frontOccupied = c.enemies.some(
+        (e) => e !== enemy && e.grid?.row === 0 && e.grid?.col === col,
+      );
+      if (
+        !frontOccupied &&
+        !(enemy.grid?.row === 0 && enemy.grid?.col === col)
+      ) {
+        const t = getTileAt(c, "enemy", { grid: { row: 0, col } });
+        if (t?.type === "fire") continue;
+        dest = { row: 0, col };
+        covered = ally;
+        break;
+      }
+    }
+    if (dest && covered) {
+      return { type: "cover_ally", targetId: covered.uid, dest };
+    }
+    type = enemySkills?.push ? "push" : "guard";
+  }
+
   if (
     type === "guard" ||
     type === "aoe" ||
@@ -15978,6 +16316,33 @@ function rollEnemyIntent(state, enemy) {
 
   const aliveAllies = (c?.allies || []).filter((a) => a.hp > 0);
   const allHeroSide = [...alive, ...aliveAllies];
+
+  if (type === "bomb_lob") {
+    let bestScore = -1;
+    let bestCols = [];
+    for (let c0 = 0; c0 <= 2; c0++) {
+      const cols = [c0, c0 + 1];
+      const cnt = allHeroSide.filter(
+        (u) => u.hp > 0 && u.grid && cols.includes(u.grid.col),
+      ).length;
+      if (cnt <= 0) continue;
+      let sc = cnt * 10;
+      for (const r of [0, 1]) {
+        for (const col of cols) {
+          const t = getTileAt(c, "hero", { grid: { row: r, col } });
+          if (t?.type === "bush") sc += 3;
+        }
+      }
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestCols = [cols];
+      } else if (sc === bestScore) {
+        bestCols.push(cols);
+      }
+    }
+    const cols = bestCols.length ? rng.pick(bestCols) : [0, 1];
+    return { type: "bomb_lob", targetCols: cols, targetId: null };
+  }
 
   if (type === "row_cleave") {
     const pair = pickRowCleaveTarget(state, allHeroSide);
@@ -16025,7 +16390,7 @@ function rollEnemyIntent(state, enemy) {
   } else if (type === "pull") {
     const back = allHeroSide.filter((u) => u.grid?.row === 1);
     target = back.length ? rng.pick(back) : rng.pick(allHeroSide);
-  } else if (type === "snipe") {
+  } else if (type === "flank_strike") {
     const back = alive.filter((h) => h.grid?.row === 1);
     target = back.length
       ? rng.pick(back)
@@ -16062,9 +16427,25 @@ function findHeroSideTarget(state, targetId) {
 function getIntentPreview(state, enemy) {
   const intent = enemy.intent;
   if (!intent || intent.type === "done") return null;
+  if (enemy.frozen || intent.type === "frozen") return { type: "frozen" };
   if (enemy.stunned || intent.type === "stunned") return { type: "stunned" };
   if (intent.type === "guard") return { type: "guard" };
   if (intent.type === "summon") return { type: "summon" };
+  if (intent.type === "heal_ally") {
+    const patient = state.combat.enemies.find(
+      (e) => e.uid === intent.targetId && e.hp > 0,
+    );
+    const heal = 5 + enemyTier(state);
+    return patient
+      ? { type: "heal_ally", heal, target: patient }
+      : { type: "guard" };
+  }
+  if (intent.type === "cover_ally") {
+    const ally = state.combat.enemies.find(
+      (e) => e.uid === intent.targetId && e.hp > 0,
+    );
+    return ally ? { type: "cover_ally", target: ally } : { type: "guard" };
+  }
   if (intent.type === "move") {
     const label = intent.fromFire
       ? "🔥 Уйдёт с огня"
@@ -16108,6 +16489,22 @@ function getIntentPreview(state, enemy) {
       ),
     );
     return { type: "line", min, max, col: intent.targetCol ?? 0 };
+  }
+
+  if (intent.type === "bomb_lob") {
+    const min = Math.max(
+      1,
+      Math.round(
+        (enemy.dmg[0] + enemy.bonus + eTile.dmgBonus) * mod.mult * weak,
+      ),
+    );
+    const max = Math.max(
+      1,
+      Math.round(
+        (enemy.dmg[1] + enemy.bonus + eTile.dmgBonus) * mod.mult * weak,
+      ),
+    );
+    return { type: "bomb_lob", min, max, cols: intent.targetCols || [0, 1] };
   }
 
   if (intent.type === "row_cleave") {
@@ -16184,6 +16581,11 @@ function startCombat(state, enemyIds, opts = {}) {
       !!opts.boss && id === "lich" && state.bossEmpowered,
       night,
     );
+    if (opts.boss && id === "lich" && (state.lichWeakened || 0) > 0) {
+      const wMult = Math.max(0.55, 1 - 0.15 * state.lichWeakened);
+      e.maxHp = Math.max(20, Math.round(e.maxHp * wMult));
+      e.hp = e.maxHp;
+    }
     if (idCounts[id] > 1) {
       idSeen[id] = (idSeen[id] || 0) + 1;
       e.num = idSeen[id];
@@ -16191,6 +16593,25 @@ function startCombat(state, enemyIds, opts = {}) {
     }
     return e;
   });
+  if (opts.dungeonMod) {
+    for (const e of enemies) {
+      if (opts.dungeonMod.hpMult && opts.dungeonMod.hpMult < 1) {
+        e.hp = Math.max(1, Math.round(e.hp * opts.dungeonMod.hpMult));
+      }
+      if (opts.dungeonMod.weakened) e.weakened = true;
+    }
+  }
+  if (opts.dungeonGuardian && enemies.length) {
+    const guard = enemies[enemies.length - 1];
+    guard.elite = true;
+    guard.name = `Хранитель (${guard.name})`;
+    guard.maxHp = Math.round(guard.maxHp * 1.35);
+    guard.hp = guard.maxHp;
+    guard.bonus += 2;
+    guard.def += 1;
+    guard.xp = Math.round(guard.xp * 1.5);
+    guard.gold = Math.round(guard.gold * 1.6);
+  }
   for (const h of state.party) {
     h.cds = {};
     h.defending = false;
@@ -16210,6 +16631,9 @@ function startCombat(state, enemyIds, opts = {}) {
     biome: opts.biome || "plains",
     boss: !!opts.boss,
     dungeonKey: opts.dungeonKey || null,
+    dungeonRoom: opts.dungeonRoom ?? null,
+    dungeonTotal: opts.dungeonTotal ?? null,
+    dungeonGuardian: !!opts.dungeonGuardian,
     patrolId: opts.patrolId || null,
     patrolReward: opts.patrolReward || null,
     weather: opts.weather || null,
@@ -16324,6 +16748,21 @@ function advanceCombat(state) {
     if (c.idx >= c.order.length) {
       c.round++;
       tickBattlefieldRound(state);
+      if (c.dungeonGuardian && c.enemies.some((e) => e.elite && e.hp > 0)) {
+        let healedAny = false;
+        for (const e of c.enemies) {
+          if (e.hp > 0 && e.hp < e.maxHp) {
+            e.hp = Math.min(e.maxHp, e.hp + 2);
+            healedAny = true;
+          }
+        }
+        if (healedAny) {
+          c.log.push({
+            text: "💀 Аура Хранителя подземелья лечит стражей (+2 ОЗ)!",
+            cls: "cl-hit",
+          });
+        }
+      }
       buildOrder(state);
     } else {
       const u = c.order[c.idx];
@@ -16364,6 +16803,7 @@ function heroCombatStats(h) {
     pierce: sum("pierce"),
     lifesteal: sum("lifesteal"),
     stun: sum("stun"),
+    chill: sum("chill"),
     cleave: sum("cleave"),
     thorns: sum("thorns"),
     goldBonus: sum("goldBonus"),
@@ -16457,9 +16897,11 @@ function previewHeroAction(
   }
 
   const targetChillEva = (targetEnemy.chilled || 0) > 0 ? -0.15 : 0;
+  const fogEva =
+    targetEnemy.grid?.row === 1 ? c.weather?.backlineEvaBonus || 0 : 0;
   const hitChance = calcHitChance(
     a.acc + aTile.acc + accBonus,
-    targetEnemy.eva + dTile.eva + targetChillEva,
+    targetEnemy.eva + dTile.eva + targetChillEva + fogEva,
   );
   const critChance = Math.min(1, Math.max(0, a.crit + aTile.crit + critBonus));
   const effDef = ignoreDef
@@ -16541,9 +16983,11 @@ function performAttack(state, attacker, target, opts = {}) {
   const aTile = getTileMods(c, attacker.kind, attacker.ref);
   const dTile = getTileMods(c, target.kind, target.ref);
   const targetChillEva = (target.ref.chilled || 0) > 0 ? -0.15 : 0;
+  const fogEva =
+    target.ref.grid?.row === 1 ? c.weather?.backlineEvaBonus || 0 : 0;
   const hitChance = calcHitChance(
     a.acc + aTile.acc + (opts.accBonus || 0),
-    d.eva + dTile.eva + targetChillEva,
+    d.eva + dTile.eva + targetChillEva + fogEva,
   );
   const hit = rng.next() < hitChance;
   const cover = opts.ignoreCover
@@ -16562,7 +17006,9 @@ function performAttack(state, attacker, target, opts = {}) {
     covered: cover.covered,
   };
 
+  let targetKilledByTile = false;
   if (hit) {
+    const cleaveOrigin = target.ref.grid ? { ...target.ref.grid } : null;
     let dmg = Math.round(
       (rng.int(a.dmg[0], a.dmg[1]) + a.bonus + aTile.dmgBonus) *
         (opts.dmgMult || 1),
@@ -16622,6 +17068,25 @@ function performAttack(state, attacker, target, opts = {}) {
       if (meltUnit(state, target.ref, "Пламя оружия")) result.melted = true;
     }
 
+    // Морозный аффикс / камень: озноб при попадании; при крите или chill >= 100% замораживает озябшего
+    if (
+      !result.killed &&
+      target.kind === "enemy" &&
+      a.chill > 0 &&
+      !result.melted &&
+      getTileAt(c, "enemy", target.ref)?.type !== "fire" &&
+      rng.chance(Math.min(1, a.chill))
+    ) {
+      const cr = applyChill(
+        state,
+        "enemy",
+        target.ref,
+        result.crit || a.chill >= 1,
+      );
+      if (cr.frozen) result.frozen = true;
+      else if (cr.chilled) result.chilled = true;
+    }
+
     // Таранный аффикс: отбрасывание при крите
     if (
       result.crit &&
@@ -16643,8 +17108,12 @@ function performAttack(state, attacker, target, opts = {}) {
           text: `💥 Крит отбрасывает ${target.ref.name} в тыл!`,
           cls: "cl-hit",
         });
+        const wasAlive = target.ref.hp > 0;
         onUnitEnterTile(state, "enemy", target.ref, enemyTier(state));
-        if (target.ref.hp <= 0) result.killed = true;
+        if (wasAlive && target.ref.hp <= 0) {
+          result.killed = true;
+          targetKilledByTile = true;
+        }
       } else {
         const colDmg = 3 + enemyTier(state);
         target.ref.hp = Math.max(0, target.ref.hp - colDmg);
@@ -16661,10 +17130,6 @@ function performAttack(state, attacker, target, opts = {}) {
           text: `💥 Крит сталкивает ${target.ref.name} с ${back.name} (−${colDmg} ОЗ обоим)!`,
           cls: "cl-hit",
         });
-        if (back.hp <= 0) {
-          c.log.push({ text: `☠️ ${back.name} повержен!`, cls: "cl-death" });
-          addLog(state, `☠️ ${back.name} повержен!`, "good");
-        }
       }
     }
 
@@ -16684,10 +17149,22 @@ function performAttack(state, attacker, target, opts = {}) {
       });
     }
 
-    // Рассечение (урон остальным врагам только от обычной атаки оружием)
-    if (attacker.kind === "hero" && a.cleave > 0 && !opts.noCleave) {
+    // Рассечение (урон соседям по сетке 2×4 только от обычной атаки оружием)
+    if (
+      attacker.kind === "hero" &&
+      a.cleave > 0 &&
+      !opts.noCleave &&
+      cleaveOrigin
+    ) {
       for (const other of c.enemies) {
-        if (other === target.ref || other.hp <= 0) continue;
+        if (other === target.ref || other.hp <= 0 || !other.grid) continue;
+        if (
+          Math.abs(other.grid.row - cleaveOrigin.row) +
+            Math.abs(other.grid.col - cleaveOrigin.col) !==
+          1
+        ) {
+          continue;
+        }
         let spDmg = Math.max(1, Math.round(dmg * a.cleave) - other.def);
         if (other.defending) spDmg = Math.ceil(spDmg / 2);
         const spCover = getCoverInfo(state, "enemy", other);
@@ -16729,7 +17206,7 @@ function performAttack(state, attacker, target, opts = {}) {
     }
   }
 
-  if (result.killed) {
+  if (result.killed && !targetKilledByTile) {
     const isHero = target.kind === "hero";
     const death = !isHero
       ? `☠️ ${tName} повержен!`
@@ -16774,6 +17251,62 @@ function performAttack(state, attacker, target, opts = {}) {
   return result;
 }
 
+const BAD_MOVE_TILES = new Set(["fire", "shards", "mire", "ice"]);
+
+function pickSmokeStepCol(state, hero, allHeroSide) {
+  const c = state.combat;
+  const freeCols = [0, 1, 2, 3].filter(
+    (col) =>
+      !allHeroSide.some(
+        (h) => h.grid && h.grid.row === 1 && h.grid.col === col,
+      ),
+  );
+  // Не прыгаем на плохие клетки (огонь, камни, трясина, лёд)
+  const safeCols = freeCols.filter((col) => {
+    const t = getTileAt(c, "hero", { grid: { row: 1, col } });
+    return !t || !BAD_MOVE_TILES.has(t.type);
+  });
+  if (!safeCols.length) return undefined;
+
+  let bestCol = safeCols[0];
+  let bestScore = -Infinity;
+  for (const col of safeCols) {
+    let sc = 0;
+    // Приоритет: встать за спину живому союзнику в авангарде (сильное прикрытие ценим выше)
+    const frontAlly = allHeroSide.find(
+      (h) => h !== hero && h.hp > 0 && h.grid?.row === 0 && h.grid?.col === col,
+    );
+    if (frontAlly) {
+      const fDef = frontAlly.summon
+        ? frontAlly.def
+        : heroCombatStats(frontAlly).def;
+      const strong =
+        frontAlly.defending ||
+        fDef >= 2 ||
+        (!frontAlly.summon && CLASSES[frontAlly.classId]?.strongCover === true);
+      sc += strong ? 110 : 100;
+    }
+    // Полезные клетки получают небольшой бонус
+    const t = getTileAt(c, "hero", { grid: { row: 1, col } });
+    if (t) {
+      if (t.type === "rune") sc += 18;
+      else if (t.type === "bush" || t.type === "snowdrift") sc += 15;
+      else if (t.type === "highground") sc += 12;
+      else if (t.type === "bonfire") {
+        sc += (hero.chilled || 0) > 0 || hero.frozen ? 20 : 6;
+      }
+    }
+    // При прочих равных — ближе к текущей колонке
+    if (col === hero.grid.col) sc += 3;
+    sc -= Math.abs(col - hero.grid.col) * 0.5;
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestCol = col;
+    }
+  }
+  return bestCol;
+}
+
 function performSkill(
   state,
   attacker,
@@ -16795,20 +17328,17 @@ function performSkill(
       3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0),
     );
     hero.hp += heal;
+    const allHeroSide = [...state.party, ...(c.allies || [])];
     const backAllies = state.party
       .filter((h) => h.hp > 0 && h !== hero && h.grid?.row === 1)
       .sort((a, b) => a.hp - b.hp);
     let movedTo = null;
     for (const ally of backAllies) {
-      const frontBusy = state.party.some(
-        (h) =>
-          h.hp > 0 &&
-          h !== hero &&
-          h.grid?.row === 0 &&
-          h.grid?.col === ally.grid.col,
+      const frontBusy = allHeroSide.some(
+        (h) => h !== hero && h.grid?.row === 0 && h.grid?.col === ally.grid.col,
       );
       if (!frontBusy) {
-        moveUnitToCell(state.party, hero, 0, ally.grid.col);
+        moveUnitToCell(allHeroSide, hero, 0, ally.grid.col);
         movedTo = ally;
         break;
       }
@@ -16816,11 +17346,9 @@ function performSkill(
     if (!movedTo && hero.grid?.row === 1) {
       const freeCol = [0, 1, 2, 3].find(
         (col) =>
-          !state.party.some(
-            (h) => h.hp > 0 && h.grid?.row === 0 && h.grid?.col === col,
-          ),
+          !allHeroSide.some((h) => h.grid?.row === 0 && h.grid?.col === col),
       );
-      if (freeCol !== undefined) moveUnitToCell(state.party, hero, 0, freeCol);
+      if (freeCol !== undefined) moveUnitToCell(allHeroSide, hero, 0, freeCol);
     }
     c.log.push({
       text: `🧱 ${hero.name} занимает Оплот${movedTo ? ` перед ${movedTo.name}` : ""}: защита ×2${heal > 0 ? `, +${heal} ОЗ` : ""}.`,
@@ -17107,7 +17635,11 @@ function performSkill(
     if (secondary) {
       const a = heroCombatStats(hero);
       const sTile = getTileMods(c, "enemy", secondary);
-      const mult = (c.biome === "swamp" ? 0.85 : 0.65) * sTile.lightningMult;
+      const baseArc = Math.max(
+        c.biome === "swamp" ? 0.85 : 0.65,
+        c.weather?.lightningMult || 0,
+      );
+      const mult = baseArc * sTile.lightningMult;
       let arcDmg = Math.max(
         1,
         Math.round((state.rng.int(a.dmg[0], a.dmg[1]) + a.bonus) * mult) -
@@ -17144,6 +17676,13 @@ function performSkill(
         text: `❄️ ${targetEnemy.name} охвачен стужей (−40% к след. атаке)!`,
         cls: "cl-hit",
       });
+      const canFreeze = !!(focused || c.weather?.frostBoltChills);
+      const cr = applyChill(state, "enemy", targetEnemy, canFreeze);
+      if (cr.frozen) res.frozen = true;
+      else if (cr.chilled) res.chilled = true;
+    }
+    if (c.weather?.frostBoltChills) {
+      applyChill(state, "enemy", targetEnemy, false);
     }
   } else if (skillId === "smite") {
     if (targetEnemy.hp > 0 && (res.crit || focused)) {
@@ -17162,17 +17701,8 @@ function performSkill(
       });
     }
     if (hero.grid?.row === 0) {
-      const sameColBusy = state.party.some(
-        (h) => h.grid && h.grid.row === 1 && h.grid.col === hero.grid.col,
-      );
-      const freeBackCol = !sameColBusy
-        ? hero.grid.col
-        : [0, 1, 2, 3].find(
-            (col) =>
-              !state.party.some(
-                (h) => h.grid && h.grid.row === 1 && h.grid.col === col,
-              ),
-          );
+      const allHeroSide = [...state.party, ...(c.allies || [])];
+      const freeBackCol = pickSmokeStepCol(state, hero, allHeroSide);
       if (freeBackCol !== undefined) {
         hero.grid = { row: 1, col: freeBackCol };
         c.log.push({
@@ -17213,7 +17743,7 @@ function performMove(state, unitWrapper, row, col) {
   const unit = unitWrapper.ref;
   const allUnits =
     side === "hero" || side === "ally"
-      ? [...state.party, ...(c.allies || []).filter((a) => a.hp > 0)]
+      ? [...state.party, ...(c.allies || [])]
       : c.enemies;
   const occupant = allUnits.find(
     (u) => u !== unit && u.grid && u.grid.row === row && u.grid.col === col,
@@ -17318,6 +17848,63 @@ function executeEnemyTurn(state, enemy) {
     return { action: "guard", heal };
   }
 
+  if (intent.type === "heal_ally") {
+    const wounded = c.enemies
+      .filter((e) => e.hp > 0 && e.hp < e.maxHp)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
+    const patient =
+      c.enemies.find(
+        (e) => e.uid === intent.targetId && e.hp > 0 && e.hp < e.maxHp,
+      ) || wounded[0];
+    if (patient) {
+      const amount = Math.min(patient.maxHp - patient.hp, 5 + enemyTier(state));
+      patient.hp += amount;
+      patient.weakened = false;
+      patient.chilled = 0;
+      enemy.intent = { type: "done" };
+      c.log.push({
+        text: `💚 ${enemy.name} врачует ${patient.name}: +${amount} ОЗ!`,
+        cls: "cl-hit",
+      });
+      return { action: "heal", targetId: patient.uid, amount };
+    }
+    enemy.defending = true;
+    enemy.intent = { type: "done" };
+    c.log.push({
+      text: `🛡️ ${enemy.name} уходит в оборону.`,
+      cls: "cl-heal",
+    });
+    return { action: "guard", heal: 0 };
+  }
+
+  if (intent.type === "cover_ally") {
+    enemy.defending = true;
+    const dest = intent.dest;
+    const occupied =
+      !dest ||
+      c.enemies.some(
+        (e) =>
+          e !== enemy && e.grid?.row === dest.row && e.grid?.col === dest.col,
+      );
+    let moved = false;
+    if (
+      !occupied &&
+      !(enemy.grid?.row === dest.row && enemy.grid?.col === dest.col)
+    ) {
+      enemy.grid = { row: dest.row, col: dest.col };
+      moved = true;
+      onUnitEnterTile(state, "enemy", enemy, enemyTier(state));
+    }
+    const heal = Math.min(enemy.maxHp - enemy.hp, 2 + enemyTier(state));
+    enemy.hp += heal;
+    enemy.intent = { type: "done" };
+    c.log.push({
+      text: `🧱 ${enemy.name} встаёт в авангард и поднимает щит${heal > 0 ? ` (+${heal} ОЗ)` : ""}!`,
+      cls: "cl-heal",
+    });
+    return { action: "guard", heal, moved };
+  }
+
   if (intent.type === "summon") {
     const aliveEnemies = c.enemies.filter((e) => e.hp > 0);
     const occupied = new Set(
@@ -17414,6 +18001,41 @@ function executeEnemyTurn(state, enemy) {
       hits.push({ targetId: tw.ref.uid || tw.ref.id, ...res });
       if (enemy.hp <= 0) break;
     }
+    enemy.weakened = false;
+    enemy.intent = { type: "done" };
+    return { action: "aoe", hits };
+  }
+
+  if (intent.type === "bomb_lob") {
+    const cols = intent.targetCols || [0, 1];
+    const hits = [];
+    const targets = [
+      ...state.party
+        .filter((h) => h.hp > 0 && cols.includes(h.grid?.col))
+        .map((h) => ({ kind: "hero", ref: h })),
+      ...(c.allies || [])
+        .filter((a) => a.hp > 0 && cols.includes(a.grid?.col))
+        .map((a) => ({ kind: "ally", ref: a })),
+    ];
+    c.log.push({
+      text: `💣 ${enemy.name} швыряет бомбу в колонки ${cols[0] + 1}–${cols[1] + 1}!`,
+      cls: "cl-hit",
+    });
+    for (const tw of targets) {
+      const res = performAttack(state, { kind: "enemy", ref: enemy }, tw, {
+        dmgMult: ENEMY_INTENT_MODS.bomb_lob.mult,
+        ignoreCover: true,
+        accBonus: 0.08,
+      });
+      if (res.hit && tw.ref.hp > 0) meltUnit(state, tw.ref, "Взрыв бомбы");
+      hits.push({ targetId: tw.ref.uid || tw.ref.id, ...res });
+      if (enemy.hp <= 0) break;
+    }
+    const coords = [];
+    for (const row of [0, 1]) {
+      for (const col of cols) coords.push({ row, col });
+    }
+    igniteBushesAt(state, "hero", coords, "Бомба врага");
     enemy.weakened = false;
     enemy.intent = { type: "done" };
     return { action: "aoe", hits };
@@ -17596,7 +18218,24 @@ function executeEnemyTurn(state, enemy) {
   return { action: "attack", targetId: target.uid || target.id, ...res };
 }
 
-function combatRewards(state) {
+function combatRewards(state, opts = {}) {
+  if (opts.roomOnly) {
+    const c = state.combat;
+    const gold = Math.max(
+      1,
+      c.enemies.reduce((s, e) => s + e.gold, 0),
+    );
+    const xpTotal = c.enemies.reduce((s, e) => s + e.xp, 0);
+    const share = Math.ceil(xpTotal / Math.max(1, state.party.length));
+    state.gold += gold;
+    for (const h of state.party) gainXp(state, h, share);
+    addLog(
+      state,
+      `⚔️ Зал зачищен! +${gold} золота, +${share} опыта каждому.`,
+      "gold",
+    );
+    return { gold, xp: share, drop: null, items: [], gem: null, shards: 0 };
+  }
   const c = state.combat;
   const pReward = c.patrolReward;
   const goldMult =
@@ -18297,7 +18936,8 @@ function shrineBless(state, hero, stat) {
 }
 
 function chestLoot(state) {
-  const gold = state.rng.int(20, 48);
+  const z = currentZone(state);
+  const gold = state.rng.int(28, 52) + z * 12;
   const potions = state.rng.int(1, 2);
   const bonusDrop = state.rng.pick([
     "bomb",
@@ -18305,38 +18945,37 @@ function chestLoot(state) {
     "scroll_map",
     "elixir",
     "focus_crystal",
+    "tent",
     "extractor",
   ]);
-  const xp = 12;
-  const z = currentZone(state);
-  const zLoot = zoneLoot(z);
+  const xp = 15 + z * 5;
+  const shards = 6 + z * 4;
+  const minRarity = z >= 2 ? "epic" : "rare";
   const item = rollLootItem(
     state.rng,
-    Math.min(MAX_ZONE, enemyTier(state) + 1),
-    zLoot.highRarity,
+    Math.min(MAX_ZONE + 1, enemyTier(state) + 1),
+    minRarity,
     z,
   );
 
-  let gem = null;
-  if (zLoot.guaranteedGem || state.rng.chance(0.75)) {
-    gem = rollGem(state.rng, z, true);
-    state.gems = state.gems || [];
-    state.gems.push(gem);
-  }
+  const gem = rollGem(state.rng, z, true);
+  state.gems = state.gems || [];
+  state.gems.push(gem);
 
   state.gold += gold;
+  state.shards = (state.shards || 0) + shards;
   state.bag.potion += potions;
   state.bag[bonusDrop] = (state.bag[bonusDrop] || 0) + 1;
   state.stash.push(item);
   for (const h of state.party) gainXp(state, h, xp);
 
-  const gemTxt = gem ? `, ${GEMS[gem].emoji} ${GEMS[gem].name}` : "";
+  const gemTxt = GEMS[gem] ? `, ${GEMS[gem].emoji} ${GEMS[gem].name}` : "";
   addLog(
     state,
-    `🎁 Сундук: +${gold} золота, ${item.emoji} ${item.name}${gemTxt}, расходники и +${xp} опыта.`,
+    `🎁 Сундук подземелья: +${gold} золота, +${shards}🔩, ${item.emoji} ${item.name}${gemTxt}, припасы и +${xp} опыта.`,
     "gold",
   );
-  return { gold, potions, bonusDrop, item, xp, gem };
+  return { gold, potions, bonusDrop, item, xp, gem, shards };
 }
 
 function loreStone(state) {
@@ -18386,6 +19025,282 @@ function rollSkillCheck(rng, stat, diceCount = 5, focusSpent = 0) {
 
 const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 
+// ===== src/dungeon.js =====
+// ============================================================
+// dungeon.js — система 3-этапных подземелий:
+// тематическая разведка-проверка под врагов внутри,
+// 3 боя с нарастающей сложностью и срыв ритуала Лича в финале.
+// ============================================================
+
+
+
+
+
+
+const DUNGEON_THEMES = {
+  ambush: {
+    stat: "agi",
+    need: 3,
+    dice: 5,
+    title: "Катакомбы с ловушками",
+    text: "Узкие ходы оплетены паутиной и нитями-растяжками. Проскользнув мимо дозора, можно нанести удар в спину первому залу.",
+    checkLabel: "Обезвредить растяжки и подкрасться к первому залу",
+    successText:
+      "Ловушки сняты бесшумно! Вы сбрасываете часть свода на первый дозор: враги в Зале 1 начнут бой с −30% ОЗ и ослаблением, а отряд получает +1 ⚡!",
+    failText:
+      "Щелчок пружины! Ловушка ранит отряд (−4 ОЗ каждому), а стражи первого зала уже наготове.",
+  },
+  arcane: {
+    stat: "int",
+    need: 3,
+    dice: 5,
+    title: "Осквернённый склеп",
+    text: "Стены исписаны холодными рунами Цитадели. Если погасить входную печать, тёмные стражи у врат потеряют часть силы.",
+    checkLabel: "Рассеять входную руну ритуала",
+    successText:
+      "Руна гаснет с сухим треском! Первый зал охвачен смятением: враги начнут бой с −30% ОЗ и ослаблением, а отряд получает +1 ⚡!",
+    failText:
+      "Символы вспыхивают тёмным огнём (−4 ОЗ каждому). Стражи склепа уже подняли оружие.",
+  },
+  bastion: {
+    stat: "str",
+    need: 3,
+    dice: 5,
+    title: "Подземный бастион",
+    text: "Тяжёлую опускную решётку подземелья расклинило камнями. Внутри слышен звон тяжёлой брони и глухие шаги.",
+    checkLabel: "Бесшумно поднять решётку и сбить балку на дозор",
+    successText:
+      "Тяжёлая балка рушится прямо на входной дозор! Враги Зала 1 начнут бой с −30% ОЗ и ослаблением, а отряд получает +1 ⚡!",
+    failText:
+      "Решётка с грохотом падает обратно (−4 ОЗ каждому от осколков), поднимая тревогу в первом зале.",
+  },
+};
+
+const STEALTH_IDS = new Set([
+  "spider",
+  "bandit",
+  "sapper",
+  "crow",
+  "bog_witch",
+  "frost_wolf",
+  "draugr_archer",
+]);
+const ARCANE_IDS = new Set([
+  "skeleton",
+  "wraith",
+  "cultist",
+  "death_knight",
+  "shaman",
+  "cryomancer",
+  "blizzard_wraith",
+  "ghoul",
+]);
+
+function pickDungeonTheme(rooms) {
+  const counts = { ambush: 0, arcane: 0, bastion: 0 };
+  for (const id of rooms.flat()) {
+    if (STEALTH_IDS.has(id)) counts.ambush++;
+    else if (ARCANE_IDS.has(id)) counts.arcane++;
+    else counts.bastion++;
+  }
+  const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+  return { key: best, ...DUNGEON_THEMES[best] };
+}
+
+function buildDungeonRooms(rng, zone) {
+  const cfg = ZONES[zone] || ZONES[1];
+  const dPool = cfg.pools.dungeon;
+  const ePool = cfg.pools.early || dPool;
+
+  const pickRoom = (pool, count) =>
+    Array.from({ length: count }, () => rng.pick(pool));
+
+  // Зал 1: входной дозор (2 врага)
+  const room1 = pickRoom([...ePool, ...dPool], 2);
+  // Зал 2: переход (2 в Зоне 1, 3 в Зонах 2–4)
+  const room2 = pickRoom(dPool, zone >= 2 ? 3 : 2);
+  // Зал 3: Чертог Хранителя (2 в Зоне 1, 3 в Зонах 2–4; последний станет Элитным Хранителем)
+  const room3 = pickRoom(dPool, zone >= 2 ? 3 : 2);
+
+  return [room1, room2, room3];
+}
+
+function summarizeEnemies(ids) {
+  const counts = new Map();
+  for (const id of ids) {
+    counts.set(id, (counts.get(id) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([id, n]) => {
+      const e = ENEMIES[id];
+      return e ? `${e.emoji} ${e.name}${n > 1 ? ` ×${n}` : ""}` : id;
+    })
+    .join(", ");
+}
+
+function createDungeonRun(state, cellKey) {
+  const cell = state.map.cells.get(cellKey);
+  const zone = cell?.zone || currentZone(state);
+  const rooms = buildDungeonRooms(state.rng, zone);
+  const theme = pickDungeonTheme(rooms);
+
+  const run = {
+    cellKey,
+    zone,
+    rooms,
+    roomIdx: 0,
+    theme,
+    room1Mod: null, // { hpMult, weakened }
+  };
+  state.dungeonRun = run;
+  return run;
+}
+
+function resolveDungeonEntryRoll(state, heroId, focusSpent = 0) {
+  const pe = state.pendingEvent;
+  const run = state.dungeonRun;
+  if (!pe || pe.kind !== "dungeon_entry" || !run) return null;
+  const hero = state.party.find((h) => h.id === heroId && h.hp > 0);
+  if (!hero) return null;
+
+  const { stat, dice, need } = run.theme;
+  const spent = Math.min(
+    hero.focus || 0,
+    Math.max(0, focusSpent | 0),
+    Math.max(0, need - 1),
+    2,
+    dice,
+  );
+  hero.focus -= spent;
+  pe.heroId = heroId;
+  pe.result = rollSkillCheck(state.rng, hero.stats[stat], dice, spent);
+  pe.passed = pe.result.successes >= need;
+  return pe;
+}
+
+function applyDungeonEntryOutcome(state, mode) {
+  const run = state.dungeonRun;
+  if (!run) return { ok: false };
+
+  if (mode === "check") {
+    const passed = !!state.pendingEvent?.passed;
+    if (passed) {
+      run.room1Mod = { hpMult: 0.7, weakened: true };
+      for (const h of state.party) {
+        if (h.hp > 0) h.focus = Math.min(h.maxFocus ?? 3, (h.focus ?? 0) + 1);
+      }
+      addLog(
+        state,
+        `💀 Подземелье: разведка удалась! Враги Зала 1 ослаблены (−30% ОЗ), отряд +1 ⚡.`,
+        "good",
+      );
+    } else {
+      for (const h of state.party) {
+        if (h.hp > 0) h.hp = Math.max(0, h.hp - 4);
+      }
+      addLog(
+        state,
+        `💀 Подземелье: сработала ловушка на входе (−4 ОЗ каждому).`,
+        "bad",
+      );
+    }
+    return { ok: state.party.some((h) => h.hp > 0) };
+  }
+
+  if (mode === "bomb") {
+    if (!(state.bag.bomb > 0)) return { ok: false };
+    state.bag.bomb--;
+    state.threat++;
+    run.room1Mod = { hpMult: 0.65, weakened: true };
+    addLog(
+      state,
+      `💣 Взрыв у входа оглушает первый зал подземелья (−35% ОЗ, +1 💀 Угрозы).`,
+      "gold",
+    );
+    return { ok: true };
+  }
+
+  // Прямой штурм
+  addLog(state, `⚔️ Отряд с боем врывается в первый зал подземелья.`, "combat");
+  return { ok: true };
+}
+
+function getDungeonCombatSetup(state) {
+  const run = state.dungeonRun;
+  if (!run) return null;
+  const idx = run.roomIdx;
+  return {
+    enemyIds: [...run.rooms[idx]],
+    opts: {
+      dungeonKey: run.cellKey,
+      dungeonRoom: idx,
+      dungeonTotal: run.rooms.length,
+      dungeonMod: idx === 0 ? run.room1Mod : null,
+      dungeonGuardian: idx === run.rooms.length - 1,
+    },
+  };
+}
+
+function calcDungeonRoomRewards(state, roomIdx, cell) {
+  const paidBefore = cell?.paidRooms || 0;
+  if (roomIdx < paidBefore) {
+    return { gold: 0, xp: 0, alreadyPaid: true };
+  }
+  if (cell) cell.paidRooms = roomIdx + 1;
+
+  const c = state.combat;
+  const gold = Math.max(
+    1,
+    c.enemies.reduce((s, e) => s + e.gold, 0),
+  );
+  const xpTotal = c.enemies.reduce((s, e) => s + e.xp, 0);
+  const xp = Math.ceil(xpTotal / Math.max(1, state.party.length));
+  return { gold, xp, alreadyPaid: false };
+}
+
+function completeDungeonRun(state) {
+  const run = state.dungeonRun;
+  if (!run) return null;
+  const cell = state.map.cells.get(run.cellKey);
+  if (cell) cell.used = true;
+
+  const z = Math.min(MAX_ZONE, run.zone || currentZone(state));
+  const chest = chestLoot(state);
+
+  const threatDrop = 5 + Math.min(2, z - 1);
+  state.threat = Math.max(0, state.threat - threatDrop);
+
+  let lichDelayGain = 0;
+  let lichWeakenedGain = 0;
+  if (!state.bossEmpowered) {
+    lichDelayGain = z >= 2 ? 5 : 4;
+    state.lichDelay = (state.lichDelay || 0) + lichDelayGain;
+  } else {
+    state.lichWeakened = Math.min(3, (state.lichWeakened || 0) + 1);
+    lichWeakenedGain = 1;
+  }
+
+  for (const h of state.party) {
+    if (h.hp > 0) h.focus = Math.min(h.maxFocus ?? 3, (h.focus ?? 0) + 1);
+  }
+
+  addLog(
+    state,
+    lichDelayGain > 0
+      ? `🕯️ Подземелье зачищено! −${threatDrop} 💀 Угрозы, пробуждение Лича отложено на +${lichDelayGain} х., +1 ⚡ живым.`
+      : `🕯️ Подземелье зачищено! −${threatDrop} 💀 Угрозы, Лич-Король ослаблен в Цитадели, +1 ⚡ живым.`,
+    "epic",
+  );
+
+  state.dungeonRun = null;
+  return {
+    chest,
+    threatDrop,
+    lichDelayGain,
+    lichWeakenedGain,
+  };
+}
+
 // ===== src/forge.js =====
 // ============================================================
 // forge.js — Кузница в городах Зоны 2 и Зоны 3:
@@ -18393,6 +19308,9 @@ const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 // ============================================================
 
 
+
+
+const SMELT_COST = { shards: 4, gold: 20 };
 
 const MAX_UPGRADE = 3;
 const MAX_AFFIXES = 3;
@@ -18450,7 +19368,7 @@ function canTransferAffix(targetRef, affix) {
 function salvageItem(state, stashIdx) {
   const ref = state.stash[stashIdx];
   const item = getItem(ref);
-  if (!item) return null;
+  if (!item || item.locked) return null;
   const gain = salvageValue(ref);
   state.stash.splice(stashIdx, 1);
   state.shards = (state.shards || 0) + gain;
@@ -18532,6 +19450,35 @@ function transferAffix(state, hero, slot, stashIdx, affixIdx) {
     "epic",
   );
   return next;
+}
+
+function smeltSimpleGems(state, indices, zone = 2) {
+  if (!Array.isArray(indices) || indices.length !== 3) return null;
+  const uniq = [...new Set(indices)];
+  if (uniq.length !== 3) return null;
+  const gems = state.gems || [];
+  for (const idx of uniq) {
+    const g = GEMS[gems[idx]];
+    if (!g || g.kind !== "simple") return null;
+  }
+  if ((state.shards || 0) < SMELT_COST.shards || state.gold < SMELT_COST.gold) {
+    return null;
+  }
+
+  state.shards -= SMELT_COST.shards;
+  state.gold -= SMELT_COST.gold;
+  for (const idx of uniq.sort((a, b) => b - a)) {
+    gems.splice(idx, 1);
+  }
+  const newGemId = rollWeirdGem(state.rng, zone);
+  gems.push(newGemId);
+  const ng = GEMS[newGemId];
+  addLog(
+    state,
+    `⚗️ Переплавка: 3 простых камня сплавлены в ${ng.emoji} ${ng.name} (−${SMELT_COST.shards}🔩, −${SMELT_COST.gold}🪙).`,
+    "epic",
+  );
+  return newGemId;
 }
 
 // ===== src/patrols.js =====
@@ -18765,7 +19712,11 @@ function stepPatrols(state) {
     p.mood = patrolMood(state, p);
     const dist = hexDist(p.q, p.r, state.pos.q, state.pos.r);
     const { senseBonus } = threatPressure(state);
-    const sense = (night && p.undead ? 5 : 4) + senseBonus;
+    const wSense = WEATHER[state.weather?.type]?.effects?.patrolSenseDelta || 0;
+    const sense = Math.max(
+      2,
+      (night && p.undead ? 5 : 4) + senseBonus + wSense,
+    );
 
     const neighbors = hexNeighbors(p.q, p.r)
       .map(([q, r]) => state.map.cells.get(hexKey(q, r)))
@@ -18872,6 +19823,7 @@ function onPatrolFled(state, patrolId) {
 // перемещением, боем и событиями. UI общается с ним через методы,
 // обратно — через this.view (инъекция из main.js, без циклов).
 // ============================================================
+
 
 
 
@@ -19072,7 +20024,15 @@ class Game {
           this.toast("Подземелье уже зачищено. Здесь тихо.");
           return;
         }
-        this.beginCombat(dungeonGuardians(s), { dungeonKey: key });
+        createDungeonRun(s, key);
+        s.pendingEvent = {
+          kind: "dungeon_entry",
+          cellKey: key,
+          heroId: null,
+          result: null,
+          passed: false,
+        };
+        s.phase = "event";
         return;
       case "boss":
         addLog(
@@ -19143,9 +20103,10 @@ class Game {
     }
     if (s.turn === 9 || s.turn === 17)
       addLog(s, "🌑 Тьма сгущается. Враги становятся сильнее…", "bad");
-    if (s.turn === BOSS_WARN_TURN - 1)
+    const wakeTurn = bossWakeTurn(s);
+    if (s.turn === wakeTurn - 1)
       addLog(s, "⚠️ Ещё один ход — и Лич-Король обретёт полную силу!", "bad");
-    if (s.turn >= BOSS_WARN_TURN && !s.bossEmpowered) {
+    if (s.turn >= wakeTurn && !s.bossEmpowered) {
       s.bossEmpowered = true;
       addLog(
         s,
@@ -19349,10 +20310,9 @@ class Game {
       const { row, col, focused: wantFocus } = payload || {};
       if ((row !== 0 && row !== 1) || col < 0 || col > 3) return;
       if (hero.grid && hero.grid.row === row && hero.grid.col === col) return;
-      const occupant = [
-        ...s.party,
-        ...(c.allies || []).filter((a) => a.hp > 0),
-      ].find((h) => h.grid && h.grid.row === row && h.grid.col === col);
+      const occupant = [...s.party, ...(c.allies || [])].find(
+        (h) => h.grid && h.grid.row === row && h.grid.col === col,
+      );
       if (occupant && occupant.hp <= 0) return;
 
       const freeMove = !!(wantFocus && hero.focus > 0);
@@ -19521,6 +20481,23 @@ class Game {
       this.postAction();
       return;
     }
+    if (act.ref.frozen) {
+      act.ref.frozen = false;
+      act.ref.chilled = 0;
+      act.ref.intent = { type: "done" };
+      s.combat.log.push({
+        text: `🧊 ${act.ref.name} скован льдом и пропускает ход!`,
+        cls: "cl-miss",
+      });
+      s.combat.busy = true;
+      this.refresh();
+      this.fx({ type: "hero_frozen", t: act.ref.uid });
+      this.bDelay(() => {
+        if (s.combat) s.combat.busy = false;
+        this.postAction();
+      }, 450);
+      return;
+    }
     if (act.ref.stunned) {
       act.ref.stunned = false;
       act.ref.intent = { type: "done" };
@@ -19546,6 +20523,12 @@ class Game {
     this.refresh();
     if (res.action === "guard") {
       this.fx({ type: "defend", t: act.ref.uid, heal: res.heal });
+      if (res.moved) {
+        this.fx({ type: "move", t: act.ref.uid });
+        this.flushTileFx(160);
+      }
+    } else if (res.action === "heal") {
+      this.fx({ type: "heal", t: res.targetId, amount: res.amount });
     } else if (res.action === "summon") {
       this.fx({ type: "summon", t: res.summonedUid });
     } else if (res.action === "move") {
@@ -19615,11 +20598,47 @@ class Game {
     if (result === "victory") {
       s.stats.kills += c.enemies.length;
       if (c.patrolId) removePatrol(s, c.patrolId);
+      const inDungeonRun = !!(c.dungeonKey && s.dungeonRun);
+      const isDungeonRoomMid = inDungeonRun && s.dungeonRun.roomIdx < 2;
+
+      if (isDungeonRoomMid) {
+        const cell = s.map.cells.get(c.dungeonKey);
+        const roomRew = calcDungeonRoomRewards(s, s.dungeonRun.roomIdx, cell);
+        if (!roomRew.alreadyPaid) {
+          s.gold += roomRew.gold;
+          for (const h of s.party) gainXp(s, h, roomRew.xp);
+          addLog(
+            s,
+            `⚔️ Зал ${s.dungeonRun.roomIdx + 1}/3 зачищен! +${roomRew.gold} золота, +${roomRew.xp} опыта каждому.`,
+            "gold",
+          );
+        }
+        onCombatVictory(s, c.enemies.length, currentZone(s));
+        reviveDowned(s);
+        s.dungeonRun.roomIdx++;
+        s.pendingEvent = {
+          kind: "dungeon_between",
+          clearedRoom: s.dungeonRun.roomIdx,
+          roomRew,
+        };
+        s.phase = "event";
+        s.combat = null;
+        sfx.gold();
+        this.refresh();
+        return;
+      }
+
       const rewards = combatRewards(s);
       reviveDowned(s);
       let chest = null;
+      let dungeonBonus = null;
       const doneContracts = [];
-      if (c.dungeonKey) {
+      if (inDungeonRun) {
+        const fin = completeDungeonRun(s);
+        chest = fin?.chest || null;
+        dungeonBonus = fin || null;
+        doneContracts.push(...onDungeonCleared(s, c.dungeonKey));
+      } else if (c.dungeonKey) {
         const cell = s.map.cells.get(c.dungeonKey);
         if (cell) cell.used = true;
         chest = chestLoot(s);
@@ -19641,13 +20660,15 @@ class Game {
         );
       } else {
         s.phase = "explore";
-        loot = { rewards, chest, boss: false };
+        loot = { rewards, chest, dungeonBonus, boss: false };
       }
     } else if (result === "defeat") {
+      s.dungeonRun = null;
       s.phase = "over";
       sfx.lose();
       addLog(s, "💀 Отряд пал. Тьма накрывает королевство…", "bad");
     } else {
+      if (c.dungeonKey) s.dungeonRun = null;
       if (c.patrolId) onPatrolFled(s, c.patrolId);
       for (const h of s.party) {
         h.defending = false;
@@ -19787,6 +20808,96 @@ class Game {
     this.refresh();
   }
 
+  resolveDungeonCheck(heroId, focusSpent = 0) {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (s.phase !== "event" || !pe || pe.kind !== "dungeon_entry" || pe.result)
+      return;
+    if (!resolveDungeonEntryRoll(s, heroId, focusSpent)) return;
+    this.refresh();
+  }
+
+  enterDungeon(mode = "check") {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (
+      s.phase !== "event" ||
+      !pe ||
+      pe.kind !== "dungeon_entry" ||
+      !s.dungeonRun
+    )
+      return;
+    if (mode === "check" && !pe.result) return;
+    const res = applyDungeonEntryOutcome(s, mode);
+    s.pendingEvent = null;
+    if (!res.ok) {
+      s.dungeonRun = null;
+      s.phase = "over";
+      sfx.lose();
+      addLog(s, "💀 Отряд пал на пороге подземелья…", "bad");
+      this.refresh();
+      return;
+    }
+    const setup = getDungeonCombatSetup(s);
+    this.beginCombat(setup.enemyIds, setup.opts);
+  }
+
+  continueDungeonRoom() {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (
+      s.phase !== "event" ||
+      !pe ||
+      pe.kind !== "dungeon_between" ||
+      !s.dungeonRun
+    ) {
+      return;
+    }
+    s.pendingEvent = null;
+    const setup = getDungeonCombatSetup(s);
+    this.beginCombat(setup.enemyIds, setup.opts);
+  }
+
+  retreatDungeon() {
+    const s = this.state;
+    s.dungeonRun = null;
+    s.pendingEvent = null;
+    s.phase = "explore";
+    addLog(s, "🚪 Отряд отступает из подземелья к выходу.", "system");
+    this.refresh();
+  }
+
+  useDungeonSupply(heroId, itemId) {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (s.phase !== "event" || !pe || pe.kind !== "dungeon_between") return;
+    const hero = s.party.find((h) => h.id === heroId && h.hp > 0);
+    const item = CONSUMABLES[itemId];
+    if (!hero || !item || !(s.bag[itemId] > 0)) return;
+    if (item.kind === "focus") {
+      if ((hero.focus ?? 0) >= (hero.maxFocus ?? 3)) return;
+      s.bag[itemId]--;
+      hero.focus = Math.min(hero.maxFocus ?? 3, (hero.focus ?? 0) + item.focus);
+      sfx.defend();
+      addLog(
+        s,
+        `💠 ${hero.name} использует кристалл фокуса (+${item.focus} ⚡).`,
+        "good",
+      );
+    } else if (item.kind === "heal") {
+      if (hero.hp >= hero.maxHp) return;
+      s.bag[itemId]--;
+      hero.hp = Math.min(hero.maxHp, hero.hp + item.heal);
+      sfx.heal();
+      addLog(
+        s,
+        `🧪 ${hero.name} выпивает ${item.name.toLowerCase()} (+${item.heal} ОЗ).`,
+        "good",
+      );
+    }
+    this.refresh();
+  }
+
   // ---------- город ----------
   buyConsumable(itemId) {
     const s = this.state;
@@ -19841,12 +20952,28 @@ class Game {
     this.refresh();
   }
 
+  toggleStashLock(stashIdx) {
+    const s = this.state;
+    const ref = s.stash[stashIdx];
+    if (!ref) return null;
+    const item = typeof ref === "object" ? ref : cloneItemInstance(ref);
+    if (!item) return null;
+    item.locked = !item.locked;
+    s.stash[stashIdx] = item;
+    this.refresh();
+    return item.locked;
+  }
+
   sellStashItem(stashIdx) {
     const s = this.state;
     if (s.phase !== "town") return;
     const ref = s.stash[stashIdx];
     const item = getItem(ref);
     if (!item) return;
+    if (item.locked) {
+      this.toast("🔒 Предмет заблокирован — сначала снимите замок.");
+      return;
+    }
     const price = itemValue(item);
     s.stash.splice(stashIdx, 1);
     s.gold += price;
@@ -19864,6 +20991,10 @@ class Game {
     const ref = s.stash[stashIdx];
     const item = getItem(ref);
     if (!item) return;
+    if (item.locked) {
+      this.toast("🔒 Предмет заблокирован — сначала снимите замок.");
+      return;
+    }
     s.stash.splice(stashIdx, 1);
     this.toast(`Предмет «${item.name}» выброшен.`);
     this.refresh();
@@ -19976,6 +21107,17 @@ class Game {
       );
       this.toast(`💥 Камень раскололся: ${gem.name}`);
     }
+    this.refresh();
+  }
+
+  smeltGems(indices) {
+    if (!this.hasForge()) return;
+    const cell = this.state.map.cells.get(this.state.townKey);
+    const res = smeltSimpleGems(this.state, indices, cell?.zone || 2);
+    if (!res) return;
+    const g = GEMS[res];
+    sfx.lvlup();
+    this.toast(`⚗️ Получен странный камень: ${g.emoji} ${g.name}!`);
     this.refresh();
   }
 
@@ -21883,6 +23025,7 @@ function setWeatherFxMode(weather) {
 
 
 
+
 function randomSeed() {
   const a = [
     "багровый",
@@ -21956,6 +23099,7 @@ function createView(game) {
   let forgeDonorIdx = null;
   let forgeAffixIdx = null;
   let forgeGemIdx = null;
+  let forgeSmeltPicks = [];
   let localModal = null; // 'help' | 'loot' | 'newgame' | 'potion'
   let helpTab = "explore";
   let potionItem = null;
@@ -22071,12 +23215,13 @@ function createView(game) {
     }
 
     if (els.boss) {
-      const left = Math.max(0, BOSS_WARN_TURN - s.turn);
+      const left = Math.max(0, bossWakeTurn(s) - s.turn);
+      const weakPct = Math.min(45, (s.lichWeakened || 0) * 15);
       els.boss.className =
         "stat" +
         (s.bossEmpowered ? " boss-awake" : left <= 8 ? " boss-warn" : "");
       els.boss.innerHTML = s.bossEmpowered
-        ? `<span class="stat-label">Лич</span> <b>👑 Пробудился!</b>`
+        ? `<span class="stat-label">Лич</span> <b>👑 Пробудился!${weakPct ? ` (−${weakPct}%)` : ""}</b>`
         : `<span class="stat-label">Лич</span> <b>👑 ${left} х.</b>`;
     }
 
@@ -22270,9 +23415,9 @@ function createView(game) {
             .map((ref, idx) => {
               const it = getItem(ref);
               const rm = RARITIES[it.rarity || "common"];
-              return `<button class="bag-item bag-stash-card rarity-${it.rarity || "common"}" data-action="stash-item" data-idx="${idx}"
-                title="${esc(it.name)}: ${esc(itemDesc(it, false))}">
-                <span style="color:${rm.color}">${it.emoji} ${esc(it.name)}</span>
+              return `<button class="bag-item bag-stash-card rarity-${it.rarity || "common"}${it.locked ? " is-locked" : ""}" data-action="stash-item" data-idx="${idx}"
+                title="${esc(it.name)}: ${esc(itemDesc(it, false))}${it.locked ? " (🔒 заблокирован)" : ""}">
+                <span style="color:${rm.color}">${it.locked ? "🔒 " : ""}${it.emoji} ${esc(it.name)}</span>
                 ${socketPipsHtml(it)}
               </button>`;
             })
@@ -22400,6 +23545,7 @@ function createView(game) {
       forgeDonorIdx = null;
       forgeAffixIdx = null;
       forgeGemIdx = null;
+      forgeSmeltPicks = [];
     }
     switch (s.phase) {
       case "event":
@@ -22628,7 +23774,11 @@ function createView(game) {
       const biome = c.biome || "plains";
       const title = c.boss
         ? "👑 Финальная битва — Цитадель Лича"
-        : "⚔️ Поле боя";
+        : c.dungeonKey && c.dungeonRoom !== null
+          ? c.dungeonGuardian
+            ? `💀 Подземелье — Чертог Хранителя (Зал ${c.dungeonRoom + 1}/${c.dungeonTotal || 3})`
+            : `💀 Подземелье — Зал ${c.dungeonRoom + 1}/${c.dungeonTotal || 3}`
+          : "⚔️ Поле боя";
       if (stopBattleShader) {
         stopBattleShader();
         stopBattleShader = null;
@@ -22703,6 +23853,18 @@ function createView(game) {
           node.classList.remove("danger-lane", "danger-target");
         });
     }
+    els.battleRoot
+      .querySelectorAll(
+        ".battle-grid.enemies .shift-dest, .battle-grid.enemies .shift-clash, .battle-grid.enemies .shift-swap, .battle-grid.enemies .shift-cleave",
+      )
+      .forEach((node) => {
+        node.classList.remove(
+          "shift-dest",
+          "shift-clash",
+          "shift-swap",
+          "shift-cleave",
+        );
+      });
 
     const heroSideUnits = [...s.party, ...(c.allies || [])];
     const gridSig =
@@ -22817,6 +23979,11 @@ function createView(game) {
 
       const eMeta = ENEMIES[e.id];
       const badges = [];
+      if (e.elite) {
+        badges.push(
+          '<span class="bu-badge stun" title="Хранитель подземелья: каждый раунд лечит стражей на +2 ОЗ, пока жив">👑 Страж</span>',
+        );
+      }
       if (e.defending) badges.push('<span class="bu-badge">🛡️</span>');
       if (eMeta?.thorns) {
         badges.push(
@@ -22844,7 +24011,11 @@ function createView(game) {
           `<span class="bu-badge chilled" title="Морозная корка: удар по нему накладывает 🥶 Озноб">❄️</span>`,
         );
       }
-      if ((e.chilled || 0) > 0) {
+      if (e.frozen) {
+        badges.push(
+          `<span class="bu-badge frozen" title="Заморожен: пропустит ход и получает +30% урона">🧊</span>`,
+        );
+      } else if ((e.chilled || 0) > 0) {
         badges.push(
           `<span class="bu-badge chilled" title="Озноб (${e.chilled} х.): −2 скорости, −15% уклонения">🥶${e.chilled}</span>`,
         );
@@ -22874,6 +24045,10 @@ function createView(game) {
         }
         if (!prev) {
           intentEl.className = "bu-intent hidden";
+        } else if (prev.type === "frozen") {
+          intentEl.className = "bu-intent frozen";
+          intentEl.textContent = "🧊 Заморожен";
+          intentEl.title = "Пропустит следующий ход (+30% входящего урона)";
         } else if (prev.type === "stunned") {
           intentEl.className = "bu-intent stun";
           intentEl.textContent = "💫 Оглушён";
@@ -22882,6 +24057,14 @@ function createView(game) {
           intentEl.className = "bu-intent guard";
           intentEl.textContent = "🛡️ Блок";
           intentEl.title = "Уйдёт в оборону и восстановит немного ОЗ";
+        } else if (prev.type === "heal_ally") {
+          intentEl.className = "bu-intent guard";
+          intentEl.textContent = `💚 +${prev.heal} → ${prev.target.emoji}`;
+          intentEl.title = `Вылечит ${prev.target.name} (+${prev.heal} ОЗ) и снимет ослабление/озноб`;
+        } else if (prev.type === "cover_ally") {
+          intentEl.className = "bu-intent guard";
+          intentEl.textContent = `🧱 Прикроет ${prev.target.emoji}`;
+          intentEl.title = `Встанет в авангард перед ${prev.target.name} и уйдёт в блок`;
         } else if (prev.type === "summon") {
           intentEl.className = "bu-intent summon";
           intentEl.textContent = "🪦 Призовёт";
@@ -22900,6 +24083,13 @@ function createView(game) {
           intentEl.className = "bu-intent aoe";
           intentEl.textContent = `⚡ ${prev.min}–${prev.max} [л.${prev.col + 1}]`;
           intentEl.title = `Удар по линии ${prev.col + 1} (Авангард и Тыл, сквозь прикрытие): ~${prev.min}–${prev.max} ОЗ`;
+        } else if (prev.type === "bomb_lob") {
+          el.dataset.targetCells = [0, 1]
+            .flatMap((r) => prev.cols.map((col) => `${r},${col}`))
+            .join(";");
+          intentEl.className = "bu-intent ignite";
+          intentEl.textContent = `💣 ${prev.min}–${prev.max} [к.${prev.cols[0] + 1}–${prev.cols[1] + 1}]`;
+          intentEl.title = `Бомба 2×2 (колонки ${prev.cols[0] + 1}–${prev.cols[1] + 1}, сквозь прикрытие): ~${prev.min}–${prev.max} ОЗ, поджигает заросли`;
         } else if (prev.type === "row_cleave") {
           el.dataset.targetCells = prev.cols
             .map((col) => `${prev.row},${col}`)
@@ -22949,7 +24139,7 @@ function createView(game) {
           intentEl.className = "bu-intent move";
           intentEl.textContent = `🪝 ${prev.min}–${prev.max} → ${prev.target.emoji}`;
           intentEl.title = `Вытянет ${prev.target.name} из тыла в авангард сквозь прикрытие (${prev.min}–${prev.max} ОЗ)`;
-        } else if (prev.type === "snipe") {
+        } else if (prev.type === "flank_strike") {
           intentEl.className = "bu-intent heavy";
           intentEl.textContent = `🗡️ ${prev.min}–${prev.max} → ${prev.target.emoji}`;
           intentEl.title = `Удар в обход прикрытия по ${prev.target.name}: ${prev.min}–${prev.max} ОЗ`;
@@ -23045,6 +24235,8 @@ function createView(game) {
       if (st.ignite > 0)
         extras.push(`🔥${Math.round(Math.min(1, st.ignite) * 100)}%`);
       if (st.stun > 0) extras.push(`💫${Math.round(st.stun * 100)}%`);
+      if (st.chill > 0)
+        extras.push(`❄️${Math.round(Math.min(1, st.chill) * 100)}%`);
       const extraSpan = extras.length
         ? `<span class="bhb-stat bhb-extras" title="Пробитие / Вампиризм / Рассечение / Поджог / Оглушение">${extras.join(" ")}</span>`
         : "";
@@ -23101,6 +24293,15 @@ function createView(game) {
       heroTurn && (act.ref.focus ?? 0) < (act.ref.maxFocus ?? 3);
     const bombs = s.bag.bomb || 0;
 
+    const tileShiftNote = (t) => {
+      if (!t) return "";
+      if (t.type === "fire") return ` и 🔥 −${3 + tier} ОЗ`;
+      if (t.type === "shards") return ` и 🪨 −${4 + tier} ОЗ`;
+      if (t.type === "mire") return ` и 🫧 −40% атаки`;
+      if (t.type === "ice") return ` и 🧊 Озноб`;
+      return "";
+    };
+
     const skillBtns =
       act && act.kind === "hero"
         ? (CLASSES[act.ref.classId].skills || [])
@@ -23120,6 +24321,7 @@ function createView(game) {
                 : null;
               let pvTag = "";
               let pvHint = "";
+              let shiftCells = "";
               if (pv?.kind === "heal") {
                 pvTag = ` +${pv.heal}`;
                 pvHint = ` (лечение +${pv.heal} ОЗ)`;
@@ -23136,14 +24338,73 @@ function createView(game) {
                 pvTag = ` ${rngStr}${pv.lethal === "sure" ? "💀" : ""}`;
                 pvHint = ` — по цели: ${rngStr} урона, 🎯 ${Math.round(pv.hitChance * 100)}%, 💥 ${Math.round(pv.critChance * 100)}%${pv.covered ? ` (🧱 −${pv.coverPct}%)` : ""}`;
               }
+              if (heroTurn && targetObj?.grid) {
+                const { row: tr, col: tc } = targetObj.grid;
+                if (sid === "shield_bash") {
+                  if (tr === 0) {
+                    const back = c.enemies.find(
+                      (e) =>
+                        e.hp > 0 && e.grid?.row === 1 && e.grid?.col === tc,
+                    );
+                    if (back) {
+                      shiftCells = `0,${tc}:clash;1,${tc}:clash`;
+                      pvHint += ` · 💥 Столкнётся с ${back.name}: −${4 + tier} ОЗ обоим и 💫 оглушение`;
+                    } else {
+                      const dt = getTileAt(c, "enemy", {
+                        grid: { row: 1, col: tc },
+                      });
+                      shiftCells = `1,${tc}:dest`;
+                      pvHint += ` · 🔨 Отбросит в тыл${tileShiftNote(dt)}`;
+                    }
+                  } else {
+                    pvHint += ` · Цель уже в тылу (45% шанс 💫 оглушения)`;
+                  }
+                } else if (sid === "harpoon") {
+                  if (tr === 1) {
+                    const front = c.enemies.find(
+                      (e) =>
+                        e.hp > 0 && e.grid?.row === 0 && e.grid?.col === tc,
+                    );
+                    const dt = getTileAt(c, "enemy", {
+                      grid: { row: 0, col: tc },
+                    });
+                    if (front) {
+                      const ft = getTileAt(c, "enemy", {
+                        grid: { row: 1, col: tc },
+                      });
+                      shiftCells = `0,${tc}:swap;1,${tc}:swap`;
+                      pvHint += ` · 🪝 Поменяет с ${front.name}, снимет прикрытие${tileShiftNote(dt)}${ft ? ` (${front.name}${tileShiftNote(ft)})` : ""}`;
+                    } else {
+                      shiftCells = `0,${tc}:dest`;
+                      pvHint += ` · 🪝 Вытянет в авангард${tileShiftNote(dt)}`;
+                    }
+                  } else {
+                    pvHint += ` · Цель уже в авангарде`;
+                  }
+                } else if (sid === "frost_bolt") {
+                  if (
+                    (focusMode || c.weather?.frostBoltChills) &&
+                    (targetObj.chilled || 0) > 0 &&
+                    !targetObj.frozen
+                  ) {
+                    pvHint += ` · 🧊 ЗАМОРОЗИТ цель!`;
+                  } else {
+                    pvHint += ` · 🥶 Наложит Озноб`;
+                  }
+                }
+              }
+              const shiftAttr = shiftCells
+                ? ` data-shift-cells="${shiftCells}"`
+                : "";
               const armedCls = focusMode && !off ? " focus-armed" : "";
-              return `<button class="btn skill-btn${armedCls}" data-action="combat-skill" data-skill="${sid}" data-hint="${esc(`${sk.emoji} ${sk.name}: ${sk.desc}${pvHint}`)}" title="${esc(sk.desc)}" ${off ? "disabled" : ""}>${sk.emoji} ${sk.name}${cd > 0 ? ` (${cd})` : pvTag} <kbd>${idx + 2}</kbd></button>`;
+              return `<button class="btn skill-btn${armedCls}" data-action="combat-skill" data-skill="${sid}"${shiftAttr} data-hint="${esc(`${sk.emoji} ${sk.name}: ${sk.desc}${pvHint}`)}" title="${esc(sk.desc)}" ${off ? "disabled" : ""}>${sk.emoji} ${sk.name}${cd > 0 ? ` (${cd})` : pvTag} <kbd>${idx + 2}</kbd></button>`;
             })
             .join("")
         : "";
 
     let atkLabel = minAtk ? `⚔️ Атака ${minAtk}–${maxAtk}` : "⚔️ Атака";
     let atkHint = `Обычная атака оружием (${minAtk}–${maxAtk} урона до защиты врага)`;
+    let atkShiftAttr = "";
     if (atkPrev) {
       const rngStr =
         atkPrev.minDmg === atkPrev.maxDmg
@@ -23151,6 +24412,22 @@ function createView(game) {
           : `${atkPrev.minDmg}–${atkPrev.maxDmg}`;
       atkLabel = `⚔️ Атака ${rngStr}${atkPrev.lethal === "sure" ? " 💀" : ""}`;
       atkHint = `По «${targetObj.name}»: ${rngStr} урона · 🎯 ${Math.round(atkPrev.hitChance * 100)}% · 💥 ${Math.round(atkPrev.critChance * 100)}% (защ. ${atkPrev.effDef}${atkPrev.covered ? `, 🧱 −${atkPrev.coverPct}%` : ""})`;
+      const stCleave = heroCombatStats(act.ref).cleave;
+      if (stCleave > 0 && targetObj?.grid) {
+        const adj = c.enemies.filter(
+          (e) =>
+            e !== targetObj &&
+            e.hp > 0 &&
+            e.grid &&
+            Math.abs(e.grid.row - targetObj.grid.row) +
+              Math.abs(e.grid.col - targetObj.grid.col) ===
+              1,
+        );
+        if (adj.length) {
+          atkShiftAttr = ` data-shift-cells="${adj.map((e) => `${e.grid.row},${e.grid.col}:cleave`).join(";")}"`;
+          atkHint += ` · 🌪️ заденет соседей: ${adj.map((e) => e.name).join(", ")}`;
+        }
+      }
     }
     const focusHint =
       "Потратить 1 Фокус: +25% точности, +15% крита и +2 пробития для атаки/приёма (+4 ОЗ к Оплоту) ИЛИ свободный Рывок";
@@ -23163,7 +24440,7 @@ function createView(game) {
     els.battleRoot.querySelector(".battle-actions").innerHTML = `
       <div class="ba-row ba-main">
         <button class="btn focus-btn${focusMode ? " active" : ""}" data-action="combat-focus-toggle" data-hint="${focusHint}" ${heroTurn && heroFocus > 0 ? "" : "disabled"}>⚡ Фокус (${heroFocus}) <kbd>F</kbd></button>
-        <button class="btn primary${focusMode && heroTurn ? " focus-armed" : ""}" data-action="combat-attack" data-hint="${esc(atkHint)}" ${heroTurn && selectedTarget ? "" : "disabled"}>${atkLabel} <kbd>1</kbd></button>
+        <button class="btn primary${focusMode && heroTurn ? " focus-armed" : ""}" data-action="combat-attack"${atkShiftAttr} data-hint="${esc(atkHint)}" ${heroTurn && selectedTarget ? "" : "disabled"}>${atkLabel} <kbd>1</kbd></button>
         ${skillBtns}
         <button class="btn${moveMode ? " primary" : ""}${focusMode && heroTurn ? " focus-armed" : ""}" data-action="combat-move-toggle" data-hint="${moveHint}" ${heroTurn ? "" : "disabled"}>${focusMode ? "⚡ Рывок" : "👣 Шаг"} <kbd>4</kbd></button>
         <button class="btn" data-action="combat-defend" data-hint="${defHint}" ${heroTurn ? "" : "disabled"}>🛡️ Защита <kbd>5</kbd></button>
@@ -23380,7 +24657,12 @@ function createView(game) {
 
   function skipCurrentDiceRoll() {
     const pe = game.state.pendingEvent;
-    if (!pe || pe.kind !== "dice" || !pe.result || pe._rollState === "done")
+    if (
+      !pe ||
+      (pe.kind !== "dice" && pe.kind !== "dungeon_entry") ||
+      !pe.result ||
+      pe._rollState === "done"
+    )
       return;
     pe._rollState = "done";
     diceAnimating = false;
@@ -23421,6 +24703,8 @@ function createView(game) {
   function eventHtml(s) {
     const pe = s.pendingEvent;
     if (pe.kind === "shrine") return shrineHtml(s);
+    if (pe.kind === "dungeon_entry") return dungeonEntryHtml(s);
+    if (pe.kind === "dungeon_between") return dungeonBetweenHtml(s);
     const def = pe.def;
     if (lastEventRef !== pe) {
       lastEventRef = pe;
@@ -23523,17 +24807,18 @@ function createView(game) {
       sfx.dice();
       diceAnimating = true;
       roll3dDice(pe.result.rolls.map((r) => r.v)).then((used3d) => {
-        if (s.pendingEvent !== pe || pe._rollState === "done") return;
+        if (game.state.pendingEvent !== pe || pe._rollState === "done") return;
         if (used3d) {
           pe._rollState = "done";
           diceAnimating = false;
           refresh();
         } else {
           pe._rollState = "rolling2d";
-          if (!localModal) showModal(eventHtml(s));
+          if (!localModal) showModal(eventHtml(game.state));
           setTimeout(
             () => {
-              if (s.pendingEvent !== pe || pe._rollState === "done") return;
+              if (game.state.pendingEvent !== pe || pe._rollState === "done")
+                return;
               pe._rollState = "done";
               diceAnimating = false;
               refresh();
@@ -23578,6 +24863,200 @@ function createView(game) {
       <div class="dice-summary ${pe.passed ? "pass" : "fail"}">Успехов: ${pe.result.successes} из ${ch.dice} — ${pe.passed ? "УСПЕХ!" : "ПРОВАЛ"}</div>
       <div class="outcome-text">${esc(outcome)}</div>
       <div class="modal-actions"><button class="btn primary big" data-action="event-continue">Продолжить путь</button></div>`;
+  }
+
+  function dungeonEntryHtml(s) {
+    const pe = s.pendingEvent;
+    const run = s.dungeonRun;
+    if (!run) return "";
+    if (lastEventRef !== pe) {
+      lastEventRef = pe;
+      eventHeroId = null;
+      eventFocus = 0;
+    }
+    const th = run.theme;
+    const meta = STAT_META[th.stat];
+    const r1Preview = summarizeEnemies(run.rooms[0]);
+    const r3Preview = summarizeEnemies(run.rooms[2]);
+
+    if (!pe.result) {
+      const pickedHero = s.party.find((h) => h.id === eventHeroId && h.hp > 0);
+      const maxFocusUse = pickedHero
+        ? Math.min(pickedHero.focus || 0, Math.max(0, th.need - 1), 2)
+        : 0;
+      eventFocus = Math.min(eventFocus, maxFocusUse);
+      const cards = s.party
+        .map((h) => {
+          const down = h.hp <= 0;
+          const val = h.stats[th.stat];
+          const thVal = statThreshold(val);
+          return `<button class="pick-card${eventHeroId === h.id ? " selected" : ""}" data-action="event-hero" data-hero="${h.id}" ${down ? "disabled" : ""}>
+            <div class="pc-big">${h.emoji}</div>
+            <div class="pc-name">${esc(h.name)}</div>
+            <div class="pc-sub">${meta.icon} ${meta.name}: ${val} · успех на d6 ≤ ${thVal} (${Math.round((thVal / 6) * 100)}%)</div>
+            <div class="pc-sub">ОЗ: ${h.hp}/${h.maxHp} · ⚡ ${h.focus || 0}/${h.maxFocus || 3}${down ? " · без сознания" : ""}</div>
+          </button>`;
+        })
+        .join("");
+
+      let focusPicker = "";
+      if (pickedHero) {
+        const thVal = statThreshold(pickedHero.stats[th.stat]);
+        const remDice = th.dice - eventFocus;
+        const remNeed = Math.max(0, th.need - eventFocus);
+        const winPct = Math.round(
+          binomAtLeast(remDice, thVal / 6, remNeed) * 100,
+        );
+        const breakdown =
+          remNeed === 0
+            ? `Все ${th.need} успеха гарантированы Фокусом · шанс: <b>100%</b>`
+            : `${eventFocus > 0 ? `Гарантировано ${eventFocus} · нужно ещё ${remNeed} из ${remDice} куб.` : `Нужно ${remNeed} из ${remDice} куб.`} · шанс успеха: <b>${winPct}%</b>`;
+        focusPicker = `<div class="focus-event-bar">
+            <span>⚡ Вложить Фокус (макс. 2):</span>
+            <div class="focus-stepper">
+              <button class="btn small" data-action="event-focus" data-delta="-1" ${eventFocus <= 0 ? "disabled" : ""}>−</button>
+              <b>${eventFocus} / ${maxFocusUse}</b>
+              <button class="btn small" data-action="event-focus" data-delta="1" ${eventFocus >= maxFocusUse ? "disabled" : ""}>＋</button>
+            </div>
+            <div class="focus-chance">${breakdown}</div>
+          </div>`;
+      }
+
+      const bombs = s.bag.bomb || 0;
+      const delayTxt = s.bossEmpowered
+        ? "ослабит Лича на −15% ОЗ"
+        : `отложит Лича на +${run.zone >= 2 ? 5 : 4} х.`;
+      const threatDrop = 5 + Math.min(2, (run.zone || 1) - 1);
+
+      return `<div class="modal-title">💀 ${esc(th.title)} (Зона ${run.zone})</div>
+        <div class="modal-sub">${esc(th.text)}</div>
+        <div class="outcome-text" style="margin-top:0;margin-bottom:10px">
+          <b>Впереди 3 зала:</b><br>
+          • Зал 1 (дозор): ${esc(r1Preview)}<br>
+          • Зал 3 (Хранитель): ${esc(r3Preview)}<br>
+          <span style="color:var(--gold-bright)">🏆 Финал: Сундук с осколками, −${threatDrop} 💀 Угрозы и ${delayTxt}.</span>
+        </div>
+        <div><span class="stat-req">${meta.icon} Проверка: ${meta.name}</span>
+        <span class="modal-sub" style="margin-left:8px">${th.dice} куба d6 · нужно успехов: ${th.need} · успех ослабит Зал 1 (−30% ОЗ) и даст +1 ⚡</span></div>
+        <div class="modal-section"><h3>Кто проведёт разведку?</h3><div class="pick-row">${cards}</div></div>
+        ${focusPicker}
+        <div class="modal-actions">
+          <button class="btn" data-action="dungeon-retreat">🚪 Отступить</button>
+          <button class="btn" data-action="dungeon-storm">⚔️ Прямой штурм</button>
+          ${bombs > 0 ? `<button class="btn" data-action="dungeon-bomb" title="Без броска: −35% ОЗ врагам Зала 1, +1 💀 Угрозы">💣 Бомба в пролом (${bombs})</button>` : ""}
+          <button class="btn primary big" data-action="dungeon-roll" ${eventHeroId ? "" : "disabled"}>🎲 ${esc(th.checkLabel)}${eventFocus > 0 ? ` (⚡ −${eventFocus})` : ""}</button>
+        </div>`;
+    }
+
+    const hero = s.party.find((h) => h.id === pe.heroId);
+    if (!pe._rollState) {
+      pe._rollState = "rolling3d";
+      sfx.dice();
+      diceAnimating = true;
+      roll3dDice(pe.result.rolls.map((r) => r.v)).then((used3d) => {
+        if (game.state.pendingEvent !== pe || pe._rollState === "done") return;
+        if (used3d) {
+          pe._rollState = "done";
+          diceAnimating = false;
+          refresh();
+        } else {
+          pe._rollState = "rolling2d";
+          if (!localModal) showModal(eventHtml(game.state));
+          setTimeout(
+            () => {
+              if (game.state.pendingEvent !== pe || pe._rollState === "done")
+                return;
+              pe._rollState = "done";
+              diceAnimating = false;
+              refresh();
+            },
+            pe.result.rolls.length * 280 + 450,
+          );
+        }
+      });
+    }
+
+    const head = `<div class="modal-title">💀 ${esc(th.title)}</div>
+      <div class="modal-sub">${esc(hero.name)} (${meta.icon} ${hero.stats[th.stat]}) бросает ${th.dice} куба. Успех на ≤ ${pe.result.threshold}, нужно ${th.need}.</div>`;
+
+    if (pe._rollState === "rolling3d") {
+      return `${head}
+        <div class="dice-summary" style="margin:24px 0">🎲 Кости катятся…</div>
+        <div class="modal-actions" style="justify-content:center">
+          <button class="btn small" data-action="skip-dice">Пропустить ⏭️ <kbd>␣</kbd></button>
+        </div>`;
+    }
+
+    const animate2d = pe._rollState === "rolling2d";
+    const dice = pe.result.rolls
+      .map(
+        (r, i) =>
+          `<span class="die ${r.ok ? "ok" : "fail"}${r.focused ? " focused" : ""}" style="${animate2d ? `animation-delay:${i * 0.28}s` : "animation:none"}">${DICE_FACES[r.v - 1]}</span>`,
+      )
+      .join("");
+
+    if (pe._rollState === "rolling2d") {
+      return `${head}
+        <div class="dice-row">${dice}</div>
+        <div class="dice-summary">🎲 Считаем успехи…</div>
+        <div class="modal-actions" style="justify-content:center">
+          <button class="btn small" data-action="skip-dice">Пропустить ⏭️ <kbd>␣</kbd></button>
+        </div>`;
+    }
+
+    const outcome = pe.passed ? th.successText : th.failText;
+    return `${head}
+      <div class="dice-row">${dice}</div>
+      <div class="dice-summary ${pe.passed ? "pass" : "fail"}">Успехов: ${pe.result.successes} из ${th.dice} — ${pe.passed ? "УСПЕХ!" : "ПРОВАЛ"}</div>
+      <div class="outcome-text">${esc(outcome)}</div>
+      <div class="modal-actions"><button class="btn primary big" data-action="dungeon-enter-check">⚔️ Войти в Зал 1</button></div>`;
+  }
+
+  function dungeonBetweenHtml(s) {
+    const pe = s.pendingEvent;
+    const run = s.dungeonRun;
+    if (!run) return "";
+    const nextIdx = run.roomIdx;
+    const nextPreview = summarizeEnemies(run.rooms[nextIdx]);
+    const isFinal = nextIdx === run.rooms.length - 1;
+    const potions = s.bag.potion || 0;
+    const elixirs = s.bag.elixir || 0;
+    const crystals = s.bag.focus_crystal || 0;
+
+    const rewText = pe.roomRew?.alreadyPaid
+      ? "Этот зал уже был зачищен ранее — переходим глубже."
+      : `Зал ${pe.clearedRoom}/3 зачищен! Получено: +${pe.roomRew.gold}🪙, +${pe.roomRew.xp} опыта каждому.`;
+
+    const partyHtml = s.party
+      .map((h) => {
+        const down = h.hp <= 0;
+        const canHeal = !down && h.hp < h.maxHp;
+        const canFocus = !down && (h.focus ?? 0) < (h.maxFocus ?? 3);
+        return `<div class="shop-item">
+          <span class="si-emoji">${h.emoji}</span>
+          <div style="min-width:0">
+            <div class="si-name">${esc(h.name)}${h.injured ? ` <span class="injury-tag">🩹</span>` : ""}</div>
+            <div class="si-sub">ОЗ: ${h.hp}/${h.maxHp} · ⚡ ${h.focus ?? 0}/${h.maxFocus ?? 3}</div>
+          </div>
+          <div style="margin-left:auto;display:flex;gap:4px">
+            ${potions > 0 ? `<button class="btn small" data-action="dungeon-supply" data-hero="${h.id}" data-item="potion" ${canHeal ? "" : "disabled"} title="Зелье лечения (+15 ОЗ)">🧪</button>` : ""}
+            ${elixirs > 0 ? `<button class="btn small" data-action="dungeon-supply" data-hero="${h.id}" data-item="elixir" ${canHeal ? "" : "disabled"} title="Большое зелье (+35 ОЗ)">⚗️</button>` : ""}
+            ${crystals > 0 ? `<button class="btn small" data-action="dungeon-supply" data-hero="${h.id}" data-item="focus_crystal" ${canFocus ? "" : "disabled"} title="Кристалл фокуса (+2 ⚡)">💠</button>` : ""}
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    return `<div class="modal-title">💀 Подземелье — передышка (${pe.clearedRoom}/3)</div>
+      <div class="outcome-text">${esc(rewText)}<br><b>Впереди ${isFinal ? "финальный Чертог Хранителя" : `Зал ${nextIdx + 1}`}:</b> ${esc(nextPreview)}</div>
+      <div class="modal-section">
+        <h3>Припасы отряда (🧪 ${potions} · ⚗️ ${elixirs} · 💠 ${crystals})</h3>
+        <div class="shop-grid">${partyHtml}</div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn danger" data-action="dungeon-retreat">🚪 Покинуть подземелье</button>
+        <button class="btn primary big" data-action="dungeon-next">⚔️ ${isFinal ? "В Чертог Хранителя (Зал 3)" : `Войти в Зал ${nextIdx + 1}`}</button>
+      </div>`;
   }
 
   function shrineHtml(s) {
@@ -23733,19 +25212,21 @@ function createView(game) {
         const val = itemValue(it);
         const sv = salvageValue(ref);
         const picking = townEquipIdx === idx;
-        return `<div class="shop-item compareable stash-town-card rarity-${it.rarity || "common"}" data-compare-stash="${idx}">
+        const locked = !!it.locked;
+        return `<div class="shop-item compareable stash-town-card rarity-${it.rarity || "common"}${locked ? " is-locked" : ""}" data-compare-stash="${idx}">
           <div class="stash-town-head">
             <span class="si-emoji">${it.emoji}</span>
             <div style="min-width:0;flex:1">
-              <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
+              <div class="si-name" style="color:${rm.color}">${locked ? "🔒 " : ""}${esc(it.name)}</div>
               <div class="si-sub">${slotTag(it)} · ${esc(itemDesc(it, false))}</div>
               ${socketPipsHtml(it)}
             </div>
           </div>
           <div class="stash-town-actions">
+            <button class="btn small${locked ? " primary" : ""}" data-action="stash-lock" data-idx="${idx}" title="${locked ? "Снять защиту от продажи и разбора" : "Заблокировать от случайной продажи и разбора"}">${locked ? "🔒" : "🔓"}</button>
             <button class="btn small${picking ? " primary" : ""}" data-action="town-stash-pick" data-idx="${idx}" title="Надеть на героя">👕 Надеть</button>
-            <button class="btn small" data-action="stash-sell" data-idx="${idx}" title="Продать в лавку">+<span class="price">${val}🪙</span></button>
-            ${hasForge ? `<button class="btn small" data-action="forge-salvage" data-idx="${idx}" title="Разобрать на осколки для Кузницы">♻️ +${sv}🔩</button>` : ""}
+            <button class="btn small" data-action="stash-sell" data-idx="${idx}" title="${locked ? "Сначала снимите замок 🔒" : "Продать в лавку"}" ${locked ? "disabled" : ""}>+<span class="price">${val}🪙</span></button>
+            ${hasForge ? `<button class="btn small" data-action="forge-salvage" data-idx="${idx}" title="${locked ? "Сначала снимите замок 🔒" : "Разобрать на осколки для Кузницы"}" ${locked ? "disabled" : ""}>♻️ +${sv}🔩</button>` : ""}
           </div>
         </div>`;
       })
@@ -23910,6 +25391,10 @@ function createView(game) {
       forgeAffixIdx = null;
     }
     if (forgeGemIdx !== null && !GEMS[gems[forgeGemIdx]]) forgeGemIdx = null;
+    forgeSmeltPicks = forgeSmeltPicks.filter(
+      (idx, pos, arr) =>
+        arr.indexOf(idx) === pos && GEMS[gems[idx]]?.kind === "simple",
+    );
 
     const subTabs = `<div class="forge-subtabs">
       <button class="btn small${forgeTab === "upgrade" ? " primary" : ""}" data-action="forge-tab" data-tab="upgrade">⚒️ Заточка</button>
@@ -23923,7 +25408,7 @@ function createView(game) {
           <div class="forge-help-rules" style="border-top:0;margin-top:0;padding-top:0">
             • <b>Заточка:</b> усиливает надетое оружие (+1–+1 урона) и доспех (+1 защиты) до +3.<br>
             • <b>Перенос аффиксов:</b> донор уничтожается целиком, переносится только выбранный аффикс (макс. ${MAX_AFFIXES} разных аффикса на цели, цена растёт с каждым уже имеющимся).<br>
-            • <b>Камни:</b> простые дают разный бонус в оружии и броне/реликвии; «Странные» — мощный бонус ценой штрафа в любом слоте. Вынуть целым можно только с 🔧 Клещами ювелира.
+            • <b>Камни:</b> простые дают разный бонус в оружии и броне/реликвии; «Странные» — мощный бонус ценой штрафа в любом слоте. Лишние 3 простых камня можно переплавить в 1 «Странный» (${SMELT_COST.shards}🔩 + ${SMELT_COST.gold}🪙). Вынуть целым можно только с 🔧 Клещами ювелира.
           </div>
         </div>`
       : "";
@@ -24008,7 +25493,7 @@ function createView(game) {
                 return `<div class="shop-item forge-stash-item rarity-${it.rarity || "common"}">
                   <span class="si-emoji">${it.emoji}</span>
                   <div style="min-width:0">
-                    <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
+                    <div class="si-name" style="color:${rm.color}">${it.locked ? "🔒 " : ""}${esc(it.name)}</div>
                     <div class="si-sub">${slotLabel(it.slot)} · ${esc(itemDesc(it, false))}</div>
                     <div class="forge-af-row">${afBtns}</div>
                   </div>
@@ -24095,8 +25580,39 @@ function createView(game) {
         }
       }
 
+      const simpleIdxs = gems
+        .map((gid, i) => (GEMS[gid]?.kind === "simple" ? i : -1))
+        .filter((i) => i !== -1);
+      const canSmeltAfford =
+        shards >= SMELT_COST.shards && gold >= SMELT_COST.gold;
+      let smeltBox = "";
+      if (forgeGemIdx === null) {
+        if (simpleIdxs.length < 3) {
+          smeltBox = `<div class="bag-hint" style="margin-top:8px">⚗️ Переплавка: нужно минимум 3 простых камня (сейчас ${simpleIdxs.length}/3), + ${SMELT_COST.shards}🔩 и ${SMELT_COST.gold}🪙 → 1 случайный «Странный» камень.</div>`;
+        } else {
+          const pickChips = simpleIdxs
+            .map((gi) => {
+              const g = GEMS[gems[gi]];
+              const picked = forgeSmeltPicks.includes(gi);
+              return `<button class="btn small${picked ? " primary" : ""}" data-action="forge-smelt-toggle" data-idx="${gi}" title="Выбрать для переплавки">${g.emoji} ${esc(g.name)}</button>`;
+            })
+            .join("");
+          smeltBox = `<div class="forge-transfer-box" style="margin-top:10px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+              <b>⚗️ Переплавка: 3 простых → 1 случайный «Странный» камень (${forgeSmeltPicks.length}/3)</b>
+              <div style="display:flex;gap:6px">
+                ${forgeSmeltPicks.length < 3 ? `<button class="btn small" data-action="forge-smelt-auto">Выбрать 3</button>` : ""}
+                <button class="btn small primary" data-action="forge-smelt-run" ${forgeSmeltPicks.length === 3 && canSmeltAfford ? "" : "disabled"}>⚗️ ${SMELT_COST.shards}🔩 ${SMELT_COST.gold}🪙</button>
+              </div>
+            </div>
+            <div class="forge-af-row">${pickChips}</div>
+          </div>`;
+        }
+      }
+
       body = `<div class="forge-guide">Инкрустация в экипировку героев (бесплатно). Извлечение: 💥 сломать или 🔧 вынуть целым (клещей: <b>${extractors}🔧</b>).</div>
         ${gemStep}
+        ${smeltBox}
         ${socketedGearHtml.length ? `<div class="modal-section"><h3>Вставленные камни</h3><div class="shop-grid">${socketedGearHtml.join("")}</div></div>` : ""}`;
     }
 
@@ -24374,7 +25890,7 @@ function createView(game) {
     }
     if (loot.chest) {
       lines.push(
-        `🎁 Сундук подземелья: +${loot.chest.gold} золота, ${loot.chest.potions}× зелье, ${CONSUMABLES[loot.chest.bonusDrop].emoji} ${CONSUMABLES[loot.chest.bonusDrop].name}, +${loot.chest.xp} опыта.`,
+        `🎁 Сундук подземелья: +${loot.chest.gold} золота, +${loot.chest.shards || 0}🔩, ${loot.chest.potions}× зелье, ${CONSUMABLES[loot.chest.bonusDrop].emoji} ${CONSUMABLES[loot.chest.bonusDrop].name}, +${loot.chest.xp} опыта.`,
       );
       if (loot.chest.gem && GEMS[loot.chest.gem]) {
         const g = GEMS[loot.chest.gem];
@@ -24382,6 +25898,14 @@ function createView(game) {
           `💎 Камень из сундука: ${g.emoji} ${g.name}${g.kind === "weird" ? " (Странный!)" : ""}.`,
         );
       }
+    }
+    if (loot.dungeonBonus) {
+      const db = loot.dungeonBonus;
+      lines.push(
+        db.lichDelayGain > 0
+          ? `🕯️ Ритуал сорван: −${db.threatDrop} 💀 Угрозы, призыв Лича отложен на +${db.lichDelayGain} х., +1 ⚡ живым.`
+          : `🕯️ Маяк разрушен: −${db.threatDrop} 💀 Угрозы, Лич ослаблен (−15% ОЗ в Цитадели), +1 ⚡ живым.`,
+      );
     }
 
     const itemsHtml = entries
@@ -24667,7 +26191,7 @@ function createView(game) {
       .join("");
 
     return `<div class="modal-title" style="color:${rMeta.color}">
-      ${item.emoji} ${esc(item.name)}
+      ${item.locked ? "🔒 " : ""}${item.emoji} ${esc(item.name)}
     </div>
 
     <div class="modal-sub">
@@ -24683,9 +26207,16 @@ function createView(game) {
     </div>
 
     <div class="modal-actions">
+      <button class="btn${item.locked ? " primary" : ""}"
+        data-action="stash-lock"
+        data-idx="${idx}"
+        title="Защитить от случайной продажи, разбора и выбрасывания">${item.locked ? "🔒 Заблокирован" : "🔓 Заблокировать"}</button>
+
       <button class="btn danger"
         data-action="stash-drop"
-        data-idx="${idx}">Выбросить</button>
+        data-idx="${idx}"
+        ${item.locked ? "disabled" : ""}
+        title="${item.locked ? "Сначала снимите замок 🔒" : "Выбросить предмет"}">Выбросить</button>
 
       <button class="btn"
         data-action="close-local">Закрыть</button>
@@ -24808,6 +26339,7 @@ function createView(game) {
     forgeDonorIdx = null;
     forgeAffixIdx = null;
     forgeGemIdx = null;
+    forgeSmeltPicks = [];
     lastEventRef = null;
     lastCombatRef = null;
     lastGridSig = "";
@@ -24899,6 +26431,16 @@ function createView(game) {
         .querySelectorAll(".battle-grid.heroes .battle-unit:not(.dead)")
         .forEach((node) => node.classList.add("danger-target"));
     }
+    const shiftBtn = e.target.closest("[data-shift-cells]");
+    if (shiftBtn && !shiftBtn.disabled) {
+      for (const part of shiftBtn.dataset.shiftCells.split(";")) {
+        const [coord, kind] = part.split(":");
+        const node = els.battleRoot.querySelector(
+          `.battle-grid.enemies [data-cell="${coord}"]`,
+        );
+        if (node) node.classList.add(`shift-${kind || "dest"}`);
+      }
+    }
     const hinted = e.target.closest("[data-hint]");
     const statusEl = els.battleRoot.querySelector(".battle-status");
     if (!statusEl || !hinted?.dataset.hint) return;
@@ -24946,6 +26488,22 @@ function createView(game) {
       els.battleRoot
         .querySelectorAll(".battle-grid.heroes .danger-target")
         .forEach((node) => node.classList.remove("danger-target"));
+    }
+    const fromShift = e.target.closest("[data-shift-cells]");
+    const toShift = e.relatedTarget?.closest?.("[data-shift-cells]");
+    if (fromShift && fromShift !== toShift) {
+      els.battleRoot
+        .querySelectorAll(
+          ".battle-grid.enemies .shift-dest, .battle-grid.enemies .shift-clash, .battle-grid.enemies .shift-swap, .battle-grid.enemies .shift-cleave",
+        )
+        .forEach((node) =>
+          node.classList.remove(
+            "shift-dest",
+            "shift-clash",
+            "shift-swap",
+            "shift-cleave",
+          ),
+        );
     }
     const fromHint = e.target.closest("[data-hint]");
     const toHint = e.relatedTarget?.closest?.("[data-hint]");
@@ -25220,6 +26778,31 @@ function createView(game) {
       case "shrine-stat":
         game.resolveShrine(shrineHeroId, el.dataset.stat);
         break;
+      case "dungeon-roll":
+        game.resolveDungeonCheck(eventHeroId, eventFocus);
+        break;
+      case "dungeon-enter-check":
+        diceAnimating = false;
+        hide3dDice();
+        game.enterDungeon("check");
+        break;
+      case "dungeon-bomb":
+        game.enterDungeon("bomb");
+        break;
+      case "dungeon-storm":
+        game.enterDungeon("storm");
+        break;
+      case "dungeon-retreat":
+        diceAnimating = false;
+        hide3dDice();
+        game.retreatDungeon();
+        break;
+      case "dungeon-next":
+        game.continueDungeonRoom();
+        break;
+      case "dungeon-supply":
+        game.useDungeonSupply(el.dataset.hero, el.dataset.item);
+        break;
       case "buy-consumable":
         game.buyConsumable(el.dataset.item);
         break;
@@ -25260,6 +26843,7 @@ function createView(game) {
         forgeDonorIdx = null;
         forgeAffixIdx = null;
         forgeGemIdx = null;
+        forgeSmeltPicks = [];
         hideShopTip();
         refresh();
         break;
@@ -25287,6 +26871,7 @@ function createView(game) {
         forgeDonorIdx = null;
         forgeAffixIdx = null;
         forgeGemIdx = null;
+        forgeSmeltPicks = [];
         refresh();
         break;
       case "forge-help-toggle":
@@ -25297,6 +26882,7 @@ function createView(game) {
         forgeGemIdx = Number(el.dataset.idx);
         forgeDonorIdx = null;
         forgeAffixIdx = null;
+        forgeSmeltPicks = [];
         refresh();
         break;
       case "forge-cancel-gem":
@@ -25306,9 +26892,36 @@ function createView(game) {
       case "forge-socket-gem": {
         const gi = forgeGemIdx;
         forgeGemIdx = null;
+        forgeSmeltPicks = [];
         if (gi !== null) {
           game.socketGemToHero(el.dataset.hero, el.dataset.slot, gi);
         }
+        break;
+      }
+      case "forge-smelt-toggle": {
+        const gi = Number(el.dataset.idx);
+        const pos = forgeSmeltPicks.indexOf(gi);
+        if (pos !== -1) {
+          forgeSmeltPicks.splice(pos, 1);
+        } else {
+          if (forgeSmeltPicks.length >= 3) forgeSmeltPicks.shift();
+          forgeSmeltPicks.push(gi);
+        }
+        refresh();
+        break;
+      }
+      case "forge-smelt-auto": {
+        const simpleIdxs = (s.gems || [])
+          .map((gid, i) => (GEMS[gid]?.kind === "simple" ? i : -1))
+          .filter((i) => i !== -1);
+        forgeSmeltPicks = simpleIdxs.slice(0, 3);
+        refresh();
+        break;
+      }
+      case "forge-smelt-run": {
+        const picks = [...forgeSmeltPicks];
+        forgeSmeltPicks = [];
+        game.smeltGems(picks);
         break;
       }
       case "forge-unsocket-break":
@@ -25330,6 +26943,7 @@ function createView(game) {
       case "forge-salvage":
         forgeDonorIdx = null;
         forgeAffixIdx = null;
+        townEquipIdx = null;
         game.salvageStashItem(Number(el.dataset.idx));
         break;
       case "forge-upgrade":
@@ -25360,9 +26974,18 @@ function createView(game) {
         }
         break;
       }
+      case "stash-lock": {
+        const idx = Number(el.dataset.idx);
+        game.toggleStashLock(idx);
+        if (localModal === "stash") {
+          showModal(stashModalHtml(game.state, idx));
+        }
+        break;
+      }
       case "stash-sell":
         forgeDonorIdx = null;
         forgeAffixIdx = null;
+        townEquipIdx = null;
         game.sellStashItem(Number(el.dataset.idx));
         break;
       case "stash-drop":
@@ -25517,7 +27140,10 @@ function createView(game) {
         const sid = (CLASSES[act.ref.classId].skills || [])[idx];
         const sk = sid ? SKILLS[sid] : null;
         const cd = sid && act.ref.cds ? act.ref.cds[sid] || 0 : 0;
-        if (sk && cd <= 0 && (!sk.needTarget || selectedTarget)) {
+        const summonCap =
+          sid === "raise_dead" &&
+          (c.allies || []).filter((a) => a.hp > 0).length >= 2;
+        if (sk && cd <= 0 && !summonCap && (!sk.needTarget || selectedTarget)) {
           const useFocus = focusMode;
           moveMode = false;
           focusMode = false;
@@ -26691,6 +28317,7 @@ const BONUS_KEYS = new Set([
   "focusGain",
   "focusBonus",
   "spdBonus",
+  "chill",
   "hpBonus",
   "stats",
 ]);
@@ -26893,8 +28520,11 @@ function validateContent() {
           `${L}: стартовое оружие "${c.weapon}" (${wObj.stat}) не подходит классу`,
         );
     }
-    for (const s of c.skills ?? [])
+    for (const s of c.skills ?? []) {
       if (!SKILLS[s]) E(`${L}: скилл "${s}" не найден в SKILLS`);
+      else if (SKILLS[s].owner !== "hero" && SKILLS[s].owner !== "both")
+        E(`${L}: скилл "${s}" имеет owner="${SKILLS[s].owner}", а не "hero"`);
+    }
     for (const [sk, sv] of Object.entries(c.stats ?? {}))
       if (!STATS.includes(sk) || !isNum(sv))
         E(`${L}: stats.${sk} не «характеристика: число»`);

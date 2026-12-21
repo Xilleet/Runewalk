@@ -238,6 +238,7 @@ const ENEMY_INTENT_MODS = {
   freeze_cast: { mult: 0.7, ignoreCover: true },
   ice_lance: { mult: 0.9, ignoreCover: true },
   frost_drain: { mult: 0.7, ignoreCover: true },
+  bomb_lob: { mult: 0.75, ignoreCover: true },
 };
 
 function meltUnit(state, unit, reason = "Тепло") {
@@ -354,6 +355,44 @@ export function rollEnemyIntent(state, enemy) {
   const aliveEnemies = (c?.enemies || []).filter((e) => e.hp > 0);
   if (type === "summon" && aliveEnemies.length >= 4) type = "attack";
 
+  if (type === "heal_ally") {
+    const wounded = aliveEnemies
+      .filter((e) => e.hp < e.maxHp)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
+    if (wounded.length) {
+      return { type: "heal_ally", targetId: wounded[0].uid };
+    }
+    type = enemySkills?.curse ? "curse" : "attack";
+  }
+
+  if (type === "cover_ally") {
+    const backAllies = aliveEnemies
+      .filter((e) => e !== enemy && e.grid?.row === 1)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
+    let dest = null;
+    let covered = null;
+    for (const ally of backAllies) {
+      const col = ally.grid.col;
+      const frontOccupied = c.enemies.some(
+        (e) => e !== enemy && e.grid?.row === 0 && e.grid?.col === col,
+      );
+      if (
+        !frontOccupied &&
+        !(enemy.grid?.row === 0 && enemy.grid?.col === col)
+      ) {
+        const t = getTileAt(c, "enemy", { grid: { row: 0, col } });
+        if (t?.type === "fire") continue;
+        dest = { row: 0, col };
+        covered = ally;
+        break;
+      }
+    }
+    if (dest && covered) {
+      return { type: "cover_ally", targetId: covered.uid, dest };
+    }
+    type = enemySkills?.push ? "push" : "guard";
+  }
+
   if (
     type === "guard" ||
     type === "aoe" ||
@@ -365,6 +404,33 @@ export function rollEnemyIntent(state, enemy) {
 
   const aliveAllies = (c?.allies || []).filter((a) => a.hp > 0);
   const allHeroSide = [...alive, ...aliveAllies];
+
+  if (type === "bomb_lob") {
+    let bestScore = -1;
+    let bestCols = [];
+    for (let c0 = 0; c0 <= 2; c0++) {
+      const cols = [c0, c0 + 1];
+      const cnt = allHeroSide.filter(
+        (u) => u.hp > 0 && u.grid && cols.includes(u.grid.col),
+      ).length;
+      if (cnt <= 0) continue;
+      let sc = cnt * 10;
+      for (const r of [0, 1]) {
+        for (const col of cols) {
+          const t = getTileAt(c, "hero", { grid: { row: r, col } });
+          if (t?.type === "bush") sc += 3;
+        }
+      }
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestCols = [cols];
+      } else if (sc === bestScore) {
+        bestCols.push(cols);
+      }
+    }
+    const cols = bestCols.length ? rng.pick(bestCols) : [0, 1];
+    return { type: "bomb_lob", targetCols: cols, targetId: null };
+  }
 
   if (type === "row_cleave") {
     const pair = pickRowCleaveTarget(state, allHeroSide);
@@ -453,6 +519,21 @@ export function getIntentPreview(state, enemy) {
   if (enemy.stunned || intent.type === "stunned") return { type: "stunned" };
   if (intent.type === "guard") return { type: "guard" };
   if (intent.type === "summon") return { type: "summon" };
+  if (intent.type === "heal_ally") {
+    const patient = state.combat.enemies.find(
+      (e) => e.uid === intent.targetId && e.hp > 0,
+    );
+    const heal = 5 + enemyTier(state);
+    return patient
+      ? { type: "heal_ally", heal, target: patient }
+      : { type: "guard" };
+  }
+  if (intent.type === "cover_ally") {
+    const ally = state.combat.enemies.find(
+      (e) => e.uid === intent.targetId && e.hp > 0,
+    );
+    return ally ? { type: "cover_ally", target: ally } : { type: "guard" };
+  }
   if (intent.type === "move") {
     const label = intent.fromFire
       ? "🔥 Уйдёт с огня"
@@ -496,6 +577,22 @@ export function getIntentPreview(state, enemy) {
       ),
     );
     return { type: "line", min, max, col: intent.targetCol ?? 0 };
+  }
+
+  if (intent.type === "bomb_lob") {
+    const min = Math.max(
+      1,
+      Math.round(
+        (enemy.dmg[0] + enemy.bonus + eTile.dmgBonus) * mod.mult * weak,
+      ),
+    );
+    const max = Math.max(
+      1,
+      Math.round(
+        (enemy.dmg[1] + enemy.bonus + eTile.dmgBonus) * mod.mult * weak,
+      ),
+    );
+    return { type: "bomb_lob", min, max, cols: intent.targetCols || [0, 1] };
   }
 
   if (intent.type === "row_cleave") {
@@ -572,6 +669,11 @@ export function startCombat(state, enemyIds, opts = {}) {
       !!opts.boss && id === "lich" && state.bossEmpowered,
       night,
     );
+    if (opts.boss && id === "lich" && (state.lichWeakened || 0) > 0) {
+      const wMult = Math.max(0.55, 1 - 0.15 * state.lichWeakened);
+      e.maxHp = Math.max(20, Math.round(e.maxHp * wMult));
+      e.hp = e.maxHp;
+    }
     if (idCounts[id] > 1) {
       idSeen[id] = (idSeen[id] || 0) + 1;
       e.num = idSeen[id];
@@ -579,6 +681,25 @@ export function startCombat(state, enemyIds, opts = {}) {
     }
     return e;
   });
+  if (opts.dungeonMod) {
+    for (const e of enemies) {
+      if (opts.dungeonMod.hpMult && opts.dungeonMod.hpMult < 1) {
+        e.hp = Math.max(1, Math.round(e.hp * opts.dungeonMod.hpMult));
+      }
+      if (opts.dungeonMod.weakened) e.weakened = true;
+    }
+  }
+  if (opts.dungeonGuardian && enemies.length) {
+    const guard = enemies[enemies.length - 1];
+    guard.elite = true;
+    guard.name = `Хранитель (${guard.name})`;
+    guard.maxHp = Math.round(guard.maxHp * 1.35);
+    guard.hp = guard.maxHp;
+    guard.bonus += 2;
+    guard.def += 1;
+    guard.xp = Math.round(guard.xp * 1.5);
+    guard.gold = Math.round(guard.gold * 1.6);
+  }
   for (const h of state.party) {
     h.cds = {};
     h.defending = false;
@@ -598,6 +719,9 @@ export function startCombat(state, enemyIds, opts = {}) {
     biome: opts.biome || "plains",
     boss: !!opts.boss,
     dungeonKey: opts.dungeonKey || null,
+    dungeonRoom: opts.dungeonRoom ?? null,
+    dungeonTotal: opts.dungeonTotal ?? null,
+    dungeonGuardian: !!opts.dungeonGuardian,
     patrolId: opts.patrolId || null,
     patrolReward: opts.patrolReward || null,
     weather: opts.weather || null,
@@ -712,6 +836,21 @@ export function advanceCombat(state) {
     if (c.idx >= c.order.length) {
       c.round++;
       tickBattlefieldRound(state);
+      if (c.dungeonGuardian && c.enemies.some((e) => e.elite && e.hp > 0)) {
+        let healedAny = false;
+        for (const e of c.enemies) {
+          if (e.hp > 0 && e.hp < e.maxHp) {
+            e.hp = Math.min(e.maxHp, e.hp + 2);
+            healedAny = true;
+          }
+        }
+        if (healedAny) {
+          c.log.push({
+            text: "💀 Аура Хранителя подземелья лечит стражей (+2 ОЗ)!",
+            cls: "cl-hit",
+          });
+        }
+      }
       buildOrder(state);
     } else {
       const u = c.order[c.idx];
@@ -1797,6 +1936,63 @@ export function executeEnemyTurn(state, enemy) {
     return { action: "guard", heal };
   }
 
+  if (intent.type === "heal_ally") {
+    const wounded = c.enemies
+      .filter((e) => e.hp > 0 && e.hp < e.maxHp)
+      .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
+    const patient =
+      c.enemies.find(
+        (e) => e.uid === intent.targetId && e.hp > 0 && e.hp < e.maxHp,
+      ) || wounded[0];
+    if (patient) {
+      const amount = Math.min(patient.maxHp - patient.hp, 5 + enemyTier(state));
+      patient.hp += amount;
+      patient.weakened = false;
+      patient.chilled = 0;
+      enemy.intent = { type: "done" };
+      c.log.push({
+        text: `💚 ${enemy.name} врачует ${patient.name}: +${amount} ОЗ!`,
+        cls: "cl-hit",
+      });
+      return { action: "heal", targetId: patient.uid, amount };
+    }
+    enemy.defending = true;
+    enemy.intent = { type: "done" };
+    c.log.push({
+      text: `🛡️ ${enemy.name} уходит в оборону.`,
+      cls: "cl-heal",
+    });
+    return { action: "guard", heal: 0 };
+  }
+
+  if (intent.type === "cover_ally") {
+    enemy.defending = true;
+    const dest = intent.dest;
+    const occupied =
+      !dest ||
+      c.enemies.some(
+        (e) =>
+          e !== enemy && e.grid?.row === dest.row && e.grid?.col === dest.col,
+      );
+    let moved = false;
+    if (
+      !occupied &&
+      !(enemy.grid?.row === dest.row && enemy.grid?.col === dest.col)
+    ) {
+      enemy.grid = { row: dest.row, col: dest.col };
+      moved = true;
+      onUnitEnterTile(state, "enemy", enemy, enemyTier(state));
+    }
+    const heal = Math.min(enemy.maxHp - enemy.hp, 2 + enemyTier(state));
+    enemy.hp += heal;
+    enemy.intent = { type: "done" };
+    c.log.push({
+      text: `🧱 ${enemy.name} встаёт в авангард и поднимает щит${heal > 0 ? ` (+${heal} ОЗ)` : ""}!`,
+      cls: "cl-heal",
+    });
+    return { action: "guard", heal, moved };
+  }
+
   if (intent.type === "summon") {
     const aliveEnemies = c.enemies.filter((e) => e.hp > 0);
     const occupied = new Set(
@@ -1893,6 +2089,41 @@ export function executeEnemyTurn(state, enemy) {
       hits.push({ targetId: tw.ref.uid || tw.ref.id, ...res });
       if (enemy.hp <= 0) break;
     }
+    enemy.weakened = false;
+    enemy.intent = { type: "done" };
+    return { action: "aoe", hits };
+  }
+
+  if (intent.type === "bomb_lob") {
+    const cols = intent.targetCols || [0, 1];
+    const hits = [];
+    const targets = [
+      ...state.party
+        .filter((h) => h.hp > 0 && cols.includes(h.grid?.col))
+        .map((h) => ({ kind: "hero", ref: h })),
+      ...(c.allies || [])
+        .filter((a) => a.hp > 0 && cols.includes(a.grid?.col))
+        .map((a) => ({ kind: "ally", ref: a })),
+    ];
+    c.log.push({
+      text: `💣 ${enemy.name} швыряет бомбу в колонки ${cols[0] + 1}–${cols[1] + 1}!`,
+      cls: "cl-hit",
+    });
+    for (const tw of targets) {
+      const res = performAttack(state, { kind: "enemy", ref: enemy }, tw, {
+        dmgMult: ENEMY_INTENT_MODS.bomb_lob.mult,
+        ignoreCover: true,
+        accBonus: 0.08,
+      });
+      if (res.hit && tw.ref.hp > 0) meltUnit(state, tw.ref, "Взрыв бомбы");
+      hits.push({ targetId: tw.ref.uid || tw.ref.id, ...res });
+      if (enemy.hp <= 0) break;
+    }
+    const coords = [];
+    for (const row of [0, 1]) {
+      for (const col of cols) coords.push({ row, col });
+    }
+    igniteBushesAt(state, "hero", coords, "Бомба врага");
     enemy.weakened = false;
     enemy.intent = { type: "done" };
     return { action: "aoe", hits };
@@ -2075,7 +2306,24 @@ export function executeEnemyTurn(state, enemy) {
   return { action: "attack", targetId: target.uid || target.id, ...res };
 }
 
-export function combatRewards(state) {
+export function combatRewards(state, opts = {}) {
+  if (opts.roomOnly) {
+    const c = state.combat;
+    const gold = Math.max(
+      1,
+      c.enemies.reduce((s, e) => s + e.gold, 0),
+    );
+    const xpTotal = c.enemies.reduce((s, e) => s + e.xp, 0);
+    const share = Math.ceil(xpTotal / Math.max(1, state.party.length));
+    state.gold += gold;
+    for (const h of state.party) gainXp(state, h, share);
+    addLog(
+      state,
+      `⚔️ Зал зачищен! +${gold} золота, +${share} опыта каждому.`,
+      "gold",
+    );
+    return { gold, xp: share, drop: null, items: [], gem: null, shards: 0 };
+  }
   const c = state.combat;
   const pReward = c.patrolReward;
   const goldMult =

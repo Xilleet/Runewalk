@@ -52,8 +52,10 @@ import {
   dayPhase,
   currentHour,
   visionRadius,
+  bossWakeTurn,
   SAVE_KEY,
 } from "./state.js";
+import { summarizeEnemies } from "./dungeon.js";
 import { sfx } from "./sfx.js";
 import { mountFogShader } from "./shaderOverlay.js";
 import { setParticleMode } from "./particles.js";
@@ -269,12 +271,13 @@ export function createView(game) {
     }
 
     if (els.boss) {
-      const left = Math.max(0, BOSS_WARN_TURN - s.turn);
+      const left = Math.max(0, bossWakeTurn(s) - s.turn);
+      const weakPct = Math.min(45, (s.lichWeakened || 0) * 15);
       els.boss.className =
         "stat" +
         (s.bossEmpowered ? " boss-awake" : left <= 8 ? " boss-warn" : "");
       els.boss.innerHTML = s.bossEmpowered
-        ? `<span class="stat-label">Лич</span> <b>👑 Пробудился!</b>`
+        ? `<span class="stat-label">Лич</span> <b>👑 Пробудился!${weakPct ? ` (−${weakPct}%)` : ""}</b>`
         : `<span class="stat-label">Лич</span> <b>👑 ${left} х.</b>`;
     }
 
@@ -468,9 +471,9 @@ export function createView(game) {
             .map((ref, idx) => {
               const it = getItem(ref);
               const rm = RARITIES[it.rarity || "common"];
-              return `<button class="bag-item bag-stash-card rarity-${it.rarity || "common"}" data-action="stash-item" data-idx="${idx}"
-                title="${esc(it.name)}: ${esc(itemDesc(it, false))}">
-                <span style="color:${rm.color}">${it.emoji} ${esc(it.name)}</span>
+              return `<button class="bag-item bag-stash-card rarity-${it.rarity || "common"}${it.locked ? " is-locked" : ""}" data-action="stash-item" data-idx="${idx}"
+                title="${esc(it.name)}: ${esc(itemDesc(it, false))}${it.locked ? " (🔒 заблокирован)" : ""}">
+                <span style="color:${rm.color}">${it.locked ? "🔒 " : ""}${it.emoji} ${esc(it.name)}</span>
                 ${socketPipsHtml(it)}
               </button>`;
             })
@@ -827,7 +830,11 @@ export function createView(game) {
       const biome = c.biome || "plains";
       const title = c.boss
         ? "👑 Финальная битва — Цитадель Лича"
-        : "⚔️ Поле боя";
+        : c.dungeonKey && c.dungeonRoom !== null
+          ? c.dungeonGuardian
+            ? `💀 Подземелье — Чертог Хранителя (Зал ${c.dungeonRoom + 1}/${c.dungeonTotal || 3})`
+            : `💀 Подземелье — Зал ${c.dungeonRoom + 1}/${c.dungeonTotal || 3}`
+          : "⚔️ Поле боя";
       if (stopBattleShader) {
         stopBattleShader();
         stopBattleShader = null;
@@ -1028,6 +1035,11 @@ export function createView(game) {
 
       const eMeta = ENEMIES[e.id];
       const badges = [];
+      if (e.elite) {
+        badges.push(
+          '<span class="bu-badge stun" title="Хранитель подземелья: каждый раунд лечит стражей на +2 ОЗ, пока жив">👑 Страж</span>',
+        );
+      }
       if (e.defending) badges.push('<span class="bu-badge">🛡️</span>');
       if (eMeta?.thorns) {
         badges.push(
@@ -1101,6 +1113,14 @@ export function createView(game) {
           intentEl.className = "bu-intent guard";
           intentEl.textContent = "🛡️ Блок";
           intentEl.title = "Уйдёт в оборону и восстановит немного ОЗ";
+        } else if (prev.type === "heal_ally") {
+          intentEl.className = "bu-intent guard";
+          intentEl.textContent = `💚 +${prev.heal} → ${prev.target.emoji}`;
+          intentEl.title = `Вылечит ${prev.target.name} (+${prev.heal} ОЗ) и снимет ослабление/озноб`;
+        } else if (prev.type === "cover_ally") {
+          intentEl.className = "bu-intent guard";
+          intentEl.textContent = `🧱 Прикроет ${prev.target.emoji}`;
+          intentEl.title = `Встанет в авангард перед ${prev.target.name} и уйдёт в блок`;
         } else if (prev.type === "summon") {
           intentEl.className = "bu-intent summon";
           intentEl.textContent = "🪦 Призовёт";
@@ -1119,6 +1139,13 @@ export function createView(game) {
           intentEl.className = "bu-intent aoe";
           intentEl.textContent = `⚡ ${prev.min}–${prev.max} [л.${prev.col + 1}]`;
           intentEl.title = `Удар по линии ${prev.col + 1} (Авангард и Тыл, сквозь прикрытие): ~${prev.min}–${prev.max} ОЗ`;
+        } else if (prev.type === "bomb_lob") {
+          el.dataset.targetCells = [0, 1]
+            .flatMap((r) => prev.cols.map((col) => `${r},${col}`))
+            .join(";");
+          intentEl.className = "bu-intent ignite";
+          intentEl.textContent = `💣 ${prev.min}–${prev.max} [к.${prev.cols[0] + 1}–${prev.cols[1] + 1}]`;
+          intentEl.title = `Бомба 2×2 (колонки ${prev.cols[0] + 1}–${prev.cols[1] + 1}, сквозь прикрытие): ~${prev.min}–${prev.max} ОЗ, поджигает заросли`;
         } else if (prev.type === "row_cleave") {
           el.dataset.targetCells = prev.cols
             .map((col) => `${prev.row},${col}`)
@@ -1686,7 +1713,12 @@ export function createView(game) {
 
   function skipCurrentDiceRoll() {
     const pe = game.state.pendingEvent;
-    if (!pe || pe.kind !== "dice" || !pe.result || pe._rollState === "done")
+    if (
+      !pe ||
+      (pe.kind !== "dice" && pe.kind !== "dungeon_entry") ||
+      !pe.result ||
+      pe._rollState === "done"
+    )
       return;
     pe._rollState = "done";
     diceAnimating = false;
@@ -1727,6 +1759,8 @@ export function createView(game) {
   function eventHtml(s) {
     const pe = s.pendingEvent;
     if (pe.kind === "shrine") return shrineHtml(s);
+    if (pe.kind === "dungeon_entry") return dungeonEntryHtml(s);
+    if (pe.kind === "dungeon_between") return dungeonBetweenHtml(s);
     const def = pe.def;
     if (lastEventRef !== pe) {
       lastEventRef = pe;
@@ -1887,6 +1921,200 @@ export function createView(game) {
       <div class="modal-actions"><button class="btn primary big" data-action="event-continue">Продолжить путь</button></div>`;
   }
 
+  function dungeonEntryHtml(s) {
+    const pe = s.pendingEvent;
+    const run = s.dungeonRun;
+    if (!run) return "";
+    if (lastEventRef !== pe) {
+      lastEventRef = pe;
+      eventHeroId = null;
+      eventFocus = 0;
+    }
+    const th = run.theme;
+    const meta = STAT_META[th.stat];
+    const r1Preview = summarizeEnemies(run.rooms[0]);
+    const r3Preview = summarizeEnemies(run.rooms[2]);
+
+    if (!pe.result) {
+      const pickedHero = s.party.find((h) => h.id === eventHeroId && h.hp > 0);
+      const maxFocusUse = pickedHero
+        ? Math.min(pickedHero.focus || 0, Math.max(0, th.need - 1), 2)
+        : 0;
+      eventFocus = Math.min(eventFocus, maxFocusUse);
+      const cards = s.party
+        .map((h) => {
+          const down = h.hp <= 0;
+          const val = h.stats[th.stat];
+          const thVal = statThreshold(val);
+          return `<button class="pick-card${eventHeroId === h.id ? " selected" : ""}" data-action="event-hero" data-hero="${h.id}" ${down ? "disabled" : ""}>
+            <div class="pc-big">${h.emoji}</div>
+            <div class="pc-name">${esc(h.name)}</div>
+            <div class="pc-sub">${meta.icon} ${meta.name}: ${val} · успех на d6 ≤ ${thVal} (${Math.round((thVal / 6) * 100)}%)</div>
+            <div class="pc-sub">ОЗ: ${h.hp}/${h.maxHp} · ⚡ ${h.focus || 0}/${h.maxFocus || 3}${down ? " · без сознания" : ""}</div>
+          </button>`;
+        })
+        .join("");
+
+      let focusPicker = "";
+      if (pickedHero) {
+        const thVal = statThreshold(pickedHero.stats[th.stat]);
+        const remDice = th.dice - eventFocus;
+        const remNeed = Math.max(0, th.need - eventFocus);
+        const winPct = Math.round(
+          binomAtLeast(remDice, thVal / 6, remNeed) * 100,
+        );
+        const breakdown =
+          remNeed === 0
+            ? `Все ${th.need} успеха гарантированы Фокусом · шанс: <b>100%</b>`
+            : `${eventFocus > 0 ? `Гарантировано ${eventFocus} · нужно ещё ${remNeed} из ${remDice} куб.` : `Нужно ${remNeed} из ${remDice} куб.`} · шанс успеха: <b>${winPct}%</b>`;
+        focusPicker = `<div class="focus-event-bar">
+            <span>⚡ Вложить Фокус (макс. 2):</span>
+            <div class="focus-stepper">
+              <button class="btn small" data-action="event-focus" data-delta="-1" ${eventFocus <= 0 ? "disabled" : ""}>−</button>
+              <b>${eventFocus} / ${maxFocusUse}</b>
+              <button class="btn small" data-action="event-focus" data-delta="1" ${eventFocus >= maxFocusUse ? "disabled" : ""}>＋</button>
+            </div>
+            <div class="focus-chance">${breakdown}</div>
+          </div>`;
+      }
+
+      const bombs = s.bag.bomb || 0;
+      const delayTxt = s.bossEmpowered
+        ? "ослабит Лича на −15% ОЗ"
+        : `отложит Лича на +${run.zone >= 2 ? 5 : 4} х.`;
+      const threatDrop = 5 + Math.min(2, (run.zone || 1) - 1);
+
+      return `<div class="modal-title">💀 ${esc(th.title)} (Зона ${run.zone})</div>
+        <div class="modal-sub">${esc(th.text)}</div>
+        <div class="outcome-text" style="margin-top:0;margin-bottom:10px">
+          <b>Впереди 3 зала:</b><br>
+          • Зал 1 (дозор): ${esc(r1Preview)}<br>
+          • Зал 3 (Хранитель): ${esc(r3Preview)}<br>
+          <span style="color:var(--gold-bright)">🏆 Финал: Сундук с осколками, −${threatDrop} 💀 Угрозы и ${delayTxt}.</span>
+        </div>
+        <div><span class="stat-req">${meta.icon} Проверка: ${meta.name}</span>
+        <span class="modal-sub" style="margin-left:8px">${th.dice} куба d6 · нужно успехов: ${th.need} · успех ослабит Зал 1 (−30% ОЗ) и даст +1 ⚡</span></div>
+        <div class="modal-section"><h3>Кто проведёт разведку?</h3><div class="pick-row">${cards}</div></div>
+        ${focusPicker}
+        <div class="modal-actions">
+          <button class="btn" data-action="dungeon-retreat">🚪 Отступить</button>
+          <button class="btn" data-action="dungeon-storm">⚔️ Прямой штурм</button>
+          ${bombs > 0 ? `<button class="btn" data-action="dungeon-bomb" title="Без броска: −35% ОЗ врагам Зала 1, +1 💀 Угрозы">💣 Бомба в пролом (${bombs})</button>` : ""}
+          <button class="btn primary big" data-action="dungeon-roll" ${eventHeroId ? "" : "disabled"}>🎲 ${esc(th.checkLabel)}${eventFocus > 0 ? ` (⚡ −${eventFocus})` : ""}</button>
+        </div>`;
+    }
+
+    const hero = s.party.find((h) => h.id === pe.heroId);
+    if (!pe._rollState) {
+      pe._rollState = "rolling3d";
+      sfx.dice();
+      diceAnimating = true;
+      roll3dDice(pe.result.rolls.map((r) => r.v)).then((used3d) => {
+        if (game.state.pendingEvent !== pe || pe._rollState === "done") return;
+        if (used3d) {
+          pe._rollState = "done";
+          diceAnimating = false;
+          refresh();
+        } else {
+          pe._rollState = "rolling2d";
+          if (!localModal) showModal(eventHtml(game.state));
+          setTimeout(
+            () => {
+              if (game.state.pendingEvent !== pe || pe._rollState === "done")
+                return;
+              pe._rollState = "done";
+              diceAnimating = false;
+              refresh();
+            },
+            pe.result.rolls.length * 280 + 450,
+          );
+        }
+      });
+    }
+
+    const head = `<div class="modal-title">💀 ${esc(th.title)}</div>
+      <div class="modal-sub">${esc(hero.name)} (${meta.icon} ${hero.stats[th.stat]}) бросает ${th.dice} куба. Успех на ≤ ${pe.result.threshold}, нужно ${th.need}.</div>`;
+
+    if (pe._rollState === "rolling3d") {
+      return `${head}
+        <div class="dice-summary" style="margin:24px 0">🎲 Кости катятся…</div>
+        <div class="modal-actions" style="justify-content:center">
+          <button class="btn small" data-action="skip-dice">Пропустить ⏭️ <kbd>␣</kbd></button>
+        </div>`;
+    }
+
+    const animate2d = pe._rollState === "rolling2d";
+    const dice = pe.result.rolls
+      .map(
+        (r, i) =>
+          `<span class="die ${r.ok ? "ok" : "fail"}${r.focused ? " focused" : ""}" style="${animate2d ? `animation-delay:${i * 0.28}s` : "animation:none"}">${DICE_FACES[r.v - 1]}</span>`,
+      )
+      .join("");
+
+    if (pe._rollState === "rolling2d") {
+      return `${head}
+        <div class="dice-row">${dice}</div>
+        <div class="dice-summary">🎲 Считаем успехи…</div>
+        <div class="modal-actions" style="justify-content:center">
+          <button class="btn small" data-action="skip-dice">Пропустить ⏭️ <kbd>␣</kbd></button>
+        </div>`;
+    }
+
+    const outcome = pe.passed ? th.successText : th.failText;
+    return `${head}
+      <div class="dice-row">${dice}</div>
+      <div class="dice-summary ${pe.passed ? "pass" : "fail"}">Успехов: ${pe.result.successes} из ${th.dice} — ${pe.passed ? "УСПЕХ!" : "ПРОВАЛ"}</div>
+      <div class="outcome-text">${esc(outcome)}</div>
+      <div class="modal-actions"><button class="btn primary big" data-action="dungeon-enter-check">⚔️ Войти в Зал 1</button></div>`;
+  }
+
+  function dungeonBetweenHtml(s) {
+    const pe = s.pendingEvent;
+    const run = s.dungeonRun;
+    if (!run) return "";
+    const nextIdx = run.roomIdx;
+    const nextPreview = summarizeEnemies(run.rooms[nextIdx]);
+    const isFinal = nextIdx === run.rooms.length - 1;
+    const potions = s.bag.potion || 0;
+    const elixirs = s.bag.elixir || 0;
+    const crystals = s.bag.focus_crystal || 0;
+
+    const rewText = pe.roomRew?.alreadyPaid
+      ? "Этот зал уже был зачищен ранее — переходим глубже."
+      : `Зал ${pe.clearedRoom}/3 зачищен! Получено: +${pe.roomRew.gold}🪙, +${pe.roomRew.xp} опыта каждому.`;
+
+    const partyHtml = s.party
+      .map((h) => {
+        const down = h.hp <= 0;
+        const canHeal = !down && h.hp < h.maxHp;
+        const canFocus = !down && (h.focus ?? 0) < (h.maxFocus ?? 3);
+        return `<div class="shop-item">
+          <span class="si-emoji">${h.emoji}</span>
+          <div style="min-width:0">
+            <div class="si-name">${esc(h.name)}${h.injured ? ` <span class="injury-tag">🩹</span>` : ""}</div>
+            <div class="si-sub">ОЗ: ${h.hp}/${h.maxHp} · ⚡ ${h.focus ?? 0}/${h.maxFocus ?? 3}</div>
+          </div>
+          <div style="margin-left:auto;display:flex;gap:4px">
+            ${potions > 0 ? `<button class="btn small" data-action="dungeon-supply" data-hero="${h.id}" data-item="potion" ${canHeal ? "" : "disabled"} title="Зелье лечения (+15 ОЗ)">🧪</button>` : ""}
+            ${elixirs > 0 ? `<button class="btn small" data-action="dungeon-supply" data-hero="${h.id}" data-item="elixir" ${canHeal ? "" : "disabled"} title="Большое зелье (+35 ОЗ)">⚗️</button>` : ""}
+            ${crystals > 0 ? `<button class="btn small" data-action="dungeon-supply" data-hero="${h.id}" data-item="focus_crystal" ${canFocus ? "" : "disabled"} title="Кристалл фокуса (+2 ⚡)">💠</button>` : ""}
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    return `<div class="modal-title">💀 Подземелье — передышка (${pe.clearedRoom}/3)</div>
+      <div class="outcome-text">${esc(rewText)}<br><b>Впереди ${isFinal ? "финальный Чертог Хранителя" : `Зал ${nextIdx + 1}`}:</b> ${esc(nextPreview)}</div>
+      <div class="modal-section">
+        <h3>Припасы отряда (🧪 ${potions} · ⚗️ ${elixirs} · 💠 ${crystals})</h3>
+        <div class="shop-grid">${partyHtml}</div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn danger" data-action="dungeon-retreat">🚪 Покинуть подземелье</button>
+        <button class="btn primary big" data-action="dungeon-next">⚔️ ${isFinal ? "В Чертог Хранителя (Зал 3)" : `Войти в Зал ${nextIdx + 1}`}</button>
+      </div>`;
+  }
+
   function shrineHtml(s) {
     if (lastEventRef !== s.pendingEvent) {
       lastEventRef = s.pendingEvent;
@@ -2040,19 +2268,21 @@ export function createView(game) {
         const val = itemValue(it);
         const sv = salvageValue(ref);
         const picking = townEquipIdx === idx;
-        return `<div class="shop-item compareable stash-town-card rarity-${it.rarity || "common"}" data-compare-stash="${idx}">
+        const locked = !!it.locked;
+        return `<div class="shop-item compareable stash-town-card rarity-${it.rarity || "common"}${locked ? " is-locked" : ""}" data-compare-stash="${idx}">
           <div class="stash-town-head">
             <span class="si-emoji">${it.emoji}</span>
             <div style="min-width:0;flex:1">
-              <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
+              <div class="si-name" style="color:${rm.color}">${locked ? "🔒 " : ""}${esc(it.name)}</div>
               <div class="si-sub">${slotTag(it)} · ${esc(itemDesc(it, false))}</div>
               ${socketPipsHtml(it)}
             </div>
           </div>
           <div class="stash-town-actions">
+            <button class="btn small${locked ? " primary" : ""}" data-action="stash-lock" data-idx="${idx}" title="${locked ? "Снять защиту от продажи и разбора" : "Заблокировать от случайной продажи и разбора"}">${locked ? "🔒" : "🔓"}</button>
             <button class="btn small${picking ? " primary" : ""}" data-action="town-stash-pick" data-idx="${idx}" title="Надеть на героя">👕 Надеть</button>
-            <button class="btn small" data-action="stash-sell" data-idx="${idx}" title="Продать в лавку">+<span class="price">${val}🪙</span></button>
-            ${hasForge ? `<button class="btn small" data-action="forge-salvage" data-idx="${idx}" title="Разобрать на осколки для Кузницы">♻️ +${sv}🔩</button>` : ""}
+            <button class="btn small" data-action="stash-sell" data-idx="${idx}" title="${locked ? "Сначала снимите замок 🔒" : "Продать в лавку"}" ${locked ? "disabled" : ""}>+<span class="price">${val}🪙</span></button>
+            ${hasForge ? `<button class="btn small" data-action="forge-salvage" data-idx="${idx}" title="${locked ? "Сначала снимите замок 🔒" : "Разобрать на осколки для Кузницы"}" ${locked ? "disabled" : ""}>♻️ +${sv}🔩</button>` : ""}
           </div>
         </div>`;
       })
@@ -2319,7 +2549,7 @@ export function createView(game) {
                 return `<div class="shop-item forge-stash-item rarity-${it.rarity || "common"}">
                   <span class="si-emoji">${it.emoji}</span>
                   <div style="min-width:0">
-                    <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
+                    <div class="si-name" style="color:${rm.color}">${it.locked ? "🔒 " : ""}${esc(it.name)}</div>
                     <div class="si-sub">${slotLabel(it.slot)} · ${esc(itemDesc(it, false))}</div>
                     <div class="forge-af-row">${afBtns}</div>
                   </div>
@@ -2716,7 +2946,7 @@ export function createView(game) {
     }
     if (loot.chest) {
       lines.push(
-        `🎁 Сундук подземелья: +${loot.chest.gold} золота, ${loot.chest.potions}× зелье, ${CONSUMABLES[loot.chest.bonusDrop].emoji} ${CONSUMABLES[loot.chest.bonusDrop].name}, +${loot.chest.xp} опыта.`,
+        `🎁 Сундук подземелья: +${loot.chest.gold} золота, +${loot.chest.shards || 0}🔩, ${loot.chest.potions}× зелье, ${CONSUMABLES[loot.chest.bonusDrop].emoji} ${CONSUMABLES[loot.chest.bonusDrop].name}, +${loot.chest.xp} опыта.`,
       );
       if (loot.chest.gem && GEMS[loot.chest.gem]) {
         const g = GEMS[loot.chest.gem];
@@ -2724,6 +2954,14 @@ export function createView(game) {
           `💎 Камень из сундука: ${g.emoji} ${g.name}${g.kind === "weird" ? " (Странный!)" : ""}.`,
         );
       }
+    }
+    if (loot.dungeonBonus) {
+      const db = loot.dungeonBonus;
+      lines.push(
+        db.lichDelayGain > 0
+          ? `🕯️ Ритуал сорван: −${db.threatDrop} 💀 Угрозы, призыв Лича отложен на +${db.lichDelayGain} х., +1 ⚡ живым.`
+          : `🕯️ Маяк разрушен: −${db.threatDrop} 💀 Угрозы, Лич ослаблен (−15% ОЗ в Цитадели), +1 ⚡ живым.`,
+      );
     }
 
     const itemsHtml = entries
@@ -3009,7 +3247,7 @@ export function createView(game) {
       .join("");
 
     return `<div class="modal-title" style="color:${rMeta.color}">
-      ${item.emoji} ${esc(item.name)}
+      ${item.locked ? "🔒 " : ""}${item.emoji} ${esc(item.name)}
     </div>
 
     <div class="modal-sub">
@@ -3025,9 +3263,16 @@ export function createView(game) {
     </div>
 
     <div class="modal-actions">
+      <button class="btn${item.locked ? " primary" : ""}"
+        data-action="stash-lock"
+        data-idx="${idx}"
+        title="Защитить от случайной продажи, разбора и выбрасывания">${item.locked ? "🔒 Заблокирован" : "🔓 Заблокировать"}</button>
+
       <button class="btn danger"
         data-action="stash-drop"
-        data-idx="${idx}">Выбросить</button>
+        data-idx="${idx}"
+        ${item.locked ? "disabled" : ""}
+        title="${item.locked ? "Сначала снимите замок 🔒" : "Выбросить предмет"}">Выбросить</button>
 
       <button class="btn"
         data-action="close-local">Закрыть</button>
@@ -3589,6 +3834,31 @@ export function createView(game) {
       case "shrine-stat":
         game.resolveShrine(shrineHeroId, el.dataset.stat);
         break;
+      case "dungeon-roll":
+        game.resolveDungeonCheck(eventHeroId, eventFocus);
+        break;
+      case "dungeon-enter-check":
+        diceAnimating = false;
+        hide3dDice();
+        game.enterDungeon("check");
+        break;
+      case "dungeon-bomb":
+        game.enterDungeon("bomb");
+        break;
+      case "dungeon-storm":
+        game.enterDungeon("storm");
+        break;
+      case "dungeon-retreat":
+        diceAnimating = false;
+        hide3dDice();
+        game.retreatDungeon();
+        break;
+      case "dungeon-next":
+        game.continueDungeonRoom();
+        break;
+      case "dungeon-supply":
+        game.useDungeonSupply(el.dataset.hero, el.dataset.item);
+        break;
       case "buy-consumable":
         game.buyConsumable(el.dataset.item);
         break;
@@ -3757,6 +4027,14 @@ export function createView(game) {
             dIdx,
             aIdx,
           );
+        }
+        break;
+      }
+      case "stash-lock": {
+        const idx = Number(el.dataset.idx);
+        game.toggleStashLock(idx);
+        if (localModal === "stash") {
+          showModal(stashModalHtml(game.state, idx));
         }
         break;
       }

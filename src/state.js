@@ -46,6 +46,10 @@ export function isNight(state) {
   return dayPhase(state) === "night";
 }
 
+export function bossWakeTurn(state) {
+  return BOSS_WARN_TURN + (state?.lichDelay || 0);
+}
+
 export function visionRadius(state) {
   const base = isNight(state) ? 1 : VISION_RADIUS;
   return Math.max(1, base + getWeatherVisionModifier(state));
@@ -117,6 +121,9 @@ export function newGameState(
     threat: 0,
     weather: createInitialWeather(),
     bossEmpowered: false,
+    lichDelay: 0,
+    lichWeakened: 0,
+    dungeonRun: null,
     enteredZones: new Set(),
     log: [],
     stats: { kills: 0, steps: 0, events: 0 },
@@ -209,6 +216,7 @@ export function serializeState(state) {
     map: { ...state.map, cells: [...state.map.cells.entries()] },
     combat: null,
     pendingEvent: null,
+    dungeonRun: null,
     townKey: null,
     phase: "explore",
   });
@@ -234,10 +242,13 @@ export function deserializeState(json) {
     map: { ...raw.map, cells: new Map(raw.map.cells) },
     combat: null,
     pendingEvent: null,
+    dungeonRun: null,
     townKey: null,
     phase: "explore",
   };
 
+  state.lichDelay = raw.lichDelay || 0;
+  state.lichWeakened = raw.lichWeakened || 0;
   state.stash = state.stash || [];
   if (!Array.isArray(state.contracts)) state.contracts = [];
   if (!Array.isArray(state.patrols)) state.patrols = [];

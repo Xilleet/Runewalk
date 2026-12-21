@@ -1596,3 +1596,6 @@ kbd {
   padding: 3px 6px;
 }
 .socket-pip span { margin-right: auto; }
+.is-locked {
+  background: linear-gradient(180deg, rgba(212, 169, 78, 0.08), rgba(28, 34, 48, 0.95));
+}

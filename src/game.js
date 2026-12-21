@@ -13,6 +13,7 @@ import {
   revealAround,
   cellAt,
   partyAlive,
+  bossWakeTurn,
   AP_PER_TURN,
   SAVE_KEY,
   gainXp,
@@ -76,6 +77,14 @@ import {
   loreStone,
 } from "./events.js";
 import { rollSkillCheck } from "./dice.js";
+import {
+  createDungeonRun,
+  resolveDungeonEntryRoll,
+  applyDungeonEntryOutcome,
+  getDungeonCombatSetup,
+  calcDungeonRoomRewards,
+  completeDungeonRun,
+} from "./dungeon.js";
 import { igniteAllBushes } from "./battlefield.js";
 import {
   salvageItem,
@@ -285,7 +294,15 @@ export class Game {
           this.toast("Подземелье уже зачищено. Здесь тихо.");
           return;
         }
-        this.beginCombat(dungeonGuardians(s), { dungeonKey: key });
+        createDungeonRun(s, key);
+        s.pendingEvent = {
+          kind: "dungeon_entry",
+          cellKey: key,
+          heroId: null,
+          result: null,
+          passed: false,
+        };
+        s.phase = "event";
         return;
       case "boss":
         addLog(
@@ -356,9 +373,10 @@ export class Game {
     }
     if (s.turn === 9 || s.turn === 17)
       addLog(s, "🌑 Тьма сгущается. Враги становятся сильнее…", "bad");
-    if (s.turn === BOSS_WARN_TURN - 1)
+    const wakeTurn = bossWakeTurn(s);
+    if (s.turn === wakeTurn - 1)
       addLog(s, "⚠️ Ещё один ход — и Лич-Король обретёт полную силу!", "bad");
-    if (s.turn >= BOSS_WARN_TURN && !s.bossEmpowered) {
+    if (s.turn >= wakeTurn && !s.bossEmpowered) {
       s.bossEmpowered = true;
       addLog(
         s,
@@ -775,6 +793,12 @@ export class Game {
     this.refresh();
     if (res.action === "guard") {
       this.fx({ type: "defend", t: act.ref.uid, heal: res.heal });
+      if (res.moved) {
+        this.fx({ type: "move", t: act.ref.uid });
+        this.flushTileFx(160);
+      }
+    } else if (res.action === "heal") {
+      this.fx({ type: "heal", t: res.targetId, amount: res.amount });
     } else if (res.action === "summon") {
       this.fx({ type: "summon", t: res.summonedUid });
     } else if (res.action === "move") {
@@ -844,11 +868,47 @@ export class Game {
     if (result === "victory") {
       s.stats.kills += c.enemies.length;
       if (c.patrolId) removePatrol(s, c.patrolId);
+      const inDungeonRun = !!(c.dungeonKey && s.dungeonRun);
+      const isDungeonRoomMid = inDungeonRun && s.dungeonRun.roomIdx < 2;
+
+      if (isDungeonRoomMid) {
+        const cell = s.map.cells.get(c.dungeonKey);
+        const roomRew = calcDungeonRoomRewards(s, s.dungeonRun.roomIdx, cell);
+        if (!roomRew.alreadyPaid) {
+          s.gold += roomRew.gold;
+          for (const h of s.party) gainXp(s, h, roomRew.xp);
+          addLog(
+            s,
+            `⚔️ Зал ${s.dungeonRun.roomIdx + 1}/3 зачищен! +${roomRew.gold} золота, +${roomRew.xp} опыта каждому.`,
+            "gold",
+          );
+        }
+        onCombatVictory(s, c.enemies.length, currentZone(s));
+        reviveDowned(s);
+        s.dungeonRun.roomIdx++;
+        s.pendingEvent = {
+          kind: "dungeon_between",
+          clearedRoom: s.dungeonRun.roomIdx,
+          roomRew,
+        };
+        s.phase = "event";
+        s.combat = null;
+        sfx.gold();
+        this.refresh();
+        return;
+      }
+
       const rewards = combatRewards(s);
       reviveDowned(s);
       let chest = null;
+      let dungeonBonus = null;
       const doneContracts = [];
-      if (c.dungeonKey) {
+      if (inDungeonRun) {
+        const fin = completeDungeonRun(s);
+        chest = fin?.chest || null;
+        dungeonBonus = fin || null;
+        doneContracts.push(...onDungeonCleared(s, c.dungeonKey));
+      } else if (c.dungeonKey) {
         const cell = s.map.cells.get(c.dungeonKey);
         if (cell) cell.used = true;
         chest = chestLoot(s);
@@ -870,13 +930,15 @@ export class Game {
         );
       } else {
         s.phase = "explore";
-        loot = { rewards, chest, boss: false };
+        loot = { rewards, chest, dungeonBonus, boss: false };
       }
     } else if (result === "defeat") {
+      s.dungeonRun = null;
       s.phase = "over";
       sfx.lose();
       addLog(s, "💀 Отряд пал. Тьма накрывает королевство…", "bad");
     } else {
+      if (c.dungeonKey) s.dungeonRun = null;
       if (c.patrolId) onPatrolFled(s, c.patrolId);
       for (const h of s.party) {
         h.defending = false;
@@ -1016,6 +1078,96 @@ export class Game {
     this.refresh();
   }
 
+  resolveDungeonCheck(heroId, focusSpent = 0) {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (s.phase !== "event" || !pe || pe.kind !== "dungeon_entry" || pe.result)
+      return;
+    if (!resolveDungeonEntryRoll(s, heroId, focusSpent)) return;
+    this.refresh();
+  }
+
+  enterDungeon(mode = "check") {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (
+      s.phase !== "event" ||
+      !pe ||
+      pe.kind !== "dungeon_entry" ||
+      !s.dungeonRun
+    )
+      return;
+    if (mode === "check" && !pe.result) return;
+    const res = applyDungeonEntryOutcome(s, mode);
+    s.pendingEvent = null;
+    if (!res.ok) {
+      s.dungeonRun = null;
+      s.phase = "over";
+      sfx.lose();
+      addLog(s, "💀 Отряд пал на пороге подземелья…", "bad");
+      this.refresh();
+      return;
+    }
+    const setup = getDungeonCombatSetup(s);
+    this.beginCombat(setup.enemyIds, setup.opts);
+  }
+
+  continueDungeonRoom() {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (
+      s.phase !== "event" ||
+      !pe ||
+      pe.kind !== "dungeon_between" ||
+      !s.dungeonRun
+    ) {
+      return;
+    }
+    s.pendingEvent = null;
+    const setup = getDungeonCombatSetup(s);
+    this.beginCombat(setup.enemyIds, setup.opts);
+  }
+
+  retreatDungeon() {
+    const s = this.state;
+    s.dungeonRun = null;
+    s.pendingEvent = null;
+    s.phase = "explore";
+    addLog(s, "🚪 Отряд отступает из подземелья к выходу.", "system");
+    this.refresh();
+  }
+
+  useDungeonSupply(heroId, itemId) {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (s.phase !== "event" || !pe || pe.kind !== "dungeon_between") return;
+    const hero = s.party.find((h) => h.id === heroId && h.hp > 0);
+    const item = CONSUMABLES[itemId];
+    if (!hero || !item || !(s.bag[itemId] > 0)) return;
+    if (item.kind === "focus") {
+      if ((hero.focus ?? 0) >= (hero.maxFocus ?? 3)) return;
+      s.bag[itemId]--;
+      hero.focus = Math.min(hero.maxFocus ?? 3, (hero.focus ?? 0) + item.focus);
+      sfx.defend();
+      addLog(
+        s,
+        `💠 ${hero.name} использует кристалл фокуса (+${item.focus} ⚡).`,
+        "good",
+      );
+    } else if (item.kind === "heal") {
+      if (hero.hp >= hero.maxHp) return;
+      s.bag[itemId]--;
+      hero.hp = Math.min(hero.maxHp, hero.hp + item.heal);
+      sfx.heal();
+      addLog(
+        s,
+        `🧪 ${hero.name} выпивает ${item.name.toLowerCase()} (+${item.heal} ОЗ).`,
+        "good",
+      );
+    }
+    this.refresh();
+  }
+
   // ---------- город ----------
   buyConsumable(itemId) {
     const s = this.state;
@@ -1070,12 +1222,28 @@ export class Game {
     this.refresh();
   }
 
+  toggleStashLock(stashIdx) {
+    const s = this.state;
+    const ref = s.stash[stashIdx];
+    if (!ref) return null;
+    const item = typeof ref === "object" ? ref : cloneItemInstance(ref);
+    if (!item) return null;
+    item.locked = !item.locked;
+    s.stash[stashIdx] = item;
+    this.refresh();
+    return item.locked;
+  }
+
   sellStashItem(stashIdx) {
     const s = this.state;
     if (s.phase !== "town") return;
     const ref = s.stash[stashIdx];
     const item = getItem(ref);
     if (!item) return;
+    if (item.locked) {
+      this.toast("🔒 Предмет заблокирован — сначала снимите замок.");
+      return;
+    }
     const price = itemValue(item);
     s.stash.splice(stashIdx, 1);
     s.gold += price;
@@ -1093,6 +1261,10 @@ export class Game {
     const ref = s.stash[stashIdx];
     const item = getItem(ref);
     if (!item) return;
+    if (item.locked) {
+      this.toast("🔒 Предмет заблокирован — сначала снимите замок.");
+      return;
+    }
     s.stash.splice(stashIdx, 1);
     this.toast(`Предмет «${item.name}» выброшен.`);
     this.refresh();
