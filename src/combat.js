@@ -7,6 +7,7 @@ import {
   ENEMIES,
   ZONES,
   MAX_ZONE,
+  zoneLoot,
   BAL,
   NIGHT_UNDEAD_BONUS,
   CONSUMABLES,
@@ -2009,10 +2010,10 @@ export function combatRewards(state) {
   const items = [];
   const tier = enemyTier(state);
   const z = currentZone(state);
+  const zLoot = zoneLoot(z);
   const baseGearChance = Math.min(
     BAL.gearDrop.cap,
-    (BAL.gearDrop[z] ?? BAL.gearDrop[1]) +
-      c.enemies.length * BAL.gearDrop.perEnemy,
+    zLoot.gear + c.enemies.length * BAL.gearDrop.perEnemy,
   );
   const gearChance =
     pReward === "high"
@@ -2022,16 +2023,10 @@ export function combatRewards(state) {
         : baseGearChance;
   const minRarity =
     pReward === "high"
-      ? z >= 3
-        ? "epic"
-        : "rare"
-      : z >= MAX_ZONE
-        ? "epic"
-        : z >= 3
-          ? "rare"
-          : z === 2 || tier >= 3
-            ? "uncommon"
-            : "common";
+      ? zLoot.highRarity
+      : zLoot.minRarity === "common" && tier >= 3
+        ? "uncommon"
+        : zLoot.minRarity;
   if (state.rng.chance(gearChance)) {
     const it = rollLootItem(state.rng, tier, minRarity, z);
     state.stash.push(it);
@@ -2039,7 +2034,7 @@ export function combatRewards(state) {
   }
 
   let gem = null;
-  const baseGemChance = BAL.gemDrop[z] ?? BAL.gemDrop[1];
+  const baseGemChance = zLoot.gem;
   const gemChance =
     pReward === "high"
       ? Math.min(0.85, baseGemChance + 0.25)

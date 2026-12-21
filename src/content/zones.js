@@ -21,7 +21,7 @@
 export const ZONES = {
   1: {
     name: "Пограничье",
-    tip: { cls: "z1", label: "Пограничье (Ур. 1)" },
+    tip: { cls: "z1", label: "Пограничье (Ур. 1)", color: "#9ad182" },
     terrainMap: null,
     poiTerrain: "plains",
     pools: {
@@ -33,6 +33,20 @@ export const ZONES = {
     ambush: { lateTier: 2, earlyCount: [1, 2], lateCount: [2, 2] },
     dungeonCount: [2, 2],
     patrolLimit: 3,
+    towns: { count: 0 }, // стартовый город ставится в mapgen.js напрямую
+    patrols: [
+      { name: "Стая волков", emoji: "🐺", enemies: ["rat", "wolf"] },
+      { name: "Волчий выводок", emoji: "🐺", enemies: ["wolf", "wolf"] },
+      { name: "Шайка гоблинов", emoji: "👺", enemies: ["goblin", "goblin"] },
+      { name: "Ночной дозор", emoji: "💀", enemies: ["skeleton", "skeleton"] },
+      {
+        name: "Банда тракта",
+        emoji: "🗡️",
+        enemies: ["bandit", "bandit", "goblin"],
+      },
+    ],
+    loot: { gear: 0.35, gem: 0.15, minRarity: "common", highRarity: "rare" },
+    shop: { tierBonus: 0, baseRarity: "uncommon", topRarity: "rare" },
     music: { explore: "explore", combat: "combat" },
     mapParticles: null,
     hasForge: false,
@@ -44,7 +58,7 @@ export const ZONES = {
   },
   2: {
     name: "Осенние земли",
-    tip: { cls: "z2", label: "🍂 Осенние земли (Ур. 2)" },
+    tip: { cls: "z2", label: "🍂 Осенние земли (Ур. 2)", color: "#f0b667" },
     terrainMap: {
       plains: "autumn_plains",
       forest: "autumn_forest",
@@ -61,6 +75,32 @@ export const ZONES = {
     ambush: { lateTier: 3, earlyCount: [2, 2], lateCount: [2, 2] },
     dungeonCount: [2, 3],
     patrolLimit: 3,
+    towns: { count: 2 },
+    patrols: [
+      { name: "Гон вепрей", emoji: "🐗", enemies: ["boar", "boar", "crow"] },
+      {
+        name: "Стая падальщиков",
+        emoji: "🦅",
+        enemies: ["crow", "crow", "boar"],
+      },
+      {
+        name: "Осенний дозор",
+        emoji: "🦌",
+        enemies: ["stag", "bandit", "crow"],
+      },
+      {
+        name: "Ковен топей",
+        emoji: "🧙‍♀️",
+        enemies: ["bog_witch", "leshy", "boar"],
+      },
+      {
+        name: "Отряд мятежников",
+        emoji: "🪓",
+        enemies: ["reaver", "reaver", "stag"],
+      },
+    ],
+    loot: { gear: 0.45, gem: 0.25, minRarity: "uncommon", highRarity: "rare" },
+    shop: { tierBonus: 1, baseRarity: "rare", topRarity: "rare" },
     music: { explore: "explore_autumn", combat: "combat_autumn" },
     mapParticles: "leaves",
     hasForge: true,
@@ -77,7 +117,7 @@ export const ZONES = {
   },
   3: {
     name: "Проклятые земли",
-    tip: { cls: "z3", label: "⚠️ Проклятые земли (Ур. 3)" },
+    tip: { cls: "z3", label: "⚠️ Проклятые земли (Ур. 3)", color: "#d69bf0" },
     terrainMap: {
       plains: "ash",
       forest: "deadwood",
@@ -94,6 +134,37 @@ export const ZONES = {
     ambush: { lateTier: 4, earlyCount: [2, 3], lateCount: [2, 3] },
     dungeonCount: [3, 3],
     patrolLimit: 2,
+    towns: { count: 1 },
+    patrols: [
+      {
+        name: "Гончие праха",
+        emoji: "🧟",
+        enemies: ["ghoul", "ghoul", "skeleton"],
+      },
+      {
+        name: "Призрачный патруль",
+        emoji: "👻",
+        enemies: ["wraith", "cultist", "skeleton"],
+      },
+      {
+        name: "Каменный авангард",
+        emoji: "👿",
+        enemies: ["gargoyle", "gargoyle", "cultist"],
+      },
+      {
+        name: "Свита Цитадели",
+        emoji: "🪖",
+        enemies: ["death_knight", "cultist", "ghoul", "skeleton"],
+      },
+    ],
+    loot: {
+      gear: 0.58,
+      gem: 0.35,
+      minRarity: "rare",
+      highRarity: "epic",
+      guaranteedGem: true,
+    },
+    shop: { tierBonus: 2, baseRarity: "rare", topRarity: "epic" },
     music: { explore: "explore2", combat: "combat" },
     mapParticles: "ash",
     hasForge: true,
@@ -110,7 +181,7 @@ export const ZONES = {
   },
   4: {
     name: "Морозный предел",
-    tip: { cls: "z4", label: "❄️ Морозный предел (Ур. 4)" },
+    tip: { cls: "z4", label: "❄️ Морозный предел (Ур. 4)", color: "#bfe4ff" },
     terrainMap: {
       plains: "snow_plains",
       forest: "snow_forest",
@@ -134,6 +205,37 @@ export const ZONES = {
     ambush: { lateTier: 5, earlyCount: [2, 3], lateCount: [3, 3] },
     dungeonCount: [3, 3],
     patrolLimit: 2,
+    towns: { count: 1, awayFromBoss: 3 },
+    patrols: [
+      {
+        name: "Стая белых волков",
+        emoji: "🐺",
+        enemies: ["frost_wolf", "frost_wolf", "draugr_archer"],
+      },
+      {
+        name: "Вьюжный ковен",
+        emoji: "🧙‍♂️",
+        enemies: ["cryomancer", "blizzard_wraith", "frost_wolf"],
+      },
+      {
+        name: "Ледяная фаланга",
+        emoji: "🧊",
+        enemies: ["frost_golem", "draugr_archer", "cryomancer"],
+      },
+      {
+        name: "Дружина стужи",
+        emoji: "👹",
+        enemies: ["frost_giant", "frost_golem", "blizzard_wraith"],
+      },
+    ],
+    loot: {
+      gear: 0.7,
+      gem: 0.45,
+      minRarity: "epic",
+      highRarity: "epic",
+      guaranteedGem: true,
+    },
+    shop: { tierBonus: 3, baseRarity: "rare", topRarity: "epic" },
     music: { explore: "explore2", combat: "combat" },
     mapParticles: "snow",
     hasForge: true,
@@ -157,6 +259,21 @@ export const ZONE_IDS = Object.keys(ZONES)
   .map(Number)
   .sort((a, b) => a - b);
 export const MAX_ZONE = Math.max(...ZONE_IDS);
+
+// Единые геттеры настроек лута и лавки зоны — без дублей лестниц редкостей в движке.
+export const zoneLoot = (z) =>
+  ZONES[z]?.loot ?? {
+    gear: 0.3,
+    gem: 0.1,
+    minRarity: "common",
+    highRarity: "rare",
+  };
+export const zoneShop = (z) =>
+  ZONES[z]?.shop ?? {
+    tierBonus: 0,
+    baseRarity: "uncommon",
+    topRarity: "rare",
+  };
 
 // Пулы врагов по зонам (ранее ZONE_POOLS в data.js) — собран из ZONES
 // для обратной совместимости: combat.js и валидатор читают ZONES напрямую.

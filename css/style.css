@@ -61,10 +61,10 @@ kbd {
 .stat.seed { font-size: 12px; color: var(--muted); }
 .stat.boss-warn { border-color: #8f6327; color: var(--gold-bright); }
 .stat.boss-awake { border-color: #8c3b35; color: #ff8e85; background: rgba(140, 59, 53, 0.16); }
-.stat.zone-z1 { border-color: #3f5e39; color: #9ad182; }
-.stat.zone-z2 { border-color: #7d582c; color: #f0b667; }
-.stat.zone-z3 { border-color: #6b4880; color: #d69bf0; }
-.stat.zone-z4 { border-color: #5d93bd; color: #bfe4ff; background: rgba(93, 147, 189, 0.14); }
+.stat.zone {
+  color: var(--zone-color, #9ad182);
+  border-color: var(--zone-color, #3f5e39);
+}
 .night-badge {
   margin-left: 5px; padding: 0 5px; border-radius: 5px;
   font-size: 11px; color: #b7cbff;
@@ -1108,11 +1108,10 @@ kbd {
 .battle-stage.biome-snow_mountain   { background: radial-gradient(900px 420px at 50% 45%, #2e3e52 0%, #101621 75%); }
 .battle-stage.biome-frozen_lake     { background: radial-gradient(900px 420px at 50% 45%, #23435a 0%, #0d1822 75%); }
 
-#tile-tip .tip-zone { font-size: 10.5px; margin: 2px 0; font-weight: 600; }
-#tile-tip .tip-zone.z1 { color: var(--green); }
-#tile-tip .tip-zone.z2 { color: #e8a856; }
-#tile-tip .tip-zone.z3 { color: #d69bf0; }
-#tile-tip .tip-zone.z4 { color: #bfe4ff; }
+#tile-tip .tip-zone {
+  font-size: 10.5px; margin: 2px 0; font-weight: 600;
+  color: var(--zone-color, var(--green));
+}
 #tile-tip .tip-patrol {
   margin-top: 4px;
   padding: 4px 6px;

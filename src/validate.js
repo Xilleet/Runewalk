@@ -12,7 +12,10 @@
 import {
   ENEMIES,
   ZONES,
+  ZONE_IDS,
   MAX_ZONE,
+  TOWN_NAMES,
+  MAP_RADIUS,
   WEAPONS,
   ARMORS,
   TRINKETS,
@@ -126,9 +129,70 @@ export function validateContent() {
         E(`ZONES[${z}].terrainMap: базового ландшафта "${base}" нет`);
       if (!TERRAINS[t])
         E(`ZONES[${z}].terrainMap: целевого ландшафта "${t}" нет`);
+      if (TERRAINS[t] && !TILE_HEIGHTS[t])
+        E(`ZONES[${z}].terrainMap: у "${t}" нет высоты в TILE_HEIGHTS`);
+      if (TERRAINS[t] && !BATTLE_PALETTES[t])
+        E(`ZONES[${z}].terrainMap: у "${t}" нет палитры в BATTLE_PALETTES`);
     }
     if (cfg.poiTerrain && !TERRAINS[cfg.poiTerrain])
       E(`ZONES[${z}].poiTerrain "${cfg.poiTerrain}" не найден в TERRAINS`);
+
+    // Патрули зоны
+    if (!Array.isArray(cfg.patrols) || !cfg.patrols.length) {
+      E(`ZONES[${z}].patrols: пустой список патрулей`);
+    } else {
+      for (const p of cfg.patrols) {
+        if (!Array.isArray(p.enemies) || !p.enemies.length) {
+          E(`ZONES[${z}].patrols «${p.name}»: пустой состав врагов`);
+          continue;
+        }
+        for (const eid of p.enemies) {
+          if (!ENEMIES[eid])
+            E(`ZONES[${z}].patrols «${p.name}»: неизвестный враг "${eid}"`);
+        }
+      }
+    }
+
+    // Города, лут, лавка и приветствие при входе
+    if (!cfg.towns || !isNum(cfg.towns.count) || cfg.towns.count < 0)
+      E(`ZONES[${z}].towns.count не задан или отрицателен`);
+    if (
+      !cfg.loot ||
+      !isNum(cfg.loot.gear) ||
+      !isNum(cfg.loot.gem) ||
+      !RARITY_IDS.includes(cfg.loot.minRarity) ||
+      !RARITY_IDS.includes(cfg.loot.highRarity)
+    ) {
+      E(`ZONES[${z}].loot: неполный или содержит неизвестную редкость`);
+    }
+    if (
+      !cfg.shop ||
+      !isNum(cfg.shop.tierBonus) ||
+      !RARITY_IDS.includes(cfg.shop.baseRarity) ||
+      !RARITY_IDS.includes(cfg.shop.topRarity)
+    ) {
+      E(`ZONES[${z}].shop: неполный или содержит неизвестную редкость`);
+    }
+    if (Number(z) > 1 && !cfg.entry?.log)
+      E(`ZONES[${z}].entry: нет текста при первом входе в зону`);
+    if (!cfg.tip?.color)
+      E(`ZONES[${z}].tip.color не задан (CSS-переменная --zone-color)`);
+  }
+
+  // Проверка запаса названий городов и ширины карты под число зон
+  const extraTowns = ZONE_IDS.reduce(
+    (s, z) => s + (ZONES[z]?.towns?.count || 0),
+    0,
+  );
+  if (TOWN_NAMES.length < 1 + extraTowns) {
+    E(
+      `TOWN_NAMES: нужно минимум ${1 + extraTowns} названий (1 старт + ${extraTowns} в зонах), сейчас ${TOWN_NAMES.length}`,
+    );
+  }
+  if (MAP_RADIUS < 4 * ZONE_IDS.length) {
+    E(
+      `MAP_RADIUS=${MAP_RADIUS} < ${4 * ZONE_IDS.length} — зоны будут слишком узкими`,
+    );
   }
 
   // --- 2. Карточки врагов и их поведение ---
@@ -385,14 +449,9 @@ export function validateContent() {
     });
   }
 
-  // --- 9. Баланс: ссылки босс-пати и городов ---
+  // --- 9. Баланс: ссылки босс-пати ---
   for (const id of BAL.bossParty ?? [])
     if (!ENEMIES[id]) E(`BAL.bossParty: неизвестный враг "${id}"`);
-  for (const z of Object.keys(BAL.townTierBonus ?? {}))
-    if (!ZONES[z]) E(`BAL.townTierBonus: зоны "${z}" нет в ZONES`);
-  for (const [z, p] of Object.entries(BAL.gearDrop ?? {}))
-    if (isNum(z) && Number(z) > MAX_ZONE)
-      E(`BAL.gearDrop.${z}: зоны не существует — шанс недостижим`);
 
   // --- 10. Рендер: высоты, палитры и пулы боевых клеток ---
   for (const t of Object.keys(TERRAINS))
@@ -409,6 +468,9 @@ export function validateContent() {
   }
   for (const t of SAFE_HERO_TILES)
     if (!TILE_META[t]) E(`SAFE_HERO_TILES: типа клетки "${t}" нет в TILE_META`);
+  for (const [tid, tm] of Object.entries(TILE_META))
+    if (!tm.cls || typeof tm.cls !== "string")
+      E(`TILE_META.${tid}: пустое поле cls`);
 
   // --- 11. Поручения и квестодатели ---
   if (!Array.isArray(QUEST_GIVERS) || !QUEST_GIVERS.length) {

@@ -18,6 +18,8 @@ export {
   ZONES,
   ZONE_IDS,
   MAX_ZONE,
+  zoneLoot,
+  zoneShop,
   ZONE_POOLS,
   POI_META,
   TOWN_NAMES,

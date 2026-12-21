@@ -25,6 +25,7 @@ import {
   SKILLS,
   ZONES,
   MAX_ZONE,
+  zoneShop,
   BAL,
 } from "./data.js";
 import { hexKey, hexNeighbors, hexDist } from "./hex.js";
@@ -246,15 +247,16 @@ export class Game {
       case "town":
         if (!cell.shop) {
           const z = cell.zone || 1;
+          const zShop = zoneShop(z);
           const tier = Math.min(
             MAX_ZONE + 1,
-            1 + Math.floor((s.turn - 1) / 8) + (BAL.townTierBonus[z] || 0),
+            1 + Math.floor((s.turn - 1) / 8) + zShop.tierBonus,
           );
           cell.shop = [
-            rollLootItem(s.rng, tier, z >= 2 ? "rare" : "uncommon", z),
-            rollLootItem(s.rng, tier, z >= 3 ? "epic" : "rare", z),
-            rollLootItem(s.rng, tier, z >= 2 ? "rare" : "uncommon", z),
-            rollLootItem(s.rng, tier + 1, z >= 2 ? "rare" : "uncommon", z),
+            rollLootItem(s.rng, tier, zShop.baseRarity, z),
+            rollLootItem(s.rng, tier, zShop.topRarity, z),
+            rollLootItem(s.rng, tier, zShop.baseRarity, z),
+            rollLootItem(s.rng, tier + 1, zShop.baseRarity, z),
           ];
         }
         s.phase = "town";

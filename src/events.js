@@ -10,6 +10,7 @@ import {
   CLASSES,
   STAT_META,
   MAX_ZONE,
+  zoneLoot,
 } from "./data.js";
 import { addLog, gainXp, partyAlive } from "./state.js";
 import { rollLootItem } from "./loot.js";
@@ -228,15 +229,16 @@ export function chestLoot(state) {
   ]);
   const xp = 12;
   const z = currentZone(state);
+  const zLoot = zoneLoot(z);
   const item = rollLootItem(
     state.rng,
     Math.min(MAX_ZONE, enemyTier(state) + 1),
-    z >= 3 ? "epic" : "rare",
+    zLoot.highRarity,
     z,
   );
 
   let gem = null;
-  if (z >= 3 || state.rng.chance(0.75)) {
+  if (zLoot.guaranteedGem || state.rng.chance(0.75)) {
     gem = rollGem(state.rng, z, true);
     state.gems = state.gems || [];
     state.gems.push(gem);

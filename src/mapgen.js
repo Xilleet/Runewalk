@@ -152,27 +152,23 @@ export function generateMap(rng, radius = MAP_RADIUS) {
     }
   };
 
-  placePoi(
-    "town",
-    2,
-    (c) => c.zone === 2,
-    4,
-    (i) => TOWN_NAMES[1 + i],
-  );
-  placePoi(
-    "town",
-    1,
-    (c) => c.zone === 3,
-    4,
-    () => TOWN_NAMES[3],
-  );
-  placePoi(
-    "town",
-    1,
-    (c) => c.zone === 4 && hexDist(c.q, c.r, boss.q, boss.r) >= 3,
-    4,
-    () => TOWN_NAMES[4],
-  );
+  let townNameIdx = 1; // индекс 0 занят стартовым городом
+  const nextTownName = () =>
+    TOWN_NAMES[townNameIdx++] || `Застава ${townNameIdx}`;
+  for (const z of ZONE_IDS) {
+    const t = ZONES[z]?.towns;
+    if (!t?.count) continue;
+    const minBossDist = t.awayFromBoss ?? 0;
+    placePoi(
+      "town",
+      t.count,
+      (c) =>
+        c.zone === z &&
+        (minBossDist <= 0 || hexDist(c.q, c.r, boss.q, boss.r) >= minBossDist),
+      4,
+      nextTownName,
+    );
+  }
   for (const z of ZONE_IDS) {
     const spread = z === 1 ? 2 : 3;
     placePoi("dungeon", 2, (c) => c.zone === z, spread);

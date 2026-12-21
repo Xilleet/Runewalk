@@ -277,7 +277,8 @@ export function createView(game) {
     if (els.zone && here) {
       const z = here.zone || 1;
       const zc = ZONES[z] || ZONES[1];
-      els.zone.className = `stat zone-z${z}`;
+      els.zone.className = "stat zone";
+      els.zone.style.setProperty("--zone-color", zc.tip?.color || "#9ad182");
       els.zone.innerHTML = `<span class="stat-label">Зона ${z}</span> <b>${esc(zc.name)}</b>`;
     }
 
@@ -2880,7 +2881,7 @@ export function createView(game) {
         const zc = ZONES[cell.zone || 1];
         if (zc?.tip)
           parts.push(
-            `<div class="tip-zone ${zc.tip.cls}">${zc.tip.label}</div>`,
+            `<div class="tip-zone" style="--zone-color:${esc(zc.tip.color || "#9ad182")}">${zc.tip.label}</div>`,
           );
       }
       if (cell.poi)

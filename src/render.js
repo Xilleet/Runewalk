@@ -22,6 +22,118 @@ const TILT = 0.62; // сжатие Y = наклон камеры (1 = вид с�
 // Высоты тайлов и POI — в content/terrains.js (TILE_HEIGHTS, POI_HEIGHT_BONUS).
 const HOVER_LIFT = 7; // подъём тайла под курсором, px
 
+// Реестр декораций по id ландшафта (неизвестный ландшафт просто рисуется без декора).
+const TERRAIN_DECOR = {
+  forest: (r, _ctx, sp, rs, j) => {
+    r.drawPine(sp.x - rs * 0.32 + j * rs * 0.12, sp.y + rs * 0.02, rs * 0.95);
+    r.drawPine(sp.x + rs * 0.3, sp.y + rs * 0.24, rs * 0.68);
+  },
+  autumn_forest: (r, _ctx, sp, rs, j) => {
+    r.drawAutumnTree(
+      sp.x - rs * 0.3 + j * rs * 0.12,
+      sp.y + rs * 0.04,
+      rs * 0.9,
+      j,
+    );
+    r.drawAutumnTree(
+      sp.x + rs * 0.28,
+      sp.y + rs * 0.24,
+      rs * 0.66,
+      (j + 0.37) % 1,
+    );
+  },
+  autumn_mountain: (r, _ctx, sp, rs, j) => r.drawAutumnPeak(sp, rs, j),
+  autumn_swamp: (r, ctx, sp, rs) => {
+    ctx.globalAlpha = 0.9;
+    ctx.font = `${Math.round(rs * 0.48)}px serif`;
+    ctx.fillText("🍄", sp.x + rs * 0.2, sp.y - rs * 0.12);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "rgba(225, 130, 50, 0.65)";
+    ctx.beginPath();
+    ctx.arc(sp.x - rs * 0.22, sp.y + rs * 0.04, 2.2 * r.zoom, 0, Math.PI * 2);
+    ctx.fill();
+  },
+  autumn_plains: (_r, ctx, sp, rs, j) => {
+    if (j <= 0.38) return;
+    ctx.fillStyle =
+      j > 0.7 ? "rgba(215, 100, 42, 0.55)" : "rgba(232, 175, 62, 0.55)";
+    ctx.beginPath();
+    ctx.arc(
+      sp.x + (j - 0.68) * rs * 0.8,
+      sp.y + rs * 0.04,
+      2 * _r.zoom,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  },
+  deadwood: (r, _ctx, sp, rs, j) => {
+    r.drawDeadTree(
+      sp.x - rs * 0.28 + j * rs * 0.12,
+      sp.y + rs * 0.04,
+      rs * 0.85,
+    );
+    r.drawDeadTree(sp.x + rs * 0.28, sp.y + rs * 0.22, rs * 0.62);
+  },
+  mountain: (r, _ctx, sp, rs, j) => r.drawPeak(sp, rs, j),
+  obsidian: (r, _ctx, sp, rs, j) => r.drawObsidianPeak(sp, rs, j),
+  swamp: (_r, ctx, sp, rs) => {
+    ctx.globalAlpha = 0.9;
+    ctx.font = `${Math.round(rs * 0.5)}px serif`;
+    ctx.fillText("🍄", sp.x + rs * 0.2, sp.y - rs * 0.12);
+    ctx.globalAlpha = 1;
+  },
+  blight: (_r, ctx, sp, rs) => {
+    ctx.fillStyle = "rgba(180, 110, 235, 0.75)";
+    ctx.beginPath();
+    ctx.arc(sp.x - rs * 0.18, sp.y - rs * 0.04, rs * 0.11, 0, Math.PI * 2);
+    ctx.arc(sp.x + rs * 0.22, sp.y + rs * 0.1, rs * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+  },
+  ash: (r, ctx, sp, rs, j) => {
+    if (j <= 0.45) return;
+    ctx.fillStyle = "rgba(235, 105, 65, 0.45)";
+    ctx.beginPath();
+    ctx.arc(sp.x + (j - 0.7) * rs * 0.7, sp.y, 1.8 * r.zoom, 0, Math.PI * 2);
+    ctx.fill();
+  },
+  snow_forest: (r, _ctx, sp, rs, j) => {
+    r.drawSnowPine(
+      sp.x - rs * 0.32 + j * rs * 0.12,
+      sp.y + rs * 0.02,
+      rs * 0.95,
+    );
+    r.drawSnowPine(sp.x + rs * 0.3, sp.y + rs * 0.24, rs * 0.68);
+  },
+  snow_mountain: (r, _ctx, sp, rs, j) => r.drawIcePeak(sp, rs, j),
+  frozen_lake: (r, ctx, sp, rs) => {
+    ctx.strokeStyle = "rgba(220, 240, 255, 0.38)";
+    ctx.lineWidth = Math.max(1, 1.1 * r.zoom);
+    ctx.beginPath();
+    ctx.moveTo(sp.x - rs * 0.28, sp.y - rs * 0.06);
+    ctx.lineTo(sp.x - rs * 0.02, sp.y + rs * 0.04);
+    ctx.lineTo(sp.x + rs * 0.24, sp.y - rs * 0.04);
+    ctx.moveTo(sp.x - rs * 0.02, sp.y + rs * 0.04);
+    ctx.lineTo(sp.x + rs * 0.12, sp.y + rs * 0.18);
+    ctx.stroke();
+  },
+  snow_plains: (_r, ctx, sp, rs, j) => {
+    if (j <= 0.42) return;
+    ctx.fillStyle = "rgba(235, 245, 255, 0.45)";
+    ctx.beginPath();
+    ctx.ellipse(
+      sp.x + (j - 0.7) * rs * 0.75,
+      sp.y + rs * 0.02,
+      rs * 0.18,
+      rs * 0.07,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  },
+};
+
 function hash2(q, r) {
   let h = (q * 374761393 + r * 668265263) | 0;
   h = ((h ^ (h >> 13)) * 1274126177) | 0;
@@ -554,18 +666,12 @@ export class MapRenderer {
       ctx.fill();
     }
 
-    // светлячки над лесами и топями
+    // светлячки над ландшафтами, у которых задано поле wisp в content/terrains.js
     let count = 0;
     for (const cell of order) {
       if (count >= 14) break;
-      const isZ1Wisp = cell.terrain === "forest" || cell.terrain === "swamp";
-      const isZ2Wisp =
-        cell.terrain === "autumn_forest" || cell.terrain === "autumn_swamp";
-      const isZ3Wisp = cell.terrain === "deadwood" || cell.terrain === "blight";
-      const isZ4Wisp =
-        cell.terrain === "snow_forest" || cell.terrain === "frozen_lake";
-      if (!cell.seen || (!isZ1Wisp && !isZ2Wisp && !isZ3Wisp && !isZ4Wisp))
-        continue;
+      const wisp = TERRAINS[cell.terrain]?.wisp;
+      if (!cell.seen || !wisp) continue;
       const h = hash2(cell.q, cell.r);
       const wp = hexToPixel(cell.q, cell.r, this.size);
       const fx = wp.x + Math.sin(time / 1300 + h * 40) * this.size * 0.55;
@@ -576,13 +682,7 @@ export class MapRenderer {
         (0.25 + 0.45 * Math.max(0, Math.sin(time / 300 + h * 80))) * nightness;
       ctx.beginPath();
       ctx.arc(sp.x, sp.y, 1.7 * this.zoom, 0, Math.PI * 2);
-      ctx.fillStyle = isZ4Wisp
-        ? `rgba(180,225,255,${a.toFixed(3)})`
-        : isZ3Wisp
-          ? `rgba(210,120,255,${a.toFixed(3)})`
-          : isZ2Wisp
-            ? `rgba(255,175,75,${a.toFixed(3)})`
-            : `rgba(190,230,120,${a.toFixed(3)})`;
+      ctx.fillStyle = wisp.replace("%s", a.toFixed(3));
       ctx.fill();
       count++;
     }
@@ -638,122 +738,9 @@ export class MapRenderer {
       ctx.stroke();
     }
 
-    // декор: сосны, осенние рощи, мёртвые деревья, горные/ржавые/обсидиановые пики
-    if (cell.terrain === "forest") {
-      this.drawPine(
-        sp.x - rs * 0.32 + jitter * rs * 0.12,
-        sp.y + rs * 0.02,
-        rs * 0.95,
-      );
-      this.drawPine(sp.x + rs * 0.3, sp.y + rs * 0.24, rs * 0.68);
-    } else if (cell.terrain === "autumn_forest") {
-      this.drawAutumnTree(
-        sp.x - rs * 0.3 + jitter * rs * 0.12,
-        sp.y + rs * 0.04,
-        rs * 0.9,
-        jitter,
-      );
-      this.drawAutumnTree(
-        sp.x + rs * 0.28,
-        sp.y + rs * 0.24,
-        rs * 0.66,
-        (jitter + 0.37) % 1,
-      );
-    } else if (cell.terrain === "autumn_mountain") {
-      this.drawAutumnPeak(sp, rs, jitter);
-    } else if (cell.terrain === "autumn_swamp") {
-      ctx.globalAlpha = 0.9;
-      ctx.font = `${Math.round(rs * 0.48)}px serif`;
-      ctx.fillText("🍄", sp.x + rs * 0.2, sp.y - rs * 0.12);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = "rgba(225, 130, 50, 0.65)";
-      ctx.beginPath();
-      ctx.arc(
-        sp.x - rs * 0.22,
-        sp.y + rs * 0.04,
-        2.2 * this.zoom,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-    } else if (cell.terrain === "autumn_plains" && jitter > 0.38) {
-      ctx.fillStyle =
-        jitter > 0.7 ? "rgba(215, 100, 42, 0.55)" : "rgba(232, 175, 62, 0.55)";
-      ctx.beginPath();
-      ctx.arc(
-        sp.x + (jitter - 0.68) * rs * 0.8,
-        sp.y + rs * 0.04,
-        2 * this.zoom,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-    } else if (cell.terrain === "deadwood") {
-      this.drawDeadTree(
-        sp.x - rs * 0.28 + jitter * rs * 0.12,
-        sp.y + rs * 0.04,
-        rs * 0.85,
-      );
-      this.drawDeadTree(sp.x + rs * 0.28, sp.y + rs * 0.22, rs * 0.62);
-    } else if (cell.terrain === "mountain") {
-      this.drawPeak(sp, rs, jitter);
-    } else if (cell.terrain === "obsidian") {
-      this.drawObsidianPeak(sp, rs, jitter);
-    } else if (cell.terrain === "swamp") {
-      ctx.globalAlpha = 0.9;
-      ctx.font = `${Math.round(rs * 0.5)}px serif`;
-      ctx.fillText("🍄", sp.x + rs * 0.2, sp.y - rs * 0.12);
-      ctx.globalAlpha = 1;
-    } else if (cell.terrain === "blight") {
-      ctx.fillStyle = "rgba(180, 110, 235, 0.75)";
-      ctx.beginPath();
-      ctx.arc(sp.x - rs * 0.18, sp.y - rs * 0.04, rs * 0.11, 0, Math.PI * 2);
-      ctx.arc(sp.x + rs * 0.22, sp.y + rs * 0.1, rs * 0.08, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (cell.terrain === "ash" && jitter > 0.45) {
-      ctx.fillStyle = "rgba(235, 105, 65, 0.45)";
-      ctx.beginPath();
-      ctx.arc(
-        sp.x + (jitter - 0.7) * rs * 0.7,
-        sp.y,
-        1.8 * this.zoom,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-    } else if (cell.terrain === "snow_forest") {
-      this.drawSnowPine(
-        sp.x - rs * 0.32 + jitter * rs * 0.12,
-        sp.y + rs * 0.02,
-        rs * 0.95,
-      );
-      this.drawSnowPine(sp.x + rs * 0.3, sp.y + rs * 0.24, rs * 0.68);
-    } else if (cell.terrain === "snow_mountain") {
-      this.drawIcePeak(sp, rs, jitter);
-    } else if (cell.terrain === "frozen_lake") {
-      ctx.strokeStyle = "rgba(220, 240, 255, 0.38)";
-      ctx.lineWidth = Math.max(1, 1.1 * this.zoom);
-      ctx.beginPath();
-      ctx.moveTo(sp.x - rs * 0.28, sp.y - rs * 0.06);
-      ctx.lineTo(sp.x - rs * 0.02, sp.y + rs * 0.04);
-      ctx.lineTo(sp.x + rs * 0.24, sp.y - rs * 0.04);
-      ctx.moveTo(sp.x - rs * 0.02, sp.y + rs * 0.04);
-      ctx.lineTo(sp.x + rs * 0.12, sp.y + rs * 0.18);
-      ctx.stroke();
-    } else if (cell.terrain === "snow_plains" && jitter > 0.42) {
-      ctx.fillStyle = "rgba(235, 245, 255, 0.45)";
-      ctx.beginPath();
-      ctx.ellipse(
-        sp.x + (jitter - 0.7) * rs * 0.75,
-        sp.y + rs * 0.02,
-        rs * 0.18,
-        rs * 0.07,
-        0,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-    }
+    // декор: реестр TERRAIN_DECOR (неизвестный ландшафт рисуется без декора)
+    const decorFn = TERRAIN_DECOR[cell.terrain];
+    if (decorFn) decorFn(this, ctx, sp, rs, jitter);
 
     // точка интереса: тень + emoji-спрайт «стоя» на тайле
     if (cell.poi) {

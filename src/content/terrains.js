@@ -7,15 +7,28 @@
 // Базовая карточка ландшафта: цена хода, цвет, декор.
 export const TERRAINS = {
   plains: { name: "Равнина", cost: 1, color: "#46603a", deco: "" },
-  forest: { name: "Лес", cost: 1, color: "#2e4c33", deco: "🌲" },
+  forest: {
+    name: "Лес",
+    cost: 1,
+    color: "#2e4c33",
+    deco: "🌲",
+    wisp: "rgba(190,230,120,%s)",
+  },
   mountain: { name: "Горы", cost: 2, color: "#66625a", deco: "⛰️" },
-  swamp: { name: "Топи", cost: 2, color: "#4c5535", deco: "🍄" },
+  swamp: {
+    name: "Топи",
+    cost: 2,
+    color: "#4c5535",
+    deco: "🍄",
+    wisp: "rgba(190,230,120,%s)",
+  },
   autumn_plains: { name: "Золотая степь", cost: 1, color: "#8c6d36", deco: "" },
   autumn_forest: {
     name: "Багровый лес",
     cost: 1,
     color: "#7a3b2a",
     deco: "🍂",
+    wisp: "rgba(255,175,75,%s)",
   },
   autumn_mountain: {
     name: "Ржавые горы",
@@ -23,17 +36,36 @@ export const TERRAINS = {
     color: "#755240",
     deco: "⛰️",
   },
-  autumn_swamp: { name: "Рыжие топи", cost: 2, color: "#6c5928", deco: "🍄" },
+  autumn_swamp: {
+    name: "Рыжие топи",
+    cost: 2,
+    color: "#6c5928",
+    deco: "🍄",
+    wisp: "rgba(255,175,75,%s)",
+  },
   ash: { name: "Пепелище", cost: 1, color: "#4c3e42", deco: "" },
-  deadwood: { name: "Мёртвый лес", cost: 1, color: "#342738", deco: "" },
+  deadwood: {
+    name: "Мёртвый лес",
+    cost: 1,
+    color: "#342738",
+    deco: "",
+    wisp: "rgba(210,120,255,%s)",
+  },
   obsidian: { name: "Чёрные скалы", cost: 2, color: "#3d394a", deco: "" },
-  blight: { name: "Чумные топи", cost: 2, color: "#414b29", deco: "" },
+  blight: {
+    name: "Чумные топи",
+    cost: 2,
+    color: "#414b29",
+    deco: "",
+    wisp: "rgba(210,120,255,%s)",
+  },
   snow_plains: { name: "Снежная пустошь", cost: 1, color: "#8ea2b3", deco: "" },
   snow_forest: {
     name: "Заснеженный лес",
     cost: 1,
     color: "#556c7a",
     deco: "🌲",
+    wisp: "rgba(180,225,255,%s)",
   },
   snow_mountain: {
     name: "Ледяные пики",
@@ -46,6 +78,7 @@ export const TERRAINS = {
     cost: 2,
     color: "#5c7c96",
     deco: "❄️",
+    wisp: "rgba(180,225,255,%s)",
   },
   water: { name: "Вода", cost: Infinity, color: "#203a55", deco: "" },
 };

@@ -643,13 +643,13 @@ function playLoop([left, right], vol = 0.24, fadeInSec = 0.25) {
 }
 
 const TRACKS = {
-  explore: SONG_EXPLORE,
-  explore_autumn: SONG_EXPLORE_AUTUMN,
-  explore2: SONG_EXPLORE_Z2,
-  town: SONG_TOWN,
-  combat: SONG_COMBAT,
-  combat_autumn: SONG_COMBAT_AUTUMN,
-  boss: SONG_BOSS,
+  explore: { song: SONG_EXPLORE },
+  explore_autumn: { song: SONG_EXPLORE_AUTUMN },
+  explore2: { song: SONG_EXPLORE_Z2 },
+  town: { song: SONG_TOWN },
+  combat: { song: SONG_COMBAT, combat: true },
+  combat_autumn: { song: SONG_COMBAT_AUTUMN, combat: true },
+  boss: { song: SONG_BOSS, combat: true },
 };
 const cache = {};
 let activeEntry = null;
@@ -698,14 +698,8 @@ export const music = {
     }
     if (trackName === currentTrack && activeEntry) return;
 
-    const isBattle =
-      trackName === "combat" ||
-      trackName === "combat_autumn" ||
-      trackName === "boss";
-    const wasBattle =
-      currentTrack === "combat" ||
-      currentTrack === "combat_autumn" ||
-      currentTrack === "boss";
+    const isBattle = !!TRACKS[trackName]?.combat;
+    const wasBattle = !!TRACKS[currentTrack]?.combat;
     const fadeSec = !currentTrack ? 0.25 : isBattle || wasBattle ? 0.35 : 1.4;
 
     if (activeEntry) {
@@ -714,7 +708,8 @@ export const music = {
     }
     currentTrack = trackName;
     try {
-      if (!cache[trackName]) cache[trackName] = buildSong(...TRACKS[trackName]);
+      if (!cache[trackName])
+        cache[trackName] = buildSong(...TRACKS[trackName].song);
       activeEntry = playLoop(cache[trackName], 0.24, fadeSec);
     } catch {
       currentTrack = null;

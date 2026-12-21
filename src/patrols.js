@@ -21,89 +21,6 @@ import { heroCombatStats } from "./combat.js";
 
 let patrolUid = 0;
 
-// Готовые отряды патрулей
-// можно и нужно увеличивать разнообразие при увелчении кол-ва врагов
-const PATROL_TEMPLATES = {
-  1: [
-    { name: "Стая волков", emoji: "🐺", enemies: ["rat", "wolf"] },
-    { name: "Волчий выводок", emoji: "🐺", enemies: ["wolf", "wolf"] },
-    { name: "Шайка гоблинов", emoji: "👺", enemies: ["goblin", "goblin"] },
-    { name: "Ночной дозор", emoji: "💀", enemies: ["skeleton", "skeleton"] },
-    {
-      name: "Банда тракта",
-      emoji: "🗡️",
-      enemies: ["bandit", "bandit", "goblin"],
-    },
-  ],
-  2: [
-    { name: "Гон вепрей", emoji: "🐗", enemies: ["boar", "boar", "crow"] },
-    {
-      name: "Стая падальщиков",
-      emoji: "🦅",
-      enemies: ["crow", "crow", "boar"],
-    },
-    {
-      name: "Осенний дозор",
-      emoji: "🦌",
-      enemies: ["stag", "bandit", "crow"],
-    },
-    {
-      name: "Ковен топей",
-      emoji: "🧙‍♀️",
-      enemies: ["bog_witch", "leshy", "boar"],
-    },
-    {
-      name: "Отряд мятежников",
-      emoji: "🪓",
-      enemies: ["reaver", "reaver", "stag"],
-    },
-  ],
-  3: [
-    {
-      name: "Гончие праха",
-      emoji: "🧟",
-      enemies: ["ghoul", "ghoul", "skeleton"],
-    },
-    {
-      name: "Призрачный патруль",
-      emoji: "👻",
-      enemies: ["wraith", "cultist", "skeleton"],
-    },
-    {
-      name: "Каменный авангард",
-      emoji: "👿",
-      enemies: ["gargoyle", "gargoyle", "cultist"],
-    },
-    {
-      name: "Свита Цитадели",
-      emoji: "🪖",
-      enemies: ["death_knight", "cultist", "ghoul", "skeleton"],
-    },
-  ],
-  4: [
-    {
-      name: "Стая белых волков",
-      emoji: "🐺",
-      enemies: ["frost_wolf", "frost_wolf", "draugr_archer"],
-    },
-    {
-      name: "Вьюжный ковен",
-      emoji: "🧙‍♂️",
-      enemies: ["cryomancer", "blizzard_wraith", "frost_wolf"],
-    },
-    {
-      name: "Ледяная фаланга",
-      emoji: "🧊",
-      enemies: ["frost_golem", "draugr_archer", "cryomancer"],
-    },
-    {
-      name: "Дружина стужи",
-      emoji: "👹",
-      enemies: ["frost_giant", "frost_golem", "blizzard_wraith"],
-    },
-  ],
-};
-
 function syncPatrolUid(state) {
   for (const p of state.patrols || []) {
     const m = typeof p.id === "string" ? p.id.match(/^pt(\d+)$/) : null;
@@ -204,7 +121,8 @@ function isPassableForPatrol(cell) {
 
 function makePatrol(state, zone, cell) {
   syncPatrolUid(state);
-  const pool = PATROL_TEMPLATES[zone] || PATROL_TEMPLATES[1];
+  const pool = ZONES[zone]?.patrols || ZONES[1]?.patrols || [];
+  if (!pool.length) return null;
   const tpl = state.rng.pick(pool);
   const p = {
     id: "pt" + ++patrolUid,
@@ -249,7 +167,9 @@ export function spawnInitialPatrols(state) {
         (p) => hexDist(p.q, p.r, c.q, c.r) < 3,
       );
       if (tooClose) continue;
-      state.patrols.push(makePatrol(state, z, c));
+      const patrol = makePatrol(state, z, c);
+      if (!patrol) continue;
+      state.patrols.push(patrol);
       occupied.add(k);
       placed++;
     }
@@ -288,6 +208,7 @@ export function maybeRespawnPatrol(state) {
 
     const spot = state.rng.pick(spawnSpots);
     const patrol = makePatrol(state, z, spot);
+    if (!patrol) continue;
     state.patrols.push(patrol);
     return patrol;
   }

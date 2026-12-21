@@ -45,13 +45,9 @@ export const BAL = {
   // --- ночная нежить (combat.js: makeEnemy) ---
   nightUndeadSpd: 1, // +скорости нежити ночью (урон = NIGHT_UNDEAD_BONUS)
 
-  // --- дроп за победу (combat.js: combatRewards) ---
-  gearDrop: { 1: 0.35, 2: 0.45, 3: 0.58, 4: 0.7, perEnemy: 0.14, cap: 0.92 },
-  gemDrop: { 1: 0.15, 2: 0.25, 3: 0.35, 4: 0.45 },
+  // --- дроп за победу (шансы по зонам живут в zones.js → ZONES[z].loot) ---
+  gearDrop: { perEnemy: 0.14, cap: 0.92 },
 
   // --- финальный бой (game.js: handleArrival "boss") ---
   bossParty: ["frost_golem", "cryomancer", "lich"],
-
-  // --- город (game.js: handleArrival "town") ---
-  townTierBonus: { 2: 1, 3: 2, 4: 3 }, // добавка к ярусу товаров лавки по зоне
 };

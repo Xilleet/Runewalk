@@ -11,6 +11,7 @@ import {
   RARITIES,
   ZONES,
   MAX_ZONE,
+  zoneLoot,
 } from "./data.js";
 import { hexKey, hexDist } from "./hex.js";
 import { addLog, gainXp } from "./state.js";
@@ -156,8 +157,7 @@ export function ensureTownContract(state, cell) {
     turnWindow: pick.turnWindow || null,
     gold: tpl.gold + (tpl.kind === "dungeon" ? z * 18 : 0),
     xp: tpl.xp + (tpl.kind === "dungeon" ? z * 6 : 0),
-    minRarity:
-      tpl.minRarity || (z >= 3 ? "epic" : z === 2 ? "rare" : "uncommon"),
+    minRarity: tpl.minRarity || zoneLoot(z).highRarity,
     rareTool: !!tpl.rareTool,
   };
   return cell.contract;
@@ -302,7 +302,7 @@ export function getContractRewardChoices(state, ct) {
   const gear = rollLootItem(
     state.rng,
     Math.min(MAX_ZONE + 1, z + 1),
-    ct.minRarity || (z >= 3 ? "epic" : z === 2 ? "rare" : "uncommon"),
+    ct.minRarity || zoneLoot(z).highRarity,
     z,
   );
   const gemId = rollGem(state.rng, z, z >= 2);
