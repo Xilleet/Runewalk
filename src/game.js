@@ -77,7 +77,12 @@ import {
 } from "./events.js";
 import { rollSkillCheck } from "./dice.js";
 import { igniteAllBushes } from "./battlefield.js";
-import { salvageItem, upgradeItem, transferAffix } from "./forge.js";
+import {
+  salvageItem,
+  upgradeItem,
+  transferAffix,
+  smeltSimpleGems,
+} from "./forge.js";
 import {
   spawnInitialPatrols,
   maybeRespawnPatrol,
@@ -728,6 +733,23 @@ export class Game {
       this.postAction();
       return;
     }
+    if (act.ref.frozen) {
+      act.ref.frozen = false;
+      act.ref.chilled = 0;
+      act.ref.intent = { type: "done" };
+      s.combat.log.push({
+        text: `🧊 ${act.ref.name} скован льдом и пропускает ход!`,
+        cls: "cl-miss",
+      });
+      s.combat.busy = true;
+      this.refresh();
+      this.fx({ type: "hero_frozen", t: act.ref.uid });
+      this.bDelay(() => {
+        if (s.combat) s.combat.busy = false;
+        this.postAction();
+      }, 450);
+      return;
+    }
     if (act.ref.stunned) {
       act.ref.stunned = false;
       act.ref.intent = { type: "done" };
@@ -1183,6 +1205,17 @@ export class Game {
       );
       this.toast(`💥 Камень раскололся: ${gem.name}`);
     }
+    this.refresh();
+  }
+
+  smeltGems(indices) {
+    if (!this.hasForge()) return;
+    const cell = this.state.map.cells.get(this.state.townKey);
+    const res = smeltSimpleGems(this.state, indices, cell?.zone || 2);
+    if (!res) return;
+    const g = GEMS[res];
+    sfx.lvlup();
+    this.toast(`⚗️ Получен странный камень: ${g.emoji} ${g.name}!`);
     this.refresh();
   }
 

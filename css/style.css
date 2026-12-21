@@ -626,6 +626,29 @@ kbd {
   outline-offset: -2px;
   box-shadow: inset 0 0 14px rgba(224, 88, 80, 0.28);
 }
+.battle-unit.shift-dest,
+.grid-empty.shift-dest {
+  outline: 2px dashed rgba(242, 201, 107, 0.95);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 16px rgba(242, 201, 107, 0.3);
+}
+.battle-unit.shift-clash,
+.grid-empty.shift-clash {
+  outline: 2px solid rgba(255, 118, 74, 0.95);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 18px rgba(255, 118, 74, 0.38);
+}
+.battle-unit.shift-swap,
+.grid-empty.shift-swap {
+  outline: 2px dashed rgba(121, 198, 240, 0.95);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 16px rgba(121, 198, 240, 0.3);
+}
+.battle-unit.shift-cleave:not(.dead) {
+  outline: 2px dashed rgba(235, 168, 80, 0.9);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 14px rgba(235, 168, 80, 0.28);
+}
 .btn.skill-btn   { border-color: #4b5d82; background: linear-gradient(180deg, #27324a, #1d2538); }
 .bu-chance.good { color: #8fe070; border-color: #4c733d; }
 .bu-chance.mid  { color: var(--gold-bright); border-color: #705b24; }

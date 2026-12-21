@@ -54,3 +54,12 @@ export function rollGem(rng, zone = 1, boostWeird = false) {
   }
   return rng.pick(simple).id;
 }
+
+export function rollWeirdGem(rng, zone = 1) {
+  const weird = Object.values(GEMS).filter(
+    (g) => g.kind === "weird" && g.minZone <= zone,
+  );
+  if (weird.length) return rng.pick(weird).id;
+  const allWeird = Object.values(GEMS).filter((g) => g.kind === "weird");
+  return allWeird.length ? rng.pick(allWeird).id : rollGem(rng, zone, false);
+}

@@ -179,6 +179,13 @@ export const AFFIXES = [
     minZone: 2,
     bonus: { stats: { str: 1, int: 1 } },
   },
+  {
+    prefix: "Морозный",
+    suffix: "стужи",
+    slots: ["weapon", "trinket"],
+    minZone: 2,
+    bonus: { chill: 0.4 },
+  },
 ];
 
 export const UNIQUES = [

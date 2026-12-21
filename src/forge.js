@@ -5,6 +5,9 @@
 
 import { getItem, mergeBonus, cloneItemInstance, swapEquip } from "./loot.js";
 import { addLog } from "./state.js";
+import { GEMS, rollWeirdGem } from "./sockets.js";
+
+export const SMELT_COST = { shards: 4, gold: 20 };
 
 export const MAX_UPGRADE = 3;
 export const MAX_AFFIXES = 3;
@@ -144,4 +147,33 @@ export function transferAffix(state, hero, slot, stashIdx, affixIdx) {
     "epic",
   );
   return next;
+}
+
+export function smeltSimpleGems(state, indices, zone = 2) {
+  if (!Array.isArray(indices) || indices.length !== 3) return null;
+  const uniq = [...new Set(indices)];
+  if (uniq.length !== 3) return null;
+  const gems = state.gems || [];
+  for (const idx of uniq) {
+    const g = GEMS[gems[idx]];
+    if (!g || g.kind !== "simple") return null;
+  }
+  if ((state.shards || 0) < SMELT_COST.shards || state.gold < SMELT_COST.gold) {
+    return null;
+  }
+
+  state.shards -= SMELT_COST.shards;
+  state.gold -= SMELT_COST.gold;
+  for (const idx of uniq.sort((a, b) => b - a)) {
+    gems.splice(idx, 1);
+  }
+  const newGemId = rollWeirdGem(state.rng, zone);
+  gems.push(newGemId);
+  const ng = GEMS[newGemId];
+  addLog(
+    state,
+    `⚗️ Переплавка: 3 простых камня сплавлены в ${ng.emoji} ${ng.name} (−${SMELT_COST.shards}🔩, −${SMELT_COST.gold}🪙).`,
+    "epic",
+  );
+  return newGemId;
 }

@@ -65,6 +65,7 @@ const BONUS_KEYS = new Set([
   "focusGain",
   "focusBonus",
   "spdBonus",
+  "chill",
   "hpBonus",
   "stats",
 ]);

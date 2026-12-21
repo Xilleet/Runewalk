@@ -220,6 +220,7 @@ export function rollLootItem(rng, tier = 1, minRarity = "common", zone = 1) {
       "spdBonus",
       "lifesteal",
       "stun",
+      "chill",
     ]) {
       if (base[k]) item[k] = base[k];
     }
@@ -350,8 +351,10 @@ export function itemDesc(ref, includeSockets = true) {
   if (item.lifesteal)
     parts.push(`вампиризм ${Math.round(item.lifesteal * 100)}%`);
   if (item.cleave)
-    parts.push(`урон по всем (${Math.round(item.cleave * 100)}%)`);
+    parts.push(`урон соседям (${Math.round(item.cleave * 100)}%)`);
   if (item.stun) parts.push(`${Math.round(item.stun * 100)}% оглушение`);
+  if (item.chill)
+    parts.push(`холод ${Math.round(Math.min(1, item.chill) * 100)}%`);
   if (item.thorns) parts.push(`шипы ${item.thorns}`);
   if (item.regen) parts.push(`+${item.regen} ОЗ после боя`);
   if (item.goldBonus)
@@ -393,6 +396,7 @@ const CMP_PCT_FIELDS = [
   ["lifesteal", "вампиризм"],
   ["cleave", "рассечение"],
   ["stun", "оглушение"],
+  ["chill", "холод"],
   ["ignite", "поджог"],
   ["knockback", "отбрасывание"],
   ["hazardResist", "защ. от огня/камней"],

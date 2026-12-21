@@ -264,6 +264,7 @@ function applyChill(state, side, unit, canFreeze = false) {
   if (canFreeze && (unit.chilled || 0) > 0 && !unit.frozen) {
     unit.frozen = true;
     unit.chilled = 0;
+    if (side === "enemy") unit.intent = { type: "frozen" };
     state.combat?.log.push({
       text: `🧊 ${unit.name} скован льдом (пропустит ход, +30% входящего урона)!`,
       cls: "cl-death",
@@ -304,6 +305,7 @@ function pickRowCleaveTarget(state, heroSide) {
 
 export function rollEnemyIntent(state, enemy) {
   if (enemy.hp <= 0) return { type: "done" };
+  if (enemy.frozen) return { type: "frozen" };
   if (enemy.stunned) return { type: "stunned" };
   const rng = state.rng;
   const alive = state.party.filter((h) => h.hp > 0);
@@ -447,6 +449,7 @@ function findHeroSideTarget(state, targetId) {
 export function getIntentPreview(state, enemy) {
   const intent = enemy.intent;
   if (!intent || intent.type === "done") return null;
+  if (enemy.frozen || intent.type === "frozen") return { type: "frozen" };
   if (enemy.stunned || intent.type === "stunned") return { type: "stunned" };
   if (intent.type === "guard") return { type: "guard" };
   if (intent.type === "summon") return { type: "summon" };
@@ -749,6 +752,7 @@ export function heroCombatStats(h) {
     pierce: sum("pierce"),
     lifesteal: sum("lifesteal"),
     stun: sum("stun"),
+    chill: sum("chill"),
     cleave: sum("cleave"),
     thorns: sum("thorns"),
     goldBonus: sum("goldBonus"),
@@ -953,6 +957,7 @@ export function performAttack(state, attacker, target, opts = {}) {
 
   let targetKilledByTile = false;
   if (hit) {
+    const cleaveOrigin = target.ref.grid ? { ...target.ref.grid } : null;
     let dmg = Math.round(
       (rng.int(a.dmg[0], a.dmg[1]) + a.bonus + aTile.dmgBonus) *
         (opts.dmgMult || 1),
@@ -1010,6 +1015,25 @@ export function performAttack(state, attacker, target, opts = {}) {
     ) {
       igniteTileAt(state, "enemy", target.ref.grid, "Пламя оружия");
       if (meltUnit(state, target.ref, "Пламя оружия")) result.melted = true;
+    }
+
+    // Морозный аффикс / камень: озноб при попадании; при крите или chill >= 100% замораживает озябшего
+    if (
+      !result.killed &&
+      target.kind === "enemy" &&
+      a.chill > 0 &&
+      !result.melted &&
+      getTileAt(c, "enemy", target.ref)?.type !== "fire" &&
+      rng.chance(Math.min(1, a.chill))
+    ) {
+      const cr = applyChill(
+        state,
+        "enemy",
+        target.ref,
+        result.crit || a.chill >= 1,
+      );
+      if (cr.frozen) result.frozen = true;
+      else if (cr.chilled) result.chilled = true;
     }
 
     // Таранный аффикс: отбрасывание при крите
@@ -1074,10 +1098,22 @@ export function performAttack(state, attacker, target, opts = {}) {
       });
     }
 
-    // Рассечение (урон остальным врагам только от обычной атаки оружием)
-    if (attacker.kind === "hero" && a.cleave > 0 && !opts.noCleave) {
+    // Рассечение (урон соседям по сетке 2×4 только от обычной атаки оружием)
+    if (
+      attacker.kind === "hero" &&
+      a.cleave > 0 &&
+      !opts.noCleave &&
+      cleaveOrigin
+    ) {
       for (const other of c.enemies) {
-        if (other === target.ref || other.hp <= 0) continue;
+        if (other === target.ref || other.hp <= 0 || !other.grid) continue;
+        if (
+          Math.abs(other.grid.row - cleaveOrigin.row) +
+            Math.abs(other.grid.col - cleaveOrigin.col) !==
+          1
+        ) {
+          continue;
+        }
         let spDmg = Math.max(1, Math.round(dmg * a.cleave) - other.def);
         if (other.defending) spDmg = Math.ceil(spDmg / 2);
         const spCover = getCoverInfo(state, "enemy", other);
@@ -1589,9 +1625,13 @@ export function performSkill(
         text: `❄️ ${targetEnemy.name} охвачен стужей (−40% к след. атаке)!`,
         cls: "cl-hit",
       });
-      if (c.weather?.frostBoltChills) {
-        applyChill(state, "enemy", targetEnemy, false);
-      }
+      const canFreeze = !!(focused || c.weather?.frostBoltChills);
+      const cr = applyChill(state, "enemy", targetEnemy, canFreeze);
+      if (cr.frozen) res.frozen = true;
+      else if (cr.chilled) res.chilled = true;
+    }
+    if (c.weather?.frostBoltChills) {
+      applyChill(state, "enemy", targetEnemy, false);
     }
   } else if (skillId === "smite") {
     if (targetEnemy.hp > 0 && (res.crit || focused)) {

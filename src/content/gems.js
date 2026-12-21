@@ -57,6 +57,78 @@ export const GEMS = {
     weapon: { stun: 0.15 },
     other: { def: 1, hazardResist: 0.25 },
   },
+  aquamarine: {
+    id: "aquamarine",
+    name: "Аквамарин мороза",
+    emoji: "🧊",
+    kind: "simple",
+    minZone: 2,
+    weapon: { chill: 0.35 },
+    other: { def: 1, spdBonus: 1 },
+  },
+  garnet: {
+    id: "garnet",
+    name: "Гранат крови",
+    emoji: "♦️",
+    kind: "simple",
+    minZone: 1,
+    weapon: { lifesteal: 0.12 },
+    other: { regen: 2 },
+  },
+  opal: {
+    id: "opal",
+    name: "Лунный опал",
+    emoji: "⚪",
+    kind: "simple",
+    minZone: 1,
+    weapon: { crit: 0.06, spdBonus: 1 },
+    other: { goldBonus: 0.2, eva: 0.03 },
+  },
+  jade: {
+    id: "jade",
+    name: "Нефрит духа",
+    emoji: "❇️",
+    kind: "simple",
+    minZone: 1,
+    weapon: { stats: { int: 1 }, acc: 0.05 },
+    other: { stats: { vit: 1 }, regen: 1 },
+  },
+  onyx: {
+    id: "onyx",
+    name: "Оникс мощи",
+    emoji: "♠️",
+    kind: "simple",
+    minZone: 1,
+    weapon: { stats: { str: 1 }, pierce: 1 },
+    other: { stats: { agi: 1 }, spdBonus: 1 },
+  },
+  topaz: {
+    id: "topaz",
+    name: "Топаз бури",
+    emoji: "💛",
+    kind: "simple",
+    minZone: 2,
+    weapon: { cleave: 0.22 },
+    other: { spdBonus: 2, eva: 0.04 },
+  },
+  citrine: {
+    id: "citrine",
+    name: "Огненный цитрин",
+    emoji: "🔶",
+    kind: "simple",
+    minZone: 2,
+    weapon: { ignite: 0.28 },
+    other: { hazardResist: 0.35, thorns: 2 },
+  },
+  tigereye: {
+    id: "tigereye",
+    name: "Тигровый глаз",
+    emoji: "🟡",
+    kind: "simple",
+    minZone: 2,
+    weapon: { knockback: 0.65, dmgBonus: 1 },
+    other: { def: 1, thorns: 2 },
+  },
 
   // --- «Странные» камни (сильный плюс + цена, меняют билд) ---
   glass_eye: {
@@ -147,6 +219,14 @@ export const GEMS = {
     minZone: 3,
     all: { focusGain: 0.65, crit: 0.2, hpBonus: -10 },
   },
+  permafrost_heart: {
+    id: "permafrost_heart",
+    name: "Осколок вечной стужи",
+    emoji: "❄️",
+    kind: "weird",
+    minZone: 2,
+    all: { chill: 1, crit: 0.1, spdBonus: -2, dmgBonus: -1 },
+  },
 };
 
 // Шанс «странного» камня при выпадении (sockets.js: rollGem):
@@ -154,6 +234,7 @@ export const GEMS = {
 // Зона не описана (1) — шанс 0.
 export const WEIRD_GEM_CHANCE = {
   1: { base: 0, boosted: 0 },
-  2: { base: 0.42, boosted: 0.55 },
-  3: { base: 0.58, boosted: 0.72 },
+  2: { base: 0.12, boosted: 0.2 },
+  3: { base: 0.16, boosted: 0.28 },
+  4: { base: 0.22, boosted: 0.35 },
 };

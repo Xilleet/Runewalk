@@ -76,6 +76,7 @@ import {
   transferCost,
   canTransferAffix,
   MAX_AFFIXES,
+  SMELT_COST,
 } from "./forge.js";
 import { GEMS, socketsForItem, gemBonusForSlot } from "./sockets.js";
 
@@ -152,6 +153,7 @@ export function createView(game) {
   let forgeDonorIdx = null;
   let forgeAffixIdx = null;
   let forgeGemIdx = null;
+  let forgeSmeltPicks = [];
   let localModal = null; // 'help' | 'loot' | 'newgame' | 'potion'
   let helpTab = "explore";
   let potionItem = null;
@@ -596,6 +598,7 @@ export function createView(game) {
       forgeDonorIdx = null;
       forgeAffixIdx = null;
       forgeGemIdx = null;
+      forgeSmeltPicks = [];
     }
     switch (s.phase) {
       case "event":
@@ -899,6 +902,18 @@ export function createView(game) {
           node.classList.remove("danger-lane", "danger-target");
         });
     }
+    els.battleRoot
+      .querySelectorAll(
+        ".battle-grid.enemies .shift-dest, .battle-grid.enemies .shift-clash, .battle-grid.enemies .shift-swap, .battle-grid.enemies .shift-cleave",
+      )
+      .forEach((node) => {
+        node.classList.remove(
+          "shift-dest",
+          "shift-clash",
+          "shift-swap",
+          "shift-cleave",
+        );
+      });
 
     const heroSideUnits = [...s.party, ...(c.allies || [])];
     const gridSig =
@@ -1040,7 +1055,11 @@ export function createView(game) {
           `<span class="bu-badge chilled" title="Морозная корка: удар по нему накладывает 🥶 Озноб">❄️</span>`,
         );
       }
-      if ((e.chilled || 0) > 0) {
+      if (e.frozen) {
+        badges.push(
+          `<span class="bu-badge frozen" title="Заморожен: пропустит ход и получает +30% урона">🧊</span>`,
+        );
+      } else if ((e.chilled || 0) > 0) {
         badges.push(
           `<span class="bu-badge chilled" title="Озноб (${e.chilled} х.): −2 скорости, −15% уклонения">🥶${e.chilled}</span>`,
         );
@@ -1070,6 +1089,10 @@ export function createView(game) {
         }
         if (!prev) {
           intentEl.className = "bu-intent hidden";
+        } else if (prev.type === "frozen") {
+          intentEl.className = "bu-intent frozen";
+          intentEl.textContent = "🧊 Заморожен";
+          intentEl.title = "Пропустит следующий ход (+30% входящего урона)";
         } else if (prev.type === "stunned") {
           intentEl.className = "bu-intent stun";
           intentEl.textContent = "💫 Оглушён";
@@ -1241,6 +1264,8 @@ export function createView(game) {
       if (st.ignite > 0)
         extras.push(`🔥${Math.round(Math.min(1, st.ignite) * 100)}%`);
       if (st.stun > 0) extras.push(`💫${Math.round(st.stun * 100)}%`);
+      if (st.chill > 0)
+        extras.push(`❄️${Math.round(Math.min(1, st.chill) * 100)}%`);
       const extraSpan = extras.length
         ? `<span class="bhb-stat bhb-extras" title="Пробитие / Вампиризм / Рассечение / Поджог / Оглушение">${extras.join(" ")}</span>`
         : "";
@@ -1297,6 +1322,15 @@ export function createView(game) {
       heroTurn && (act.ref.focus ?? 0) < (act.ref.maxFocus ?? 3);
     const bombs = s.bag.bomb || 0;
 
+    const tileShiftNote = (t) => {
+      if (!t) return "";
+      if (t.type === "fire") return ` и 🔥 −${3 + tier} ОЗ`;
+      if (t.type === "shards") return ` и 🪨 −${4 + tier} ОЗ`;
+      if (t.type === "mire") return ` и 🫧 −40% атаки`;
+      if (t.type === "ice") return ` и 🧊 Озноб`;
+      return "";
+    };
+
     const skillBtns =
       act && act.kind === "hero"
         ? (CLASSES[act.ref.classId].skills || [])
@@ -1316,6 +1350,7 @@ export function createView(game) {
                 : null;
               let pvTag = "";
               let pvHint = "";
+              let shiftCells = "";
               if (pv?.kind === "heal") {
                 pvTag = ` +${pv.heal}`;
                 pvHint = ` (лечение +${pv.heal} ОЗ)`;
@@ -1332,14 +1367,73 @@ export function createView(game) {
                 pvTag = ` ${rngStr}${pv.lethal === "sure" ? "💀" : ""}`;
                 pvHint = ` — по цели: ${rngStr} урона, 🎯 ${Math.round(pv.hitChance * 100)}%, 💥 ${Math.round(pv.critChance * 100)}%${pv.covered ? ` (🧱 −${pv.coverPct}%)` : ""}`;
               }
+              if (heroTurn && targetObj?.grid) {
+                const { row: tr, col: tc } = targetObj.grid;
+                if (sid === "shield_bash") {
+                  if (tr === 0) {
+                    const back = c.enemies.find(
+                      (e) =>
+                        e.hp > 0 && e.grid?.row === 1 && e.grid?.col === tc,
+                    );
+                    if (back) {
+                      shiftCells = `0,${tc}:clash;1,${tc}:clash`;
+                      pvHint += ` · 💥 Столкнётся с ${back.name}: −${4 + tier} ОЗ обоим и 💫 оглушение`;
+                    } else {
+                      const dt = getTileAt(c, "enemy", {
+                        grid: { row: 1, col: tc },
+                      });
+                      shiftCells = `1,${tc}:dest`;
+                      pvHint += ` · 🔨 Отбросит в тыл${tileShiftNote(dt)}`;
+                    }
+                  } else {
+                    pvHint += ` · Цель уже в тылу (45% шанс 💫 оглушения)`;
+                  }
+                } else if (sid === "harpoon") {
+                  if (tr === 1) {
+                    const front = c.enemies.find(
+                      (e) =>
+                        e.hp > 0 && e.grid?.row === 0 && e.grid?.col === tc,
+                    );
+                    const dt = getTileAt(c, "enemy", {
+                      grid: { row: 0, col: tc },
+                    });
+                    if (front) {
+                      const ft = getTileAt(c, "enemy", {
+                        grid: { row: 1, col: tc },
+                      });
+                      shiftCells = `0,${tc}:swap;1,${tc}:swap`;
+                      pvHint += ` · 🪝 Поменяет с ${front.name}, снимет прикрытие${tileShiftNote(dt)}${ft ? ` (${front.name}${tileShiftNote(ft)})` : ""}`;
+                    } else {
+                      shiftCells = `0,${tc}:dest`;
+                      pvHint += ` · 🪝 Вытянет в авангард${tileShiftNote(dt)}`;
+                    }
+                  } else {
+                    pvHint += ` · Цель уже в авангарде`;
+                  }
+                } else if (sid === "frost_bolt") {
+                  if (
+                    (focusMode || c.weather?.frostBoltChills) &&
+                    (targetObj.chilled || 0) > 0 &&
+                    !targetObj.frozen
+                  ) {
+                    pvHint += ` · 🧊 ЗАМОРОЗИТ цель!`;
+                  } else {
+                    pvHint += ` · 🥶 Наложит Озноб`;
+                  }
+                }
+              }
+              const shiftAttr = shiftCells
+                ? ` data-shift-cells="${shiftCells}"`
+                : "";
               const armedCls = focusMode && !off ? " focus-armed" : "";
-              return `<button class="btn skill-btn${armedCls}" data-action="combat-skill" data-skill="${sid}" data-hint="${esc(`${sk.emoji} ${sk.name}: ${sk.desc}${pvHint}`)}" title="${esc(sk.desc)}" ${off ? "disabled" : ""}>${sk.emoji} ${sk.name}${cd > 0 ? ` (${cd})` : pvTag} <kbd>${idx + 2}</kbd></button>`;
+              return `<button class="btn skill-btn${armedCls}" data-action="combat-skill" data-skill="${sid}"${shiftAttr} data-hint="${esc(`${sk.emoji} ${sk.name}: ${sk.desc}${pvHint}`)}" title="${esc(sk.desc)}" ${off ? "disabled" : ""}>${sk.emoji} ${sk.name}${cd > 0 ? ` (${cd})` : pvTag} <kbd>${idx + 2}</kbd></button>`;
             })
             .join("")
         : "";
 
     let atkLabel = minAtk ? `⚔️ Атака ${minAtk}–${maxAtk}` : "⚔️ Атака";
     let atkHint = `Обычная атака оружием (${minAtk}–${maxAtk} урона до защиты врага)`;
+    let atkShiftAttr = "";
     if (atkPrev) {
       const rngStr =
         atkPrev.minDmg === atkPrev.maxDmg
@@ -1347,6 +1441,22 @@ export function createView(game) {
           : `${atkPrev.minDmg}–${atkPrev.maxDmg}`;
       atkLabel = `⚔️ Атака ${rngStr}${atkPrev.lethal === "sure" ? " 💀" : ""}`;
       atkHint = `По «${targetObj.name}»: ${rngStr} урона · 🎯 ${Math.round(atkPrev.hitChance * 100)}% · 💥 ${Math.round(atkPrev.critChance * 100)}% (защ. ${atkPrev.effDef}${atkPrev.covered ? `, 🧱 −${atkPrev.coverPct}%` : ""})`;
+      const stCleave = heroCombatStats(act.ref).cleave;
+      if (stCleave > 0 && targetObj?.grid) {
+        const adj = c.enemies.filter(
+          (e) =>
+            e !== targetObj &&
+            e.hp > 0 &&
+            e.grid &&
+            Math.abs(e.grid.row - targetObj.grid.row) +
+              Math.abs(e.grid.col - targetObj.grid.col) ===
+              1,
+        );
+        if (adj.length) {
+          atkShiftAttr = ` data-shift-cells="${adj.map((e) => `${e.grid.row},${e.grid.col}:cleave`).join(";")}"`;
+          atkHint += ` · 🌪️ заденет соседей: ${adj.map((e) => e.name).join(", ")}`;
+        }
+      }
     }
     const focusHint =
       "Потратить 1 Фокус: +25% точности, +15% крита и +2 пробития для атаки/приёма (+4 ОЗ к Оплоту) ИЛИ свободный Рывок";
@@ -1359,7 +1469,7 @@ export function createView(game) {
     els.battleRoot.querySelector(".battle-actions").innerHTML = `
       <div class="ba-row ba-main">
         <button class="btn focus-btn${focusMode ? " active" : ""}" data-action="combat-focus-toggle" data-hint="${focusHint}" ${heroTurn && heroFocus > 0 ? "" : "disabled"}>⚡ Фокус (${heroFocus}) <kbd>F</kbd></button>
-        <button class="btn primary${focusMode && heroTurn ? " focus-armed" : ""}" data-action="combat-attack" data-hint="${esc(atkHint)}" ${heroTurn && selectedTarget ? "" : "disabled"}>${atkLabel} <kbd>1</kbd></button>
+        <button class="btn primary${focusMode && heroTurn ? " focus-armed" : ""}" data-action="combat-attack"${atkShiftAttr} data-hint="${esc(atkHint)}" ${heroTurn && selectedTarget ? "" : "disabled"}>${atkLabel} <kbd>1</kbd></button>
         ${skillBtns}
         <button class="btn${moveMode ? " primary" : ""}${focusMode && heroTurn ? " focus-armed" : ""}" data-action="combat-move-toggle" data-hint="${moveHint}" ${heroTurn ? "" : "disabled"}>${focusMode ? "⚡ Рывок" : "👣 Шаг"} <kbd>4</kbd></button>
         <button class="btn" data-action="combat-defend" data-hint="${defHint}" ${heroTurn ? "" : "disabled"}>🛡️ Защита <kbd>5</kbd></button>
@@ -2107,6 +2217,10 @@ export function createView(game) {
       forgeAffixIdx = null;
     }
     if (forgeGemIdx !== null && !GEMS[gems[forgeGemIdx]]) forgeGemIdx = null;
+    forgeSmeltPicks = forgeSmeltPicks.filter(
+      (idx, pos, arr) =>
+        arr.indexOf(idx) === pos && GEMS[gems[idx]]?.kind === "simple",
+    );
 
     const subTabs = `<div class="forge-subtabs">
       <button class="btn small${forgeTab === "upgrade" ? " primary" : ""}" data-action="forge-tab" data-tab="upgrade">⚒️ Заточка</button>
@@ -2120,7 +2234,7 @@ export function createView(game) {
           <div class="forge-help-rules" style="border-top:0;margin-top:0;padding-top:0">
             • <b>Заточка:</b> усиливает надетое оружие (+1–+1 урона) и доспех (+1 защиты) до +3.<br>
             • <b>Перенос аффиксов:</b> донор уничтожается целиком, переносится только выбранный аффикс (макс. ${MAX_AFFIXES} разных аффикса на цели, цена растёт с каждым уже имеющимся).<br>
-            • <b>Камни:</b> простые дают разный бонус в оружии и броне/реликвии; «Странные» — мощный бонус ценой штрафа в любом слоте. Вынуть целым можно только с 🔧 Клещами ювелира.
+            • <b>Камни:</b> простые дают разный бонус в оружии и броне/реликвии; «Странные» — мощный бонус ценой штрафа в любом слоте. Лишние 3 простых камня можно переплавить в 1 «Странный» (${SMELT_COST.shards}🔩 + ${SMELT_COST.gold}🪙). Вынуть целым можно только с 🔧 Клещами ювелира.
           </div>
         </div>`
       : "";
@@ -2292,8 +2406,39 @@ export function createView(game) {
         }
       }
 
+      const simpleIdxs = gems
+        .map((gid, i) => (GEMS[gid]?.kind === "simple" ? i : -1))
+        .filter((i) => i !== -1);
+      const canSmeltAfford =
+        shards >= SMELT_COST.shards && gold >= SMELT_COST.gold;
+      let smeltBox = "";
+      if (forgeGemIdx === null) {
+        if (simpleIdxs.length < 3) {
+          smeltBox = `<div class="bag-hint" style="margin-top:8px">⚗️ Переплавка: нужно минимум 3 простых камня (сейчас ${simpleIdxs.length}/3), + ${SMELT_COST.shards}🔩 и ${SMELT_COST.gold}🪙 → 1 случайный «Странный» камень.</div>`;
+        } else {
+          const pickChips = simpleIdxs
+            .map((gi) => {
+              const g = GEMS[gems[gi]];
+              const picked = forgeSmeltPicks.includes(gi);
+              return `<button class="btn small${picked ? " primary" : ""}" data-action="forge-smelt-toggle" data-idx="${gi}" title="Выбрать для переплавки">${g.emoji} ${esc(g.name)}</button>`;
+            })
+            .join("");
+          smeltBox = `<div class="forge-transfer-box" style="margin-top:10px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+              <b>⚗️ Переплавка: 3 простых → 1 случайный «Странный» камень (${forgeSmeltPicks.length}/3)</b>
+              <div style="display:flex;gap:6px">
+                ${forgeSmeltPicks.length < 3 ? `<button class="btn small" data-action="forge-smelt-auto">Выбрать 3</button>` : ""}
+                <button class="btn small primary" data-action="forge-smelt-run" ${forgeSmeltPicks.length === 3 && canSmeltAfford ? "" : "disabled"}>⚗️ ${SMELT_COST.shards}🔩 ${SMELT_COST.gold}🪙</button>
+              </div>
+            </div>
+            <div class="forge-af-row">${pickChips}</div>
+          </div>`;
+        }
+      }
+
       body = `<div class="forge-guide">Инкрустация в экипировку героев (бесплатно). Извлечение: 💥 сломать или 🔧 вынуть целым (клещей: <b>${extractors}🔧</b>).</div>
         ${gemStep}
+        ${smeltBox}
         ${socketedGearHtml.length ? `<div class="modal-section"><h3>Вставленные камни</h3><div class="shop-grid">${socketedGearHtml.join("")}</div></div>` : ""}`;
     }
 
@@ -3005,6 +3150,7 @@ export function createView(game) {
     forgeDonorIdx = null;
     forgeAffixIdx = null;
     forgeGemIdx = null;
+    forgeSmeltPicks = [];
     lastEventRef = null;
     lastCombatRef = null;
     lastGridSig = "";
@@ -3096,6 +3242,16 @@ export function createView(game) {
         .querySelectorAll(".battle-grid.heroes .battle-unit:not(.dead)")
         .forEach((node) => node.classList.add("danger-target"));
     }
+    const shiftBtn = e.target.closest("[data-shift-cells]");
+    if (shiftBtn && !shiftBtn.disabled) {
+      for (const part of shiftBtn.dataset.shiftCells.split(";")) {
+        const [coord, kind] = part.split(":");
+        const node = els.battleRoot.querySelector(
+          `.battle-grid.enemies [data-cell="${coord}"]`,
+        );
+        if (node) node.classList.add(`shift-${kind || "dest"}`);
+      }
+    }
     const hinted = e.target.closest("[data-hint]");
     const statusEl = els.battleRoot.querySelector(".battle-status");
     if (!statusEl || !hinted?.dataset.hint) return;
@@ -3143,6 +3299,22 @@ export function createView(game) {
       els.battleRoot
         .querySelectorAll(".battle-grid.heroes .danger-target")
         .forEach((node) => node.classList.remove("danger-target"));
+    }
+    const fromShift = e.target.closest("[data-shift-cells]");
+    const toShift = e.relatedTarget?.closest?.("[data-shift-cells]");
+    if (fromShift && fromShift !== toShift) {
+      els.battleRoot
+        .querySelectorAll(
+          ".battle-grid.enemies .shift-dest, .battle-grid.enemies .shift-clash, .battle-grid.enemies .shift-swap, .battle-grid.enemies .shift-cleave",
+        )
+        .forEach((node) =>
+          node.classList.remove(
+            "shift-dest",
+            "shift-clash",
+            "shift-swap",
+            "shift-cleave",
+          ),
+        );
     }
     const fromHint = e.target.closest("[data-hint]");
     const toHint = e.relatedTarget?.closest?.("[data-hint]");
@@ -3457,6 +3629,7 @@ export function createView(game) {
         forgeDonorIdx = null;
         forgeAffixIdx = null;
         forgeGemIdx = null;
+        forgeSmeltPicks = [];
         hideShopTip();
         refresh();
         break;
@@ -3484,6 +3657,7 @@ export function createView(game) {
         forgeDonorIdx = null;
         forgeAffixIdx = null;
         forgeGemIdx = null;
+        forgeSmeltPicks = [];
         refresh();
         break;
       case "forge-help-toggle":
@@ -3494,6 +3668,7 @@ export function createView(game) {
         forgeGemIdx = Number(el.dataset.idx);
         forgeDonorIdx = null;
         forgeAffixIdx = null;
+        forgeSmeltPicks = [];
         refresh();
         break;
       case "forge-cancel-gem":
@@ -3503,9 +3678,36 @@ export function createView(game) {
       case "forge-socket-gem": {
         const gi = forgeGemIdx;
         forgeGemIdx = null;
+        forgeSmeltPicks = [];
         if (gi !== null) {
           game.socketGemToHero(el.dataset.hero, el.dataset.slot, gi);
         }
+        break;
+      }
+      case "forge-smelt-toggle": {
+        const gi = Number(el.dataset.idx);
+        const pos = forgeSmeltPicks.indexOf(gi);
+        if (pos !== -1) {
+          forgeSmeltPicks.splice(pos, 1);
+        } else {
+          if (forgeSmeltPicks.length >= 3) forgeSmeltPicks.shift();
+          forgeSmeltPicks.push(gi);
+        }
+        refresh();
+        break;
+      }
+      case "forge-smelt-auto": {
+        const simpleIdxs = (s.gems || [])
+          .map((gid, i) => (GEMS[gid]?.kind === "simple" ? i : -1))
+          .filter((i) => i !== -1);
+        forgeSmeltPicks = simpleIdxs.slice(0, 3);
+        refresh();
+        break;
+      }
+      case "forge-smelt-run": {
+        const picks = [...forgeSmeltPicks];
+        forgeSmeltPicks = [];
+        game.smeltGems(picks);
         break;
       }
       case "forge-unsocket-break":
