@@ -85,11 +85,20 @@ export function isSupportCompatible(skillId, supportId) {
   return true;
 }
 
-export function rollSupportGem(rng, party = [], zone = 1, preferParty = true) {
-  const pool = Object.values(SUPPORT_GEMS).filter(
+export function rollSupportGem(
+  rng,
+  party = [],
+  zone = 1,
+  preferParty = true,
+  exclude = [],
+) {
+  const ex = new Set(exclude);
+  const basePool = Object.values(SUPPORT_GEMS).filter(
     (sg) => (sg.minZone || 1) <= zone,
   );
-  if (!pool.length) return null;
+  const pool = basePool.filter((sg) => !ex.has(sg.id));
+  const finalPool = pool.length ? pool : basePool;
+  if (!finalPool.length) return null;
   if (preferParty && party?.length) {
     const partySkills = [];
     for (const h of party) {
@@ -97,12 +106,12 @@ export function rollSupportGem(rng, party = [], zone = 1, preferParty = true) {
         partySkills.push(sid);
       }
     }
-    const compat = pool.filter((sg) =>
+    const compat = finalPool.filter((sg) =>
       partySkills.some((sid) => isSupportCompatible(sid, sg.id)),
     );
     if (compat.length && rng.chance(0.85)) {
       return rng.pick(compat).id;
     }
   }
-  return rng.pick(pool).id;
+  return rng.pick(finalPool).id;
 }

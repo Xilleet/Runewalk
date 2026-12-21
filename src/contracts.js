@@ -19,6 +19,31 @@ import { addLog, gainXp } from "./state.js";
 import { rollLootItem, slotLabel } from "./loot.js";
 import { rollGem, rollSupportGem, GEMS } from "./sockets.js";
 
+let contractUid = 0;
+
+function syncContractUid(state) {
+  for (const c of state.contracts || []) {
+    const m = typeof c.id === "string" ? c.id.match(/^ct_(\d+)$/) : null;
+    if (m) contractUid = Math.max(contractUid, Number(m[1]));
+  }
+}
+
+function busyTargetKeys(state, kind, originCell = null) {
+  const keys = new Set();
+  for (const c of state.contracts || []) {
+    if (c.kind === kind && c.targetKey) keys.add(c.targetKey);
+  }
+  for (const cell of state.map?.cells?.values() || []) {
+    if (cell === originCell || cell.poi !== "town" || cell.contractTaken)
+      continue;
+    const offer = cell.contract;
+    if (offer && offer.kind === kind && offer.targetKey) {
+      keys.add(offer.targetKey);
+    }
+  }
+  return keys;
+}
+
 export function townQuestGiver(cell) {
   const idx =
     Math.abs((cell?.q || 0) * 7 + (cell?.r || 0) * 13) % QUEST_GIVERS.length;
@@ -26,11 +51,7 @@ export function townQuestGiver(cell) {
 }
 
 function findDungeonTarget(state, originCell) {
-  const activeKeys = new Set(
-    (state.contracts || [])
-      .filter((c) => c.kind === "dungeon" && c.targetKey)
-      .map((c) => c.targetKey),
-  );
+  const activeKeys = busyTargetKeys(state, "dungeon", originCell);
   const candidates = [...state.map.cells.values()]
     .filter(
       (c) =>
@@ -45,11 +66,7 @@ function findDungeonTarget(state, originCell) {
 }
 
 function findPoiTarget(state, originCell, poiType) {
-  const activeKeys = new Set(
-    (state.contracts || [])
-      .filter((c) => c.kind === "explore_poi" && c.targetKey)
-      .map((c) => c.targetKey),
-  );
+  const activeKeys = busyTargetKeys(state, "explore_poi", originCell);
   const candidates = [...state.map.cells.values()]
     .filter(
       (c) => c.poi === poiType && !c.used && !activeKeys.has(hexKey(c.q, c.r)),
@@ -64,11 +81,7 @@ function findPoiTarget(state, originCell, poiType) {
 
 function findCourierTarget(state, originCell) {
   const originKey = hexKey(originCell.q, originCell.r);
-  const activeTowns = new Set(
-    (state.contracts || [])
-      .filter((c) => c.kind === "courier" && c.targetKey)
-      .map((c) => c.targetKey),
-  );
+  const activeTowns = busyTargetKeys(state, "courier", originCell);
   const candidates = [...state.map.cells.values()]
     .filter((c) => {
       const k = hexKey(c.q, c.r);
@@ -84,7 +97,17 @@ function findCourierTarget(state, originCell) {
 
 export function ensureTownContract(state, cell) {
   if (!cell || cell.poi !== "town" || cell.contractTaken) return null;
-  if (cell.contract) return cell.contract;
+  if (cell.contract) {
+    const ct = cell.contract;
+    const targetCell = ct.targetKey ? state.map.cells.get(ct.targetKey) : null;
+    const targetUsed =
+      (ct.kind === "dungeon" || ct.kind === "explore_poi") &&
+      (!targetCell || targetCell.used);
+    const alreadyBusy =
+      !!ct.targetKey && busyTargetKeys(state, ct.kind, cell).has(ct.targetKey);
+    if (!targetUsed && !alreadyBusy) return ct;
+    cell.contract = null;
+  }
 
   const zone = cell.zone || 1;
   const pool = CONTRACT_TEMPLATES.filter(
@@ -171,11 +194,22 @@ export function acceptContract(state, townKey) {
   if (state.contracts.length >= MAX_ACTIVE_CONTRACTS) return null;
 
   const offer = cell.contract;
+  if (
+    offer.targetKey &&
+    (offer.kind === "dungeon" || offer.kind === "explore_poi") &&
+    state.map.cells.get(offer.targetKey)?.used
+  ) {
+    cell.contract = null;
+    ensureTownContract(state, cell);
+    return null;
+  }
+
   cell.contractTaken = true;
   cell.contract = null;
 
+  syncContractUid(state);
   const ct = {
-    id: `ct_${state.turn}_${state.rng.int(100, 999)}`,
+    id: `ct_${++contractUid}`,
     ...offer,
     originKey: townKey,
     progress: 0,
@@ -280,7 +314,7 @@ export function onTurnAdvance(state) {
   const expired = [];
   const keep = [];
   for (const ct of state.contracts || []) {
-    if (!ct.ready && ct.deadlineTurn && state.turn > ct.deadlineTurn) {
+    if (!ct.ready && ct.deadlineTurn && state.turn >= ct.deadlineTurn) {
       expired.push(ct);
       addLog(
         state,
@@ -305,6 +339,7 @@ export function getContractRewardChoices(state, ct) {
     Math.min(MAX_ZONE + 1, z + 1),
     ct.minRarity || zoneLoot(z).highRarity,
     z,
+    state.party,
   );
   const gemId = rollGem(state.rng, z, z >= 2);
   const supportGemId =

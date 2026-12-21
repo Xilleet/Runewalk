@@ -4,6 +4,7 @@
 // делегирование кликов по data-action.
 // ============================================================
 
+import { makeRng } from "./rng.js";
 import { statThreshold, DICE_FACES } from "./dice.js";
 import { checkEventChoice } from "./events.js";
 import { MAX_ACTIVE_CONTRACTS } from "./data.js";
@@ -169,6 +170,8 @@ export function createView(game) {
   let pickedClasses = ["warrior", "ranger", "mage"];
   let newGameSeed = randomSeed();
   let newGameInitial = false;
+  let returnToNewGame = false;
+  let partyRollSeq = 0;
   let diceAnimating = false;
   let toastTimer = null;
   let lastEventRef = null;
@@ -189,12 +192,14 @@ export function createView(game) {
     battleFx,
     openLoot,
     openHelp: () => {
+      returnToNewGame = localModal === "newgame";
       helpTab = "explore";
       openLocal("help", helpHtml());
     },
     openNewGame: (initial = false) => {
       newGameInitial = initial;
       newGameSeed = randomSeed();
+      partyRollSeq = 0;
       pickedClasses = pickedClasses.filter((id) => CLASSES[id]);
       if (pickedClasses.length < 1 || pickedClasses.length > 3)
         pickedClasses = ["warrior", "ranger", "mage"];
@@ -753,7 +758,7 @@ export function createView(game) {
     const cellCoord = u.grid ? `data-cell="${u.grid.row},${u.grid.col}"` : "";
     return `<div class="battle-unit ${kind}${allyCls}${tileCls}${swapCls}" data-uid="${id}" data-lane="${col}" ${cellCoord} ${actionAttrs}>
       ${kind === "enemy" ? '<div class="bu-chance hidden"></div><div class="bu-intent hidden"></div>' : ""}
-      ${swapOpts ? '<div class="swap-tag">🔄 Обмен</div>' : u.summon ? '<div class="summon-tag">💀 Слуга</div>' : ""}
+      ${swapOpts ? `<div class="swap-tag">${swapOpts.label || "🔄 Обмен"}</div>` : u.summon ? '<div class="summon-tag">💀 Слуга</div>' : ""}
       ${tileTag}
       <div class="bu-badges"></div>
       <div class="bu-stage">
@@ -781,9 +786,17 @@ export function createView(game) {
     const cells = [];
     for (let col = 0; col < 4; col++) {
       for (const row of rowOrder) {
-        const u = units.find(
-          (it) => it.grid && it.grid.row === row && it.grid.col === col,
-        );
+        const u =
+          units.find(
+            (it) =>
+              it.hp > 0 &&
+              it.grid &&
+              it.grid.row === row &&
+              it.grid.col === col,
+          ) ||
+          units.find(
+            (it) => it.grid && it.grid.row === row && it.grid.col === col,
+          );
         const tile = getTileAt(combat, side, { grid: { row, col } });
         if (u) {
           const resist =
@@ -791,7 +804,7 @@ export function createView(game) {
               ? heroCombatStats(u).hazardResist || 0
               : 0;
           let swapOpts = null;
-          if (side === "hero" && canMove && u !== activeRef && u.hp > 0) {
+          if (side === "hero" && canMove && u !== activeRef) {
             const posLabel = row === 0 ? "Авангард" : "Тыл";
             const tileNote = tile
               ? ` (${tile.meta.emoji} ${tile.meta.name})`
@@ -799,7 +812,11 @@ export function createView(game) {
             swapOpts = {
               row,
               col,
-              hint: `🔄 Поменяться местами с ${u.name} → ${posLabel}${tileNote}`,
+              label: u.hp > 0 ? "🔄 Обмен" : "👣 Занять",
+              hint:
+                u.hp > 0
+                  ? `🔄 Поменяться местами с ${u.name} → ${posLabel}${tileNote}`
+                  : `👣 Встать на клетку павшего (${u.name}) → ${posLabel}${tileNote}`,
             };
           }
           cells.push(
@@ -2508,9 +2525,11 @@ export function createView(game) {
     const gems = s.gems || [];
     const extractors = s.bag.extractor || 0;
 
+    const curDonor =
+      forgeDonorIdx !== null ? getItem(s.stash[forgeDonorIdx]) : null;
     if (
       forgeDonorIdx !== null &&
-      !getItem(s.stash[forgeDonorIdx])?.affixes?.[forgeAffixIdx]
+      (!curDonor || curDonor.locked || !curDonor.affixes?.[forgeAffixIdx])
     ) {
       forgeDonorIdx = null;
       forgeAffixIdx = null;
@@ -2604,7 +2623,7 @@ export function createView(game) {
       } else {
         const donors = s.stash
           .map((ref, idx) => ({ it: getItem(ref), idx }))
-          .filter(({ it }) => it?.affixes?.length > 0);
+          .filter(({ it }) => it?.affixes?.length > 0 && !it.locked);
         const donorHtml = donors.length
           ? `<div class="shop-grid">${donors
               .map(({ it, idx }) => {
@@ -2618,14 +2637,14 @@ export function createView(game) {
                 return `<div class="shop-item forge-stash-item rarity-${it.rarity || "common"}">
                   <span class="si-emoji">${it.emoji}</span>
                   <div style="min-width:0">
-                    <div class="si-name" style="color:${rm.color}">${it.locked ? "🔒 " : ""}${esc(it.name)}</div>
+                    <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
                     <div class="si-sub">${slotLabel(it.slot)} · ${esc(itemDesc(it, false))}</div>
                     <div class="forge-af-row">${afBtns}</div>
                   </div>
                 </div>`;
               })
               .join("")}</div>`
-          : `<div class="bag-hint">В вещмешке нет предметов с переносимыми аффиксами.</div>`;
+          : `<div class="bag-hint">В вещмешке нет доступных предметов с аффиксами (заблокированные 🔒 скрыты).</div>`;
         body = `<div class="forge-guide">Шаг 1: выберите аффикс на предмете-доноре из вещмешка (донор уничтожится при переносе).</div>
           ${donorHtml}`;
       }
@@ -3011,6 +3030,11 @@ export function createView(game) {
     showModal(html);
   }
   function closeLocal() {
+    if (localModal === "help" && returnToNewGame) {
+      returnToNewGame = false;
+      openLocal("newgame", newGameHtml());
+      return;
+    }
     localModal = null;
     lootState = null;
     equipFor = null;
@@ -3544,7 +3568,10 @@ export function createView(game) {
     if (!cell.seen) {
       html = `<div class="tip-title">Неизведанные земли</div><div class="tip-sub">Что там — узнает лишь разведка.</div>`;
     } else {
-      const t = TERRAINS[cell.terrain];
+      const t = TERRAINS[cell.terrain] || {
+        name: "Неизвестная земля",
+        cost: 1,
+      };
       const reach = game.getReachable().get(key);
       const parts = [
         `<div class="tip-title">${cell.poi ? POI_META[cell.poi].emoji + " " + (cell.name || POI_META[cell.poi].name) : t.name}</div>`,
@@ -3623,6 +3650,8 @@ export function createView(game) {
 
   function afterStateSwap() {
     localModal = null;
+    newGameInitial = false;
+    returnToNewGame = false;
     lootState = null;
     diceAnimating = false;
     selectedTarget = null;
@@ -3676,7 +3705,10 @@ export function createView(game) {
   });
   els.modalBox.addEventListener("mouseleave", hideShopTip);
   els.modalBox.addEventListener("input", (e) => {
-    if (e.target?.id === "seed-input") newGameSeed = e.target.value;
+    if (e.target?.id === "seed-input") {
+      newGameSeed = e.target.value;
+      partyRollSeq = 0;
+    }
   });
 
   const setTlHighlight = (uid, on) => {
@@ -3873,6 +3905,7 @@ export function createView(game) {
       case "help":
         if (localModal === "help") closeLocal();
         else {
+          returnToNewGame = localModal === "newgame";
           helpTab = "explore";
           openLocal("help", helpHtml());
         }
@@ -3900,12 +3933,10 @@ export function createView(game) {
         break;
       }
       case "random-party": {
-        const all = Object.keys(CLASSES);
-        for (let i = all.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [all[i], all[j]] = [all[j], all[i]];
-        }
-        pickedClasses = all.slice(0, 3);
+        const input = document.getElementById("seed-input");
+        const curSeed = (input && input.value.trim()) || newGameSeed || "party";
+        const rng = makeRng(`${curSeed}:party:${partyRollSeq++}`);
+        pickedClasses = rng.shuffle(Object.keys(CLASSES)).slice(0, 3);
         showModal(newGameHtml());
         break;
       }
@@ -3944,12 +3975,15 @@ export function createView(game) {
         const input = document.getElementById("seed-input");
         const seed =
           (input && input.value.trim()) || newGameSeed || randomSeed();
+        newGameInitial = false;
+        returnToNewGame = false;
         localModal = null;
         game.restart(seed, [...pickedClasses]);
         break;
       }
       case "random-seed": {
         newGameSeed = randomSeed();
+        partyRollSeq = 0;
         const input = document.getElementById("seed-input");
         if (input) input.value = newGameSeed;
         break;
@@ -3979,7 +4013,12 @@ export function createView(game) {
           break;
         }
         const act = activeUnit(s);
-        const heroTurn = act && act.kind === "hero" && !s.combat?.over;
+        const heroTurn =
+          act &&
+          act.kind === "hero" &&
+          !act.ref.stunned &&
+          !act.ref.frozen &&
+          !s.combat?.over;
         if (heroTurn && selectedTarget === uid) {
           const useFocus = focusMode;
           focusMode = false;
@@ -4107,6 +4146,12 @@ export function createView(game) {
       case "buy-consumable":
         game.buyConsumable(el.dataset.item);
         break;
+      case "buy-equip": {
+        const idx = Number(el.dataset.idx);
+        equipFor = Number.isInteger(idx) && equipFor !== idx ? idx : null;
+        refresh();
+        break;
+      }
       case "buy-support":
         game.buySupportGem(Number(el.dataset.idx));
         break;
@@ -4178,6 +4223,9 @@ export function createView(game) {
         break;
       case "stash-equip":
         localModal = null;
+        forgeDonorIdx = null;
+        forgeAffixIdx = null;
+        townEquipIdx = null;
         game.equipFromStash(Number(el.dataset.idx), el.dataset.hero);
         hideModal();
         break;
@@ -4340,6 +4388,9 @@ export function createView(game) {
         break;
       case "stash-drop":
         localModal = null;
+        forgeDonorIdx = null;
+        forgeAffixIdx = null;
+        townEquipIdx = null;
         game.dropStashItem(Number(el.dataset.idx));
         hideModal();
         break;
@@ -4540,6 +4591,7 @@ export function createView(game) {
         openLocal("help", helpHtml());
       }
     } else if (e.code === "Escape") {
+      if (localModal === "newgame" && newGameInitial) return;
       if (localModal) closeLocal();
       else if (s.phase === "town") {
         equipFor = null;

@@ -381,8 +381,12 @@ function simulate(seed, policy) {
       }
       if (pe.kind === "shrine") {
         g.resolveShrine(hero.id, "str");
+      } else if (pe.kind === "dungeon_entry") {
+        g.enterDungeon("storm");
+      } else if (pe.kind === "dungeon_between") {
+        g.continueDungeonRoom();
       } else if (
-        pe.def.choices &&
+        pe.def?.choices &&
         (pe.choiceIdx === null || pe.choiceIdx === undefined)
       ) {
         const idx = pe.def.choices.findIndex(

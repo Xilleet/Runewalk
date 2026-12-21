@@ -114,7 +114,8 @@ export function transferAffix(state, hero, slot, stashIdx, affixIdx) {
   const donor = getItem(donorRef);
   const affix = donor?.affixes?.[affixIdx];
   const targetRef = hero?.[slot];
-  if (!donor || !affix || !canTransferAffix(targetRef, affix)) return null;
+  if (!donor || donor.locked || !affix || !canTransferAffix(targetRef, affix))
+    return null;
 
   const cost = transferCost(targetRef);
   if (!cost || (state.shards || 0) < cost.shards || state.gold < cost.gold) {

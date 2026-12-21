@@ -88,6 +88,7 @@ function applyRewardBundle(state, bundle) {
       enemyTier(state),
       minR,
       currentZone(state),
+      state.party,
     );
     state.stash.push(gear);
     parts.push(`${gear.emoji} ${gear.name}`);
@@ -242,6 +243,7 @@ export function chestLoot(state) {
           Math.min(MAX_ZONE + 1, enemyTier(state) + 1),
           minRarity,
           z,
+          state.party,
         );
 
   const gem = rollGem(state.rng, z, true);

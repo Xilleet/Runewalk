@@ -179,6 +179,10 @@ export function calcHitChance(acc, eva) {
 function assignGridPositions(units, side, rng) {
   const taken = new Set();
   for (const u of units) {
+    if (u.hp <= 0) {
+      u.grid = null;
+      continue;
+    }
     const preferFront =
       side === "hero"
         ? CLASSES[u.classId]?.front === true
@@ -233,11 +237,29 @@ export function getCoverInfo(state, side, unit) {
   };
 }
 
+function clearDeadAt(allUnits, row, col, except = null) {
+  for (const u of allUnits) {
+    if (
+      u !== except &&
+      u.hp <= 0 &&
+      u.grid?.row === row &&
+      u.grid?.col === col
+    ) {
+      u.grid = null;
+    }
+  }
+}
+
 function moveUnitToCell(allUnits, unit, newRow, newCol) {
   const occupant = allUnits.find(
     (u) =>
-      u !== unit && u.grid && u.grid.row === newRow && u.grid.col === newCol,
+      u !== unit &&
+      u.hp > 0 &&
+      u.grid &&
+      u.grid.row === newRow &&
+      u.grid.col === newCol,
   );
+  clearDeadAt(allUnits, newRow, newCol, unit);
   const old = { ...unit.grid };
   unit.grid = { row: newRow, col: newCol };
   if (occupant) occupant.grid = old;
@@ -287,7 +309,7 @@ function pickEnemyMoveDest(state, enemy) {
   for (let row = 0; row < 2; row++) {
     for (let col = 0; col < 4; col++) {
       const busy = c.enemies.some(
-        (e) => e.grid && e.grid.row === row && e.grid.col === col,
+        (e) => e.hp > 0 && e.grid && e.grid.row === row && e.grid.col === col,
       );
       if (busy) continue;
       const sc = scoreEnemyCell(state, enemy, row, col);
@@ -453,7 +475,8 @@ export function rollEnemyIntent(state, enemy) {
     for (const ally of backAllies) {
       const col = ally.grid.col;
       const frontOccupied = c.enemies.some(
-        (e) => e !== enemy && e.grid?.row === 0 && e.grid?.col === col,
+        (e) =>
+          e !== enemy && e.hp > 0 && e.grid?.row === 0 && e.grid?.col === col,
       );
       if (
         !frontOccupied &&
@@ -976,7 +999,7 @@ export function heroCombatStats(h) {
     crit: 0.08 + h.stats.agi * 0.005 + sum("crit"),
     pierce: sum("pierce"),
     lifesteal: sum("lifesteal"),
-    stun: sum("stun") + (w.family === "mace" ? 0.15 : 0),
+    stun: sum("stun"),
     chill: sum("chill"),
     cleave: sum("cleave"),
     thorns: sum("thorns"),
@@ -1005,7 +1028,6 @@ export function previewHeroAction(
     let heal = 3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0);
     if (sups.includes("extend")) heal += 3;
     if (sups.includes("overlord")) heal += 3;
-    if (sups.includes("echo")) heal += Math.max(1, Math.round(heal * 0.45));
     return { kind: "heal", heal };
   }
   if (skillId === "holy_mend") {
@@ -1320,12 +1342,17 @@ export function performAttack(state, attacker, target, opts = {}) {
       }
     }
 
-    // Оглушение
+    // Оглушение (архетип «Булава» даёт +15% только обычной атаке)
+    const maceStun =
+      attacker.kind === "hero" && opts.normalAttack && wFam === "mace"
+        ? 0.15
+        : 0;
+    const stunChance = (a.stun || 0) + maceStun;
     if (
       !result.killed &&
       target.kind === "enemy" &&
-      a.stun > 0 &&
-      rng.chance(a.stun)
+      stunChance > 0 &&
+      rng.chance(stunChance)
     ) {
       target.ref.stunned = true;
       target.ref.intent = { type: "stunned" };
@@ -1626,7 +1653,7 @@ function pickSmokeStepCol(state, hero, allHeroSide) {
   const freeCols = [0, 1, 2, 3].filter(
     (col) =>
       !allHeroSide.some(
-        (h) => h.grid && h.grid.row === 1 && h.grid.col === col,
+        (h) => h.hp > 0 && h.grid && h.grid.row === 1 && h.grid.col === col,
       ),
   );
   // Не прыгаем на плохие клетки (огонь, камни, трясина, лёд)
@@ -1688,15 +1715,16 @@ export function performSkill(
   const sups = getSkillSupports(hero, skillId);
   const focused = !!optsIn.focused;
   hero.cds = hero.cds || {};
-  hero.cds[skillId] = sk.cd + (sups.includes("echo") ? 1 : 0);
+  const setCd = () => {
+    hero.cds[skillId] = sk.cd + (sups.includes("echo") ? 1 : 0);
+  };
 
   if (skillId === "bulwark") {
+    setCd();
     hero.defending = true;
     let rawHeal = 3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0);
     if (sups.includes("extend")) rawHeal += 3;
     if (sups.includes("overlord")) rawHeal += 3;
-    if (sups.includes("echo"))
-      rawHeal += Math.max(1, Math.round(rawHeal * 0.45));
     const heal = Math.min(hero.maxHp - hero.hp, rawHeal);
     hero.hp += heal;
     const allHeroSide = [...state.party, ...(c.allies || [])];
@@ -1706,7 +1734,11 @@ export function performSkill(
     let movedTo = null;
     for (const ally of backAllies) {
       const frontBusy = allHeroSide.some(
-        (h) => h !== hero && h.grid?.row === 0 && h.grid?.col === ally.grid.col,
+        (h) =>
+          h !== hero &&
+          h.hp > 0 &&
+          h.grid?.row === 0 &&
+          h.grid?.col === ally.grid.col,
       );
       if (!frontBusy) {
         moveUnitToCell(allHeroSide, hero, 0, ally.grid.col);
@@ -1717,7 +1749,9 @@ export function performSkill(
     if (!movedTo && hero.grid?.row === 1) {
       const freeCol = [0, 1, 2, 3].find(
         (col) =>
-          !allHeroSide.some((h) => h.grid?.row === 0 && h.grid?.col === col),
+          !allHeroSide.some(
+            (h) => h.hp > 0 && h.grid?.row === 0 && h.grid?.col === col,
+          ),
       );
       if (freeCol !== undefined) moveUnitToCell(allHeroSide, hero, 0, freeCol);
     }
@@ -1736,6 +1770,7 @@ export function performSkill(
   }
 
   if (skillId === "holy_mend") {
+    setCd();
     const living = state.party.filter((h) => h.hp > 0);
     const patient =
       living.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] || hero;
@@ -1771,7 +1806,7 @@ export function performSkill(
 
     const occupied = new Set(
       [...state.party, ...c.allies]
-        .filter((u) => u.grid)
+        .filter((u) => u.hp > 0 && u.grid)
         .map((u) => `${u.grid.row},${u.grid.col}`),
     );
     const cellScore = (row, col) => {
@@ -1804,6 +1839,7 @@ export function performSkill(
       }
     }
     if (!bestCell) return { hit: false };
+    setCd();
 
     const corpses = c.enemies
       .filter((e) => e.hp <= 0 && !e.raised)
@@ -1859,6 +1895,12 @@ export function performSkill(
       };
     }
 
+    clearDeadAt(
+      [...state.party, ...c.allies],
+      bestCell.row,
+      bestCell.col,
+      ally,
+    );
     c.allies.push(ally);
     c.order.push({ kind: "ally", ref: ally });
     c.log.push({
@@ -1881,6 +1923,8 @@ export function performSkill(
     return { hit: true, summonedUid: ally.uid };
   }
 
+  if (!targetEnemy || targetEnemy.hp <= 0) return { hit: false };
+  setCd();
   const target = { kind: "enemy", ref: targetEnemy };
   let opts = {};
   if (skillId === "shield_bash")
@@ -1978,9 +2022,10 @@ export function performSkill(
 
   const origGrid = targetEnemy.grid ? { ...targetEnemy.grid } : null;
   const res = performAttack(state, attacker, target, opts);
+  const isColdSkill = (sk.tags || []).includes("cold");
   const chillTurns =
     2 +
-    (sups.includes("deep_chill") ? 1 : 0) +
+    (isColdSkill && sups.includes("deep_chill") ? 1 : 0) +
     (sups.includes("extend") ? 1 : 0);
   const weakenCharges = sups.includes("extend") ? 2 : 1;
 
@@ -2298,6 +2343,7 @@ export function performSkill(
       const allHeroSide = [...state.party, ...(c.allies || [])];
       const freeBackCol = pickSmokeStepCol(state, hero, allHeroSide);
       if (freeBackCol !== undefined) {
+        clearDeadAt(allHeroSide, 1, freeBackCol, hero);
         hero.grid = { row: 1, col: freeBackCol };
         c.log.push({
           text: `💨 ${hero.name} отскакивает в тыл!`,
@@ -2340,8 +2386,14 @@ export function performMove(state, unitWrapper, row, col) {
       ? [...state.party, ...(c.allies || [])]
       : c.enemies;
   const occupant = allUnits.find(
-    (u) => u !== unit && u.grid && u.grid.row === row && u.grid.col === col,
+    (u) =>
+      u !== unit &&
+      u.hp > 0 &&
+      u.grid &&
+      u.grid.row === row &&
+      u.grid.col === col,
   );
+  clearDeadAt(allUnits, row, col, unit);
   const old = unit.grid ? { ...unit.grid } : { row, col };
   unit.grid = { row, col };
   if (occupant) occupant.grid = old;
@@ -2413,12 +2465,39 @@ export function executeEnemyTurn(state, enemy) {
   const c = state.combat;
   const intent = enemy.intent || { type: "attack" };
 
+  if (enemy.frozen || intent.type === "frozen") {
+    enemy.frozen = false;
+    enemy.chilled = 0;
+    enemy.intent = { type: "done" };
+    c.log.push({
+      text: `🧊 ${enemy.name} скован льдом и пропускает ход!`,
+      cls: "cl-miss",
+    });
+    return { action: "frozen" };
+  }
+  if (enemy.stunned || intent.type === "stunned") {
+    enemy.stunned = false;
+    enemy.intent = { type: "done" };
+    c.log.push({
+      text: `💫 ${enemy.name} оглушён и пропускает ход!`,
+      cls: "cl-miss",
+    });
+    return { action: "stunned" };
+  }
+  if (intent.type === "done") {
+    return { action: "done" };
+  }
+
   if (intent.type === "move") {
     let dest = intent.dest;
     const taken =
       !dest ||
       c.enemies.some(
-        (e) => e.grid && e.grid.row === dest.row && e.grid.col === dest.col,
+        (e) =>
+          e.hp > 0 &&
+          e.grid &&
+          e.grid.row === dest.row &&
+          e.grid.col === dest.col,
       );
     if (taken) dest = pickEnemyMoveDest(state, enemy);
     if (dest) {
@@ -2427,6 +2506,14 @@ export function executeEnemyTurn(state, enemy) {
       performMove(state, { kind: "enemy", ref: enemy }, dest.row, dest.col);
       return { action: "move" };
     }
+    enemy.justMoved = false;
+    enemy.defending = true;
+    enemy.intent = { type: "done" };
+    c.log.push({
+      text: `🛡️ ${enemy.name} не находит места для маневра и уходит в оборону.`,
+      cls: "cl-heal",
+    });
+    return { action: "guard", heal: 0 };
   }
   enemy.justMoved = false;
 
@@ -2478,13 +2565,17 @@ export function executeEnemyTurn(state, enemy) {
       !dest ||
       c.enemies.some(
         (e) =>
-          e !== enemy && e.grid?.row === dest.row && e.grid?.col === dest.col,
+          e !== enemy &&
+          e.hp > 0 &&
+          e.grid?.row === dest.row &&
+          e.grid?.col === dest.col,
       );
     let moved = false;
     if (
       !occupied &&
       !(enemy.grid?.row === dest.row && enemy.grid?.col === dest.col)
     ) {
+      clearDeadAt(c.enemies, dest.row, dest.col, enemy);
       enemy.grid = { row: dest.row, col: dest.col };
       moved = true;
       onUnitEnterTile(state, "enemy", enemy, enemyTier(state));
@@ -2502,7 +2593,9 @@ export function executeEnemyTurn(state, enemy) {
   if (intent.type === "summon") {
     const aliveEnemies = c.enemies.filter((e) => e.hp > 0);
     const occupied = new Set(
-      c.enemies.filter((e) => e.grid).map((e) => `${e.grid.row},${e.grid.col}`),
+      c.enemies
+        .filter((e) => e.hp > 0 && e.grid)
+        .map((e) => `${e.grid.row},${e.grid.col}`),
     );
     let freeCell = null;
     for (const row of [0, 1]) {
@@ -2529,6 +2622,10 @@ export function executeEnemyTurn(state, enemy) {
         minion.num = sameCount + 1;
         minion.name = `${minion.name} #${minion.num}`;
       }
+      minion.summoned = true;
+      minion.xp = 0;
+      minion.gold = 0;
+      clearDeadAt(c.enemies, freeCell.row, freeCell.col, minion);
       minion.grid = freeCell;
       minion.intent = rollEnemyIntent(state, minion);
       c.enemies.push(minion);
@@ -2669,6 +2766,10 @@ export function executeEnemyTurn(state, enemy) {
   }
 
   const target = findHeroSideTarget(state, intent.targetId);
+  if (!target) {
+    enemy.intent = { type: "done" };
+    return { action: "done" };
+  }
   const mod = ENEMY_INTENT_MODS[intent.type] || ENEMY_INTENT_MODS.attack;
   const targetKind = target.summon ? "ally" : "hero";
   const isColdTarget = (target.chilled || 0) > 0 || !!target.frozen;
@@ -2812,25 +2913,9 @@ export function executeEnemyTurn(state, enemy) {
   return { action: "attack", targetId: target.uid || target.id, ...res };
 }
 
-export function combatRewards(state, opts = {}) {
-  if (opts.roomOnly) {
-    const c = state.combat;
-    const gold = Math.max(
-      1,
-      c.enemies.reduce((s, e) => s + e.gold, 0),
-    );
-    const xpTotal = c.enemies.reduce((s, e) => s + e.xp, 0);
-    const share = Math.ceil(xpTotal / Math.max(1, state.party.length));
-    state.gold += gold;
-    for (const h of state.party) gainXp(state, h, share);
-    addLog(
-      state,
-      `⚔️ Зал зачищен! +${gold} золота, +${share} опыта каждому.`,
-      "gold",
-    );
-    return { gold, xp: share, drop: null, items: [], gem: null, shards: 0 };
-  }
+export function combatRewards(state) {
   const c = state.combat;
+  const baseEnemies = c.enemies.filter((e) => !e.summoned);
   const pReward = c.patrolReward;
   const goldMult =
     (1 +
@@ -2840,9 +2925,9 @@ export function combatRewards(state, opts = {}) {
     (pReward === "high" ? 1.4 : pReward === "low" ? 0.8 : 1);
   const gold = Math.max(
     1,
-    Math.round(c.enemies.reduce((s, e) => s + e.gold, 0) * goldMult),
+    Math.round(baseEnemies.reduce((s, e) => s + e.gold, 0) * goldMult),
   );
-  const xpTotal = c.enemies.reduce((s, e) => s + e.xp, 0);
+  const xpTotal = baseEnemies.reduce((s, e) => s + e.xp, 0);
   const share = Math.ceil(
     (xpTotal / state.party.length) * (pReward === "high" ? 1.3 : 1),
   );
@@ -2868,7 +2953,7 @@ export function combatRewards(state, opts = {}) {
   const zLoot = zoneLoot(z);
   const baseGearChance = Math.min(
     BAL.gearDrop.cap,
-    zLoot.gear + c.enemies.length * BAL.gearDrop.perEnemy,
+    zLoot.gear + baseEnemies.length * BAL.gearDrop.perEnemy,
   );
   const gearChance =
     pReward === "high"
@@ -2883,7 +2968,7 @@ export function combatRewards(state, opts = {}) {
         ? "uncommon"
         : zLoot.minRarity;
   if (state.rng.chance(gearChance)) {
-    const it = rollLootItem(state.rng, tier, minRarity, z);
+    const it = rollLootItem(state.rng, tier, minRarity, z, state.party);
     state.stash.push(it);
     items.push(it);
   }
@@ -2897,7 +2982,7 @@ export function combatRewards(state, opts = {}) {
         ? Math.max(0.05, baseGemChance - 0.08)
         : baseGemChance;
   if (state.rng.chance(gemChance)) {
-    gem = rollGem(state.rng, z, pReward === "high" || c.enemies.length >= 3);
+    gem = rollGem(state.rng, z, pReward === "high" || baseEnemies.length >= 3);
     state.gems = state.gems || [];
     state.gems.push(gem);
   }

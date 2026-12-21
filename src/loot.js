@@ -69,7 +69,7 @@ export function cloneItemInstance(ref) {
   if (!src || ref === "none") return null;
   return {
     ...src,
-    uid: src.uid && typeof ref === "object" ? src.uid : nextLootUid(),
+    uid: nextLootUid(),
     dmg: src.dmg ? [...src.dmg] : undefined,
     stats: src.stats ? { ...src.stats } : undefined,
     sockets: socketsForItem(src),
@@ -152,20 +152,16 @@ export function mergeBonus(dst, src) {
   }
 }
 
-export function rollLootItem(rng, tier = 1, minRarity = "common", zone = 1) {
+export function rollLootItem(
+  rng,
+  tier = 1,
+  minRarity = "common",
+  zone = 1,
+  party = null,
+) {
   const rarity = rollRarity(rng, tier, minRarity);
   if (rarity === "legendary") {
-    const uPool = UNIQUES.filter((u) => !u.minZone || u.minZone <= zone);
-    const u = rng.pick(uPool);
-    return {
-      ...u,
-      dmg: u.dmg ? [...u.dmg] : undefined,
-      stats: u.stats ? { ...u.stats } : undefined,
-      sockets: SOCKETS_BY_RARITY.legendary,
-      gems: [],
-      affixes: [],
-      uid: nextLootUid(),
-    };
+    return rollPartyUnique(rng, party || [], zone);
   }
 
   const meta = RARITIES[rarity];
@@ -487,9 +483,11 @@ export function compareItems(newRef, oldRef) {
 export function rollPartyUnique(rng, party = [], zone = 1) {
   const pool = UNIQUES.filter((u) => !u.minZone || u.minZone <= zone);
   if (!pool.length) return null;
-  const partyFit = pool.filter(
-    (u) => u.slot !== "weapon" || party.some((h) => canHeroEquip(h, u)),
-  );
+  const partyFit = party?.length
+    ? pool.filter(
+        (u) => u.slot !== "weapon" || party.some((h) => canHeroEquip(h, u)),
+      )
+    : pool;
   const chosen = rng.pick(partyFit.length ? partyFit : pool);
   return cloneItemInstance(chosen);
 }

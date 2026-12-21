@@ -40,6 +40,7 @@ import {
   BAL,
   QUEST_GIVERS,
   CONTRACT_TEMPLATES,
+  POI_META,
 } from "./content/index.js";
 
 const STATS = ["str", "agi", "int", "vit"];
@@ -461,8 +462,12 @@ export function validateContent() {
     }
   };
 
+  const seenEventIds = new Set();
   for (const ev of DICE_EVENTS) {
     const L = `DICE_EVENTS «${ev.id}»`;
+    if (!ev.id) E("DICE_EVENTS: событие без id");
+    else if (seenEventIds.has(ev.id)) E(`${L}: дублируется id события`);
+    else seenEventIds.add(ev.id);
     checkZoneNum(L, ev.minZone);
     const list = ev.choices ? ev.choices : [{ kind: "dice", ...ev }];
     if (!Array.isArray(list) || !list.length) {
@@ -491,6 +496,10 @@ export function validateContent() {
           E(`${CL}: need не положительное число`);
         if (ch.dice < ch.need)
           E(`${CL}: need=${ch.need} > dice=${ch.dice} — событие непроходимо`);
+        if (!ch.success || !Object.keys(ch.success).length)
+          E(`${CL}: у dice-варианта нет эффектов success`);
+        if (!ch.fail || !Object.keys(ch.fail).length)
+          E(`${CL}: у dice-варианта нет эффектов fail`);
         checkEventBundle(`${CL}.success`, ch.success);
         checkEventBundle(`${CL}.fail`, ch.fail);
       } else if (kind === "auto") {
@@ -532,9 +541,16 @@ export function validateContent() {
     E("QUEST_GIVERS: пустой список квестодателей");
   }
   const CONTRACT_KINDS = new Set(["hunt", "dungeon", "courier", "explore_poi"]);
+  const seenContractIds = new Set();
   for (const ct of CONTRACT_TEMPLATES) {
     const L = `CONTRACT «${ct.id}»`;
+    if (!ct.id) E("CONTRACT_TEMPLATES: шаблон без id");
+    else if (seenContractIds.has(ct.id)) E(`${L}: дублируется id контракта`);
+    else seenContractIds.add(ct.id);
     if (!CONTRACT_KINDS.has(ct.kind)) E(`${L}: неизвестный kind "${ct.kind}"`);
+    if (ct.kind === "explore_poi" && (!ct.poiType || !POI_META[ct.poiType])) {
+      E(`${L} (explore_poi): неизвестный poiType "${ct.poiType}"`);
+    }
     checkZoneNum(L, ct.minZone);
     if (ct.maxZone != null && ct.minZone != null && ct.maxZone < ct.minZone)
       E(`${L}: maxZone < minZone`);

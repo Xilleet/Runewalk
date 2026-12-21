@@ -651,7 +651,8 @@ const TRACKS = {
   combat_autumn: { song: SONG_COMBAT_AUTUMN, combat: true },
   boss: { song: SONG_BOSS, combat: true },
 };
-const cache = {};
+const cache = new Map();
+const MAX_CACHE = 2;
 let activeEntry = null;
 const fadingOut = new Set();
 let currentTrack = null;
@@ -708,9 +709,19 @@ export const music = {
     }
     currentTrack = trackName;
     try {
-      if (!cache[trackName])
-        cache[trackName] = buildSong(...TRACKS[trackName].song);
-      activeEntry = playLoop(cache[trackName], 0.24, fadeSec);
+      let songData = cache.get(trackName);
+      if (songData) {
+        // Обновляем порядок использования (LRU)
+        cache.delete(trackName);
+      } else {
+        songData = buildSong(...TRACKS[trackName].song);
+      }
+      cache.set(trackName, songData);
+      while (cache.size > MAX_CACHE) {
+        const oldest = cache.keys().next().value;
+        cache.delete(oldest);
+      }
+      activeEntry = playLoop(songData, 0.24, fadeSec);
     } catch {
       currentTrack = null;
       activeEntry = null;
@@ -722,6 +733,7 @@ export const music = {
       activeEntry = null;
     }
     for (const entry of [...fadingOut]) fadeOutEntry(entry, 0);
+    cache.clear();
     currentTrack = null;
   },
   toggle() {

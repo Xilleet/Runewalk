@@ -331,9 +331,25 @@ export function onPatrolFled(state, patrolId) {
         hexDist(b.q, b.r, state.pos.q, state.pos.r) -
         hexDist(a.q, a.r, state.pos.q, state.pos.r),
     );
-  if (away[0]) {
-    p.q = away[0].q;
-    p.r = away[0].r;
+  let dest = away[0];
+  if (!dest) {
+    dest = [...state.map.cells.values()]
+      .filter(
+        (c) =>
+          isPassableForPatrol(c) &&
+          !occupied.has(hexKey(c.q, c.r)) &&
+          !(c.q === state.pos.q && c.r === state.pos.r),
+      )
+      .sort(
+        (a, b) =>
+          hexDist(a.q, a.r, p.q, p.r) - hexDist(b.q, b.r, p.q, p.r) ||
+          hexDist(b.q, b.r, state.pos.q, state.pos.r) -
+            hexDist(a.q, a.r, state.pos.q, state.pos.r),
+      )[0];
+  }
+  if (dest) {
+    p.q = dest.q;
+    p.r = dest.r;
   }
   addLog(
     state,

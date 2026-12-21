@@ -32,6 +32,7 @@ import {
   CLASSES,
   HERO_NAMES,
   SUPPORT_GEMS,
+  MAX_ACTIVE_CONTRACTS,
 } from "./data.js";
 import { rollSupportGem } from "./sockets.js";
 import { hexKey, hexNeighbors, hexDist } from "./hex.js";
@@ -209,7 +210,8 @@ export class Game {
       const here = cellAt(s, q, r);
       if (
         here &&
-        (here.poi === "town" ||
+        (patrolAt(s, q, r) ||
+          here.poi === "town" ||
           ((here.poi === "shrine" ||
             here.poi === "lore" ||
             here.poi === "dungeon") &&
@@ -278,10 +280,10 @@ export class Game {
             1 + Math.floor((s.turn - 1) / 8) + zShop.tierBonus,
           );
           cell.shop = [
-            rollLootItem(s.rng, tier, zShop.baseRarity, z),
-            rollLootItem(s.rng, tier, zShop.topRarity, z),
-            rollLootItem(s.rng, tier, zShop.baseRarity, z),
-            rollLootItem(s.rng, tier + 1, zShop.baseRarity, z),
+            rollLootItem(s.rng, tier, zShop.baseRarity, z, s.party),
+            rollLootItem(s.rng, tier, zShop.topRarity, z, s.party),
+            rollLootItem(s.rng, tier, zShop.baseRarity, z, s.party),
+            rollLootItem(s.rng, tier + 1, zShop.baseRarity, z, s.party),
           ];
         }
         if (!cell.supportShop) {
@@ -289,7 +291,7 @@ export class Game {
           const cnt = z >= 2 ? 2 : 1;
           const list = [];
           for (let i = 0; i < cnt; i++) {
-            const sgId = rollSupportGem(s.rng, s.party, z, true);
+            const sgId = rollSupportGem(s.rng, s.party, z, true, list);
             if (sgId && !list.includes(sgId)) list.push(sgId);
           }
           cell.supportShop = list;
@@ -372,21 +374,17 @@ export class Game {
       default: {
         const ev = pickArrivalEvent(s);
         if (!ev) return;
-        if (ev.kind === "combat") {
-          this.beginCombat(pickAmbush(s));
-        } else {
-          s.pendingEvent = {
-            kind: "dice",
-            def: ev.def,
-            choiceIdx: ev.def.choices ? null : 0,
-            heroId: null,
-            result: null,
-            passed: false,
-            autoDone: false,
-            autoOutcome: null,
-          };
-          s.phase = "event";
-        }
+        s.pendingEvent = {
+          kind: "dice",
+          def: ev.def,
+          choiceIdx: ev.def.choices ? null : 0,
+          heroId: null,
+          result: null,
+          passed: false,
+          autoDone: false,
+          autoOutcome: null,
+        };
+        s.phase = "event";
       }
     }
   }
@@ -506,7 +504,8 @@ export class Game {
     const c = s.combat;
     if (s.phase !== "combat" || !c || c.over || c.busy) return;
     const act = activeUnit(s);
-    if (!act || act.kind !== "hero") return;
+    if (!act || act.kind !== "hero" || act.ref.stunned || act.ref.frozen)
+      return;
     const hero = act.ref;
 
     if (action === "attack") {
@@ -564,8 +563,15 @@ export class Game {
       if (!sk || (hero.cds && hero.cds[skillId] > 0)) return;
       const focused = !!(wantFocus && hero.focus > 0);
       if (!sk.needTarget) {
-        if (focused) hero.focus--;
         const res = performSkill(s, act, skillId, null, { focused });
+        if (!res || res.hit === false) {
+          this.toast(
+            "Невозможно применить навык — нет места или достигнут лимит.",
+          );
+          this.refresh();
+          return;
+        }
+        if (focused) hero.focus--;
         c.busy = true;
         this.refresh();
         if (res.summonedUid) {
@@ -621,9 +627,8 @@ export class Game {
       if ((row !== 0 && row !== 1) || col < 0 || col > 3) return;
       if (hero.grid && hero.grid.row === row && hero.grid.col === col) return;
       const occupant = [...s.party, ...(c.allies || [])].find(
-        (h) => h.grid && h.grid.row === row && h.grid.col === col,
+        (h) => h.hp > 0 && h.grid && h.grid.row === row && h.grid.col === col,
       );
-      if (occupant && occupant.hp <= 0) return;
 
       const freeMove = !!(wantFocus && hero.focus > 0);
       if (freeMove) {
@@ -846,6 +851,13 @@ export class Game {
       this.flushTileFx(160);
     } else if (res.action === "aoe") {
       this.fx({ type: "enemy_aoe", a: act.ref.uid, hits: res.hits });
+    } else if (res.action === "frozen" || res.action === "stunned") {
+      this.fx({
+        type: res.action === "frozen" ? "hero_frozen" : "hero_stun",
+        t: act.ref.uid,
+      });
+    } else if (res.action === "done") {
+      /* без анимации атаки */
     } else {
       this.fx({
         type: "attack",
@@ -872,6 +884,29 @@ export class Game {
     if (!act || act.kind !== "ally") return;
     if (act.ref.hp <= 0) {
       this.postAction();
+      return;
+    }
+    if (act.ref.frozen || act.ref.stunned) {
+      const wasFrozen = !!act.ref.frozen;
+      act.ref.stunned = false;
+      act.ref.frozen = false;
+      if (wasFrozen) act.ref.chilled = 0;
+      s.combat.log.push({
+        text: wasFrozen
+          ? `🧊 ${act.ref.name} скован льдом и пропускает ход!`
+          : `💫 ${act.ref.name} оглушён и пропускает ход!`,
+        cls: "cl-miss",
+      });
+      s.combat.busy = true;
+      this.refresh();
+      this.fx({
+        type: wasFrozen ? "hero_frozen" : "hero_stun",
+        t: act.ref.uid,
+      });
+      this.bDelay(() => {
+        if (s.combat) s.combat.busy = false;
+        this.postAction();
+      }, 450);
       return;
     }
     const res = executeAllyTurn(s, act.ref);
@@ -906,7 +941,8 @@ export class Game {
     c.over = true;
     let loot = null;
     if (result === "victory") {
-      s.stats.kills += c.enemies.length;
+      const baseKills = c.enemies.filter((e) => !e.summoned).length;
+      s.stats.kills += baseKills;
       if (c.patrolId) removePatrol(s, c.patrolId);
       const inDungeonRun = !!(c.dungeonKey && s.dungeonRun);
       const isDungeonRoomMid = inDungeonRun && s.dungeonRun.roomIdx < 2;
@@ -954,9 +990,7 @@ export class Game {
         chest = chestLoot(s);
         doneContracts.push(...onDungeonCleared(s, c.dungeonKey));
       }
-      doneContracts.push(
-        ...onCombatVictory(s, c.enemies.length, currentZone(s)),
-      );
+      doneContracts.push(...onCombatVictory(s, baseKills, currentZone(s)));
       if (doneContracts.length && !c.boss) {
         this.toast(`📜 Поручение «${doneContracts[0].title}» выполнено!`);
       }
@@ -1667,9 +1701,16 @@ export class Game {
   acceptTownContract() {
     const s = this.state;
     if (s.phase !== "town" || !s.townKey) return;
+    if ((s.contracts || []).length >= MAX_ACTIVE_CONTRACTS) {
+      this.toast(
+        `Нельзя взять больше ${MAX_ACTIVE_CONTRACTS} поручений одновременно.`,
+      );
+      return;
+    }
     const ct = acceptContract(s, s.townKey);
     if (!ct) {
-      this.toast("Нельзя взять больше 2 поручений одновременно.");
+      this.toast("Цель поручения уже зачищена — список обновлён.");
+      this.refresh();
       return;
     }
     sfx.loot();

@@ -208,6 +208,8 @@ export class MapRenderer {
     this.camera.x = px.x;
     this.camera.y = px.y;
     this.partyAnim = { x: px.x, y: px.y };
+    this.hoverKey = null;
+    this.lifts.clear();
     this.patrolAnims.clear();
   }
 
@@ -255,6 +257,9 @@ export class MapRenderer {
   orderedCells(s) {
     if (this._orderFor !== s.map) {
       this._orderFor = s.map;
+      this.lifts.clear();
+      this.patrolAnims.clear();
+      this.hoverKey = null;
       this._order = [...s.map.cells.values()].sort(
         (a, b) => a.r - b.r || a.q - b.q,
       );
@@ -565,8 +570,9 @@ export class MapRenderer {
     const boxCy = (minY + maxY) / 2;
     const halfW = Math.max(20, (maxX - minX) / 2);
     const halfH = Math.max(20, (maxY - minY) / 2);
-    const rx = bsp.x - boxCx;
-    const ry = bsp.y - boxCy;
+    let rx = bsp.x - boxCx;
+    let ry = bsp.y - boxCy;
+    if (Math.abs(rx) <= 0.001 && Math.abs(ry) <= 0.001) ry = -1;
     const scale = Math.min(
       Math.abs(rx) > 0.001 ? halfW / Math.abs(rx) : Infinity,
       Math.abs(ry) > 0.001 ? halfH / Math.abs(ry) : Infinity,
@@ -714,7 +720,7 @@ export class MapRenderer {
       return;
     }
 
-    const color = TERRAINS[cell.terrain].color;
+    const color = TERRAINS[cell.terrain]?.color || "#46603a";
     // боковые грани (свет сверху-справа)
     this.quad(T[1], T[2], B[2], B[1], shadeColor(color, 0.62));
     this.quad(T[2], T[3], B[3], B[2], shadeColor(color, 0.45));

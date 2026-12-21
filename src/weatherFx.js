@@ -102,12 +102,12 @@ function wfxFrame(now) {
     for (const d of wfx.drops) {
       d.x += d.spd * dt;
       if (d.x - d.rx > wfx.w) d.x = -d.rx;
-      const g = c.createRadialGradient(d.x, d.y, 10, d.x, d.y, d.rx);
-      g.addColorStop(0, `rgba(205, 218, 232, ${d.alpha.toFixed(3)})`);
-      g.addColorStop(1, "rgba(205, 218, 232, 0)");
       c.save();
       c.translate(d.x, d.y);
       c.scale(1, d.ry / d.rx);
+      const g = c.createRadialGradient(0, 0, 10, 0, 0, d.rx);
+      g.addColorStop(0, `rgba(205, 218, 232, ${d.alpha.toFixed(3)})`);
+      g.addColorStop(1, "rgba(205, 218, 232, 0)");
       c.fillStyle = g;
       c.beginPath();
       c.arc(0, 0, d.rx, 0, Math.PI * 2);
