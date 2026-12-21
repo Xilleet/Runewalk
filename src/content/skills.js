@@ -10,6 +10,8 @@
 //   needTarget  — герою нужно выбрать цель перед применением;
 //   owner       — "hero" | "enemy" | "both" — кто может
 //                 использовать приём;
+//   tags        - для камней поддержки, от них зависит
+//                 с какими навыками камни поддержки работают
 //   desc        — описание для тултипов.
 //
 // Новый навык = одна запись здесь + опционально ветка
@@ -25,6 +27,7 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
+    tags: ["melee", "attack", "shift", "debuff"],
     desc: "Толкает врага в тыл; если тыл занят — сталкивает обоих с уроном и оглушением.",
   },
   bulwark: {
@@ -33,6 +36,7 @@ export const SKILLS = {
     cd: 3,
     needTarget: false,
     owner: "hero",
+    tags: ["guard", "heal", "shift"],
     desc: "Лечит себя, уходит в защиту ×2 и встаёт в авангард перед раненым союзником.",
   },
   harpoon: {
@@ -41,6 +45,7 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
+    tags: ["ranged", "attack", "shift"],
     desc: "Вытягивает врага из тыла в авангард (меняя местами с прикрывающим), срывая укрытие.",
   },
   snipe: {
@@ -49,6 +54,7 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
+    tags: ["ranged", "attack", "ignore_def"],
     desc: "Точный выстрел (+20% крит), полностью игнорирует броню и прикрытие тыла.",
   },
   chain_bolt: {
@@ -57,6 +63,7 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
+    tags: ["magic", "attack", "lightning", "ranged"],
     desc: "Поражает цель и соседа по линии (Авангард и Тыл) сквозь прикрытие.",
   },
   frost_bolt: {
@@ -65,6 +72,7 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
+    tags: ["magic", "attack", "cold", "debuff", "ranged"],
     desc: "Ослабляет цель (−40% атаки), тушит огонь и вешает 🥶 Озноб (под ⚡ Фокусом 🧊 Замораживает озябшую цель).",
   },
   holy_mend: {
@@ -73,6 +81,7 @@ export const SKILLS = {
     cd: 3,
     needTarget: false,
     owner: "hero",
+    tags: ["magic", "holy", "heal"],
     desc: "Лечит самого раненого живого союзника (+5 + ½ Разума ОЗ) и тушит огонь под ним.",
   },
   smite: {
@@ -81,6 +90,7 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
+    tags: ["melee", "attack", "holy"],
     desc: "Удар с пробитием брони (+2); +40% урона нежити и ослабление при крите или Фокусе.",
   },
   backstab: {
@@ -89,6 +99,7 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
+    tags: ["melee", "attack", "ignore_cover"],
     desc: "Атака сквозь прикрытие (+20% крит); наносит +35% урона, если цель уже ранена.",
   },
   smoke_step: {
@@ -97,6 +108,7 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
+    tags: ["melee", "attack", "debuff", "shift"],
     desc: "Ослабляет цель (−40% след. атаки) и отводит Плута из авангарда в тыл.",
   },
   soul_harvest: {
@@ -105,6 +117,7 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
+    tags: ["magic", "attack", "necrotic", "heal", "ranged"],
     desc: "Удар сквозь прикрытие: лечит Некроманта на 50% от урона (100% под ⚡ Фокусом).",
   },
   raise_dead: {
@@ -113,7 +126,18 @@ export const SKILLS = {
     cd: 3,
     needTarget: false,
     owner: "hero",
+    tags: ["magic", "summon", "necrotic"],
     desc: "Оживляет павшего врага (~65% ОЗ) или Костяного стража в Авангард; перетягивает удары (макс. 2 стража).",
+  },
+  // На будущее: готовый огненный навык (пока никому не назначен; можно отдать магу/пироманту или предмету)
+  flame_burst: {
+    name: "Огненная вспышка",
+    emoji: "🔥",
+    cd: 2,
+    needTarget: true,
+    owner: "hero",
+    tags: ["magic", "attack", "fire", "ranged"],
+    desc: "Обжигает цель огнём сквозь прикрытие и поджигает клетку под ней.",
   },
 
   // ---------- НАВЫКИ ВРАГОВ ----------
@@ -245,5 +269,85 @@ export const SKILLS = {
     emoji: "🧱",
     owner: "enemy",
     desc: "Встаёт в авангард перед тыловым союзником и уходит в глухую оборону.",
+  },
+};
+
+// ============================================================
+// Камни поддержки навыков (PoE 2 стиль — вставляются в слоты
+// самих навыков: 1 слот с 1 ур., 2-й открывается на 10 ур.).
+// Если камней поддержки станет больше — вынесем в content/supports.js.
+// ============================================================
+export const SUPPORT_GEMS = {
+  split: {
+    id: "split",
+    name: "Расщепление",
+    emoji: "🔀",
+    minZone: 1,
+    requireAny: ["attack"],
+    forbidAny: [],
+    desc: "Поражает 1 соседнего с целью врага на 50% урона (−10% урона навыка).",
+  },
+  pierce: {
+    id: "pierce",
+    name: "Пробивание",
+    emoji: "🗡️",
+    minZone: 1,
+    requireAny: ["attack"],
+    forbidAny: ["ignore_def"],
+    desc: "Игнорирует прикрытие и +3 брони цели, но −15% урона навыка.",
+  },
+  echo: {
+    id: "echo",
+    name: "Эхо",
+    emoji: "🔁",
+    minZone: 2,
+    requireAny: ["magic", "debuff"],
+    forbidAny: ["summon"],
+    desc: "Повторяет удар/эффект навыка на 45% силы, но перезарядка +1 ход.",
+  },
+  deep_chill: {
+    id: "deep_chill",
+    name: "Глубокая стужа",
+    emoji: "❄️",
+    minZone: 1,
+    requireAll: ["magic", "attack"],
+    forbidAny: ["fire"],
+    desc: "Накладывает 🥶 Озноб; на навыках холода продлевает его до 3 х. и даёт +20% урона по озябшим.",
+  },
+  ignite_sup: {
+    id: "ignite_sup",
+    name: "Разгорание",
+    emoji: "🔥",
+    minZone: 1,
+    requireAny: ["attack", "fire"],
+    forbidAny: ["cold"],
+    desc: "Поджигает клетку под целью 🔥 (−10% урона; для огненных навыков без штрафа и поджигает кусты рядом).",
+  },
+  blood_pact: {
+    id: "blood_pact",
+    name: "Кровавый договор",
+    emoji: "🩸",
+    minZone: 2,
+    requireAny: ["attack"],
+    forbidAny: [],
+    desc: "+35% урона навыка, но герой теряет 3 ОЗ при применении (мин. до 1 ОЗ).",
+  },
+  extend: {
+    id: "extend",
+    name: "Продление",
+    emoji: "⏳",
+    minZone: 1,
+    requireAny: ["debuff", "cold", "guard"],
+    forbidAny: [],
+    desc: "Ослабление от навыка длится 2 атаки врага, Озноб +1 ход, а Оплот лечит на +3 ОЗ больше.",
+  },
+  overlord: {
+    id: "overlord",
+    name: "Повелитель",
+    emoji: "👑",
+    minZone: 2,
+    requireAny: ["summon", "holy", "guard"],
+    forbidAny: [],
+    desc: "Слуги +40% ОЗ и +1 защ.; Оплот +3 ОЗ; Свет/Кара +20% силы и +1 ⚡ при спасении (<40% ОЗ) или убийстве.",
   },
 };

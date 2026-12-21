@@ -72,6 +72,7 @@ export function makeHero(classId, rng, idx, level = 1, forcedName = null) {
     weapon: cls.weapon,
     armor: cls.armor,
     trinket: null,
+    supports: {},
     defending: false,
   };
   for (let lv = 1; lv < level; lv++) {
@@ -113,6 +114,7 @@ export function newGameState(
     gold: 60,
     shards: 0,
     gems: ["ruby"],
+    supportGems: [],
     bag: {
       potion: 3,
       elixir: 0,
@@ -267,12 +269,14 @@ export function deserializeState(json) {
   state.weather = normalizeWeather(raw.weather);
   if (state.shards === undefined) state.shards = 0;
   if (!Array.isArray(state.gems)) state.gems = [];
+  if (!Array.isArray(state.supportGems)) state.supportGems = [];
   const entered = new Set(state.enteredZones || []);
   if (raw.enteredZone2) entered.add(2);
   if (raw.enteredZone3) entered.add(3);
   state.enteredZones = entered;
   for (const h of state.party) {
     h.defending = false;
+    if (!h.supports || typeof h.supports !== "object") h.supports = {};
     if (h.injured === undefined) h.injured = false;
     if (h.trinket === undefined) h.trinket = null;
     if (h.maxFocus === undefined) h.maxFocus = BASE_MAX_FOCUS;

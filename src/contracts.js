@@ -9,6 +9,7 @@ import {
   MAX_ACTIVE_CONTRACTS,
   CONSUMABLES,
   RARITIES,
+  SUPPORT_GEMS,
   ZONES,
   MAX_ZONE,
   zoneLoot,
@@ -16,7 +17,7 @@ import {
 import { hexKey, hexDist } from "./hex.js";
 import { addLog, gainXp } from "./state.js";
 import { rollLootItem, slotLabel } from "./loot.js";
-import { rollGem, GEMS } from "./sockets.js";
+import { rollGem, rollSupportGem, GEMS } from "./sockets.js";
 
 export function townQuestGiver(cell) {
   const idx =
@@ -306,6 +307,10 @@ export function getContractRewardChoices(state, ct) {
     z,
   );
   const gemId = rollGem(state.rng, z, z >= 2);
+  const supportGemId =
+    z >= 2 || ct.kind === "dungeon"
+      ? rollSupportGem(state.rng, state.party, z, true)
+      : null;
   const shards = 6 + z * 4;
   const extractor = ct.rareTool ? 1 : 0;
 
@@ -317,7 +322,7 @@ export function getContractRewardChoices(state, ct) {
 
   ct.rewardChoices = [
     { kind: "gear", item: gear },
-    { kind: "craft", gemId, shards, extractor },
+    { kind: "craft", gemId, supportGemId, shards, extractor },
     { kind: "supplies", gold: bonusGold, item: consId },
   ];
   return ct.rewardChoices;
@@ -344,12 +349,17 @@ export function claimContract(state, contractId, pickIdx, townKey) {
   } else if (chosen.kind === "craft") {
     state.gems = state.gems || [];
     state.gems.push(chosen.gemId);
+    if (chosen.supportGemId) {
+      state.supportGems = state.supportGems || [];
+      state.supportGems.push(chosen.supportGemId);
+    }
     state.shards = (state.shards || 0) + chosen.shards;
     if (chosen.extractor) {
       state.bag.extractor = (state.bag.extractor || 0) + chosen.extractor;
     }
     const g = GEMS[chosen.gemId];
-    pickText = `${g.emoji} ${g.name}, +${chosen.shards}🔩${chosen.extractor ? ", 🔧 Клещи ювелира" : ""}`;
+    const sg = chosen.supportGemId ? SUPPORT_GEMS[chosen.supportGemId] : null;
+    pickText = `${g.emoji} ${g.name}${sg ? `, ${sg.emoji} ${sg.name}` : ""}, +${chosen.shards}🔩${chosen.extractor ? ", 🔧 Клещи ювелира" : ""}`;
   } else {
     state.gold += chosen.gold;
     state.bag[chosen.item] = (state.bag[chosen.item] || 0) + 1;

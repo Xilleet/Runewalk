@@ -157,7 +157,7 @@ export function onUnitEnterTile(state, side, unit, tier, resist = 0) {
       resist,
     );
   } else if (t.type === "mire" && side === "enemy") {
-    unit.weakened = true;
+    unit.weakened = Math.max(Number(unit.weakened) || 0, 1);
     state.combat.log.push({
       text: `🫧 ${unit.name} вязнет в трясине (−40% к след. атаке)!`,
       cls: "cl-hit",

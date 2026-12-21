@@ -21,6 +21,9 @@ import {
   getIntentPreview,
   currentZone,
   enemyTier,
+  supportSlotsForHero,
+  canSocketSupport,
+  getSkillSupports,
 } from "./combat.js";
 import {
   TERRAINS,
@@ -32,10 +35,12 @@ import {
   TIME_META,
   RARITIES,
   SKILLS,
+  SUPPORT_GEMS,
   ZONES,
   BATTLE_PALETTES,
   ENEMIES,
 } from "./data.js";
+import { isSupportCompatible } from "./sockets.js";
 import {
   getItem,
   effectiveItem,
@@ -156,9 +161,11 @@ export function createView(game) {
   let forgeAffixIdx = null;
   let forgeGemIdx = null;
   let forgeSmeltPicks = [];
-  let localModal = null; // 'help' | 'loot' | 'newgame' | 'potion'
+  let localModal = null; // 'help' | 'loot' | 'newgame' | 'potion' | 'supports'
   let helpTab = "explore";
   let potionItem = null;
+  let supHeroId = null;
+  let supGemIdx = null;
   let pickedClasses = ["warrior", "ranger", "mage"];
   let newGameSeed = randomSeed();
   let newGameInitial = false;
@@ -382,6 +389,30 @@ export function createView(game) {
           it
             ? `<span class="chip rarity-${it.rarity || "common"}" title="${esc(itemDesc(it))}">${it.emoji} ${esc(it.name)}</span>`
             : `<span class="chip">${emptyTxt}</span>`;
+        const maxSup = supportSlotsForHero(h);
+        const canEditSup =
+          s.phase === "explore" ||
+          s.phase === "town" ||
+          (s.phase === "event" && s.pendingEvent?.kind === "dungeon_between");
+        const skillRow = (cls.skills || [])
+          .map((sid) => {
+            const sk = SKILLS[sid];
+            const sups = getSkillSupports(h, sid);
+            const pips = Array.from({ length: maxSup }, (_, i) => {
+              const sg = sups[i] ? SUPPORT_GEMS[sups[i]] : null;
+              return sg
+                ? `<span class="sup-pip filled" title="${esc(`${sg.name}: ${sg.desc}`)}">${sg.emoji}</span>`
+                : `<span class="sup-pip empty">◇</span>`;
+            }).join("");
+            const supDesc = sups.length
+              ? `\nПоддержка: ${sups.map((id) => SUPPORT_GEMS[id].name).join(", ")}`
+              : "";
+            return `<button class="skill-chip" data-action="open-supports" data-hero="${h.id}" data-skill="${sid}" ${canEditSup ? "" : "disabled"} title="${esc(`${sk.name}: ${sk.desc}${supDesc}\n(Клик — настроить камни поддержки)`)}">
+              <span>${sk.emoji} ${esc(sk.name)}</span>
+              <span class="sup-pips">${pips}</span>
+            </button>`;
+          })
+          .join("");
         return `<div class="hero-card${active ? " active-turn" : ""}${down ? " downed" : ""}">
         <div class="hero-head">
           <div class="hero-portrait">${h.emoji}</div>
@@ -404,6 +435,7 @@ export function createView(game) {
           ${chip(a, "👕 без доспеха")}
           ${chip(t, "💍 нет реликвии")}
         </div>
+        <div class="hero-skills">${skillRow}</div>
         ${down ? '<div class="downed-tag">без сознания</div>' : ""}
       </div>`;
       })
@@ -438,10 +470,12 @@ export function createView(game) {
 
   function renderBag(s) {
     const gems = s.gems || [];
+    const sups = s.supportGems || [];
     const tabs = `<div class="bag-tabs">
       <button class="btn small${bagTab === "cons" ? " primary" : ""}" data-action="bag-tab" data-tab="cons" title="Расходники">🧪</button>
       <button class="btn small${bagTab === "stash" ? " primary" : ""}" data-action="bag-tab" data-tab="stash" title="Вещмешок с трофеями">🎒 ${s.stash.length}</button>
       <button class="btn small${bagTab === "gems" ? " primary" : ""}" data-action="bag-tab" data-tab="gems" title="Камни инкрустации">💎 ${gems.length}</button>
+      <button class="btn small${bagTab === "supports" ? " primary" : ""}" data-action="bag-tab" data-tab="supports" title="Камни поддержки навыков">💠 ${sups.length}</button>
     </div>`;
 
     let body = "";
@@ -479,6 +513,20 @@ export function createView(game) {
             })
             .join("")
         : `<div class="bag-hint">Вещмешок пуст — ищите трофеи в боях и подземельях.</div>`;
+    } else if (bagTab === "supports") {
+      body = sups.length
+        ? sups
+            .map((sgId, idx) => {
+              const sg = SUPPORT_GEMS[sgId];
+              if (!sg) return "";
+              return `<button class="bag-item bag-stash-card" data-action="bag-support" data-idx="${idx}" title="Открыть настройку навыков отряда">
+                <div>${sg.emoji} <b>${esc(sg.name)}</b></div>
+                <div class="bag-gem-sub">${esc(sg.desc)}</div>
+              </button>`;
+            })
+            .join("") +
+          `<div class="bag-hint">Нажмите на камень или на навык на карточке героя (2-й слот на 10-м уровне).</div>`
+        : `<div class="bag-hint">Камней поддержки пока нет — ищите в подземельях, контрактах, опасных патрулях и лавке.</div>`;
     } else {
       body = gems.length
         ? gems
@@ -1452,8 +1500,15 @@ export function createView(game) {
               const shiftAttr = shiftCells
                 ? ` data-shift-cells="${shiftCells}"`
                 : "";
+              const activeSups = getSkillSupports(act.ref, sid);
+              const supIcons = activeSups.length
+                ? ` ${activeSups.map((id) => SUPPORT_GEMS[id].emoji).join("")}`
+                : "";
+              const supHint = activeSups.length
+                ? ` · Поддержка: ${activeSups.map((id) => SUPPORT_GEMS[id].name).join(", ")}`
+                : "";
               const armedCls = focusMode && !off ? " focus-armed" : "";
-              return `<button class="btn skill-btn${armedCls}" data-action="combat-skill" data-skill="${sid}"${shiftAttr} data-hint="${esc(`${sk.emoji} ${sk.name}: ${sk.desc}${pvHint}`)}" title="${esc(sk.desc)}" ${off ? "disabled" : ""}>${sk.emoji} ${sk.name}${cd > 0 ? ` (${cd})` : pvTag} <kbd>${idx + 2}</kbd></button>`;
+              return `<button class="btn skill-btn${armedCls}" data-action="combat-skill" data-skill="${sid}"${shiftAttr} data-hint="${esc(`${sk.emoji} ${sk.name}: ${sk.desc}${pvHint}${supHint}`)}" title="${esc(sk.desc)}" ${off ? "disabled" : ""}>${sk.emoji} ${sk.name}${supIcons}${cd > 0 ? ` (${cd})` : pvTag} <kbd>${idx + 2}</kbd></button>`;
             })
             .join("")
         : "";
@@ -2332,14 +2387,16 @@ export function createView(game) {
           }
           if (ch.kind === "craft") {
             const g = GEMS[ch.gemId];
+            const sg = ch.supportGemId ? SUPPORT_GEMS[ch.supportGemId] : null;
             const gDesc = g.all
               ? itemDesc({ ...g.all }, false)
               : `⚔ ${itemDesc({ ...g.weapon }, false)} · 🛡 ${itemDesc({ ...g.other }, false)}`;
             return `<button class="pick-card reward-pick${g.kind === "weird" ? " gem-weird" : ""}" data-action="pick-contract-reward" data-id="${esc(claiming.id)}" data-idx="${idx}">
-              <div class="pc-big">${g.emoji}</div>
+              <div class="pc-big">${sg ? sg.emoji : g.emoji}</div>
               <div class="pc-name">Кузнечный дар</div>
               <div class="pc-sub">${g.emoji} ${esc(g.name)}${g.kind === "weird" ? ` <span class="gem-tag">Странный</span>` : ""}</div>
               <div class="pc-sub">${esc(gDesc)}</div>
+              ${sg ? `<div class="pc-sub" style="color:var(--gold-bright)">${sg.emoji} <b>${esc(sg.name)}</b>: ${esc(sg.desc)}</div>` : ""}
               <div class="reward-val">+${ch.shards}🔩 осколков${ch.extractor ? " · 🔧 Клещи ювелира" : ""}</div>
             </button>`;
           }
@@ -2707,6 +2764,20 @@ export function createView(game) {
       </div>`);
     });
 
+    ((cell && cell.supportShop) || []).forEach((sgId, idx) => {
+      const sg = SUPPORT_GEMS[sgId];
+      if (!sg) return;
+      const price = 45 + (sg.minZone || 1) * 20;
+      shopItems.push(`<div class="shop-item rarity-rare">
+        <span class="si-emoji">${sg.emoji}</span>
+        <div style="min-width:0">
+          <div class="si-name" style="color:#a98be8">${esc(sg.name)} <span class="bag-tag">поддержка</span></div>
+          <div class="si-sub">${esc(sg.desc)}</div>
+        </div>
+        <button class="btn small" data-action="buy-support" data-idx="${idx}" ${gold >= price ? "" : "disabled"}><span class="price">${price}🪙</span></button>
+      </div>`);
+    });
+
     let equipPick = "";
     let pickItem = null;
     let pickAction = "equip-hero";
@@ -2972,6 +3043,10 @@ export function createView(game) {
         `💎 Найден камень: ${g.emoji} ${g.name}${g.kind === "weird" ? " (Странный!)" : ""}.`,
       );
     }
+    if (r.supportGem && SUPPORT_GEMS[r.supportGem]) {
+      const sg = SUPPORT_GEMS[r.supportGem];
+      lines.push(`💠 Камень поддержки: ${sg.emoji} ${sg.name} (${sg.desc})`);
+    }
     if (r.shards > 0) {
       lines.push(`🔩 Получены осколки за опасный отряд: +${r.shards}.`);
     }
@@ -2983,6 +3058,12 @@ export function createView(game) {
         const g = GEMS[loot.chest.gem];
         lines.push(
           `💎 Камень из сундука: ${g.emoji} ${g.name}${g.kind === "weird" ? " (Странный!)" : ""}.`,
+        );
+      }
+      if (loot.chest.supportGem && SUPPORT_GEMS[loot.chest.supportGem]) {
+        const sg = SUPPORT_GEMS[loot.chest.supportGem];
+        lines.push(
+          `💠 Поддержка из сундука: ${sg.emoji} ${sg.name} (${sg.desc})`,
         );
       }
     }
@@ -3230,6 +3311,127 @@ export function createView(game) {
       <div class="modal-sub">${prompt} В сумке: ${s.bag[potionItem] || 0}.</div>
       <div class="pick-row">${cards}</div>
       <div class="modal-actions"><button class="btn" data-action="close-local">Отмена</button></div>`;
+  }
+
+  const TAG_LABELS = {
+    melee: "Ближний бой",
+    ranged: "Дальний бой",
+    attack: "Атака",
+    magic: "Магия",
+    shift: "Сдвиг",
+    debuff: "Ослабление",
+    cold: "Холод",
+    lightning: "Молния",
+    fire: "Огонь",
+    holy: "Свет",
+    necrotic: "Некротика",
+    heal: "Лечение",
+    guard: "Защита",
+    summon: "Призыв",
+    ignore_def: "Игнор брони",
+    ignore_cover: "Игнор прикрытия",
+  };
+
+  function supportsModalHtml(s, heroId) {
+    const hero = s.party.find((h) => h.id === heroId) || s.party[0];
+    if (!hero) return "";
+    supHeroId = hero.id;
+
+    const bagSups = s.supportGems || [];
+    if (supGemIdx !== null && !SUPPORT_GEMS[bagSups[supGemIdx]]) {
+      supGemIdx = null;
+    }
+    const pickedGemId = supGemIdx !== null ? bagSups[supGemIdx] : null;
+    const pickedGem = pickedGemId ? SUPPORT_GEMS[pickedGemId] : null;
+
+    const gemsHtml = bagSups.length
+      ? `<div class="pick-row">${bagSups
+          .map((sgId, idx) => {
+            const sg = SUPPORT_GEMS[sgId];
+            if (!sg) return "";
+            const sel = idx === supGemIdx;
+            return `<button class="pick-card${sel ? " selected" : ""}" data-action="pick-support-gem" data-idx="${idx}" style="min-width:210px">
+              <div class="pc-name">${sg.emoji} ${esc(sg.name)}${sel ? ` <span class="bag-tag" style="color:var(--gold-bright)">выбран</span>` : ""}</div>
+              <div class="pc-sub">${esc(sg.desc)}</div>
+            </button>`;
+          })
+          .join("")}</div>`
+      : `<div class="bag-hint">В сумке нет свободных камней поддержки.</div>`;
+
+    const heroTabs = s.party
+      .map((h) => {
+        const hasFit =
+          pickedGemId &&
+          (CLASSES[h.classId]?.skills || []).some((sid) =>
+            canSocketSupport(h, sid, pickedGemId),
+          );
+        const dim = pickedGemId && !hasFit ? ` style="opacity:0.55"` : "";
+        return `<button class="btn small${h.id === hero.id ? " primary" : ""}" data-action="pick-support-hero" data-hero="${h.id}"${dim}>${h.emoji} ${esc(h.name)} (${h.level} ур.)${hasFit ? " ✓" : ""}</button>`;
+      })
+      .join("");
+
+    const maxSup = supportSlotsForHero(hero);
+    const heroSkills = CLASSES[hero.classId]?.skills || [];
+    const skillCards = heroSkills
+      .map((sid) => {
+        const sk = SKILLS[sid];
+        const sups = getSkillSupports(hero, sid);
+        const tagTxt = (sk.tags || [])
+          .map((t) => TAG_LABELS[t] || t)
+          .join(" · ");
+        const slotsHtml = Array.from({ length: maxSup }, (_, i) => {
+          const sgId = sups[i];
+          const sg = sgId ? SUPPORT_GEMS[sgId] : null;
+          if (sg) {
+            return `<div class="socket-pip">
+              <span>${sg.emoji} <b>${esc(sg.name)}</b> — ${esc(sg.desc)}</span>
+              <button class="btn small" data-action="unsocket-support" data-hero="${hero.id}" data-skill="${sid}" data-slot="${i}" title="Вынуть обратно в сумку">✕</button>
+            </div>`;
+          }
+          return `<div class="socket-pip" style="color:var(--muted)">◇ Свободный слот поддержки</div>`;
+        }).join("");
+
+        let cardCls = "";
+        let actionRow = "";
+        if (pickedGemId) {
+          const ok = canSocketSupport(hero, sid, pickedGemId);
+          const compat = isSupportCompatible(sid, pickedGemId);
+          if (ok) {
+            cardCls = " sup-fit";
+            actionRow = `<div style="margin-top:8px"><button class="btn small primary" style="width:100%" data-action="socket-support" data-skill="${sid}">💠 Вставить «${esc(pickedGem.name)}»</button></div>`;
+          } else {
+            cardCls = " sup-unfit";
+            const reason = !compat
+              ? "не подходит по тегам"
+              : sups.includes(pickedGemId)
+                ? "уже стоит в этом навыке"
+                : "нет свободных слотов";
+            actionRow = `<div style="margin-top:8px;font-size:11.5px;color:#e68a82">🔒 ${reason}</div>`;
+          }
+        }
+
+        return `<div class="pick-card${cardCls}" style="cursor:default">
+          <div class="pc-name">${sk.emoji} ${esc(sk.name)} <span style="font-size:11px;color:var(--muted)">(${sups.length}/${maxSup})</span></div>
+          <div class="pc-sub" style="color:#9ec5eb">${esc(tagTxt)}</div>
+          <div class="pc-sub">${esc(sk.desc)}</div>
+          <div class="socket-row">${slotsHtml}</div>
+          ${actionRow}
+        </div>`;
+      })
+      .join("");
+
+    return `<div class="modal-title">💠 Навыки и поддержка</div>
+      <div class="modal-sub">Выберите камень поддержки вверху — подходящие навыки героев подсветятся ниже (2-й слот на <b>10-м уровне</b>).</div>
+      <div class="modal-section" style="margin-top:6px">
+        <h3>1. Камни поддержки в сумке (${bagSups.length})</h3>
+        ${gemsHtml}
+      </div>
+      <div class="modal-section">
+        <h3>2. Навыки отряда</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${heroTabs}</div>
+        <div class="pick-row">${skillCards}</div>
+      </div>
+      <div class="modal-actions"><button class="btn primary" data-action="close-local">Готово</button></div>`;
   }
 
   function stashModalHtml(s, idx) {
@@ -3893,12 +4095,59 @@ export function createView(game) {
       case "buy-consumable":
         game.buyConsumable(el.dataset.item);
         break;
-      case "buy-equip": {
+      case "buy-support":
+        game.buySupportGem(Number(el.dataset.idx));
+        break;
+      case "open-supports":
+        supGemIdx = s.supportGems?.length === 1 ? 0 : null;
+        openLocal("supports", supportsModalHtml(s, el.dataset.hero));
+        break;
+      case "bag-support": {
         const idx = Number(el.dataset.idx);
-        equipFor = Number.isInteger(idx) ? idx : null;
-        refresh();
+        const sgId = (s.supportGems || [])[idx];
+        let pickH = s.party[0]?.id;
+        if (sgId) {
+          const fitHero = s.party.find((h) =>
+            (CLASSES[h.classId]?.skills || []).some((sid) =>
+              canSocketSupport(h, sid, sgId),
+            ),
+          );
+          if (fitHero) pickH = fitHero.id;
+        }
+        supGemIdx = Number.isInteger(idx) ? idx : null;
+        openLocal("supports", supportsModalHtml(s, pickH));
         break;
       }
+      case "pick-support-hero":
+        showModal(supportsModalHtml(s, el.dataset.hero));
+        break;
+      case "pick-support-gem": {
+        const idx = Number(el.dataset.idx);
+        supGemIdx = supGemIdx === idx ? null : idx;
+        showModal(supportsModalHtml(s, supHeroId));
+        break;
+      }
+      case "socket-support": {
+        const gi = supGemIdx;
+        supGemIdx = null;
+        if (gi !== null) {
+          game.socketSupport(supHeroId, el.dataset.skill, gi);
+        }
+        if (game.state.supportGems?.length === 1) supGemIdx = 0;
+        showModal(supportsModalHtml(game.state, supHeroId));
+        break;
+      }
+      case "unsocket-support":
+        game.unsocketSupport(
+          el.dataset.hero,
+          el.dataset.skill,
+          Number(el.dataset.slot),
+        );
+        if (supGemIdx === null && game.state.supportGems?.length === 1) {
+          supGemIdx = 0;
+        }
+        showModal(supportsModalHtml(game.state, el.dataset.hero));
+        break;
       case "combat-bomb":
         moveMode = false;
         focusMode = false;

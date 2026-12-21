@@ -25,7 +25,7 @@ export {
   TOWN_NAMES,
 } from "./zones.js";
 export { ENEMIES } from "./enemies.js";
-export { SKILLS } from "./skills.js";
+export { SKILLS, SUPPORT_GEMS } from "./skills.js";
 export { WEAPONS } from "./weapons.js";
 export { ARMORS } from "./armors.js";
 export { TRINKETS } from "./trinkets.js";

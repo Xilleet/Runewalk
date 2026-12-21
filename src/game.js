@@ -31,7 +31,9 @@ import {
   BAL,
   CLASSES,
   HERO_NAMES,
+  SUPPORT_GEMS,
 } from "./data.js";
+import { rollSupportGem } from "./sockets.js";
 import { hexKey, hexNeighbors, hexDist } from "./hex.js";
 import {
   getItem,
@@ -58,6 +60,7 @@ import {
   dungeonGuardians,
   reviveDowned,
   currentZone,
+  canSocketSupport,
 } from "./combat.js";
 import {
   ensureTownContract,
@@ -280,6 +283,16 @@ export class Game {
             rollLootItem(s.rng, tier, zShop.baseRarity, z),
             rollLootItem(s.rng, tier + 1, zShop.baseRarity, z),
           ];
+        }
+        if (!cell.supportShop) {
+          const z = cell.zone || 1;
+          const cnt = z >= 2 ? 2 : 1;
+          const list = [];
+          for (let i = 0; i < cnt; i++) {
+            const sgId = rollSupportGem(s.rng, s.party, z, true);
+            if (sgId && !list.includes(sgId)) list.push(sgId);
+          }
+          cell.supportShop = list;
         }
         if (!cell.recruits) {
           const z = cell.zone || 1;
@@ -1222,6 +1235,69 @@ export class Game {
       `🛒 ${hero.name} приобретает ${item.emoji} ${item.name} (−${item.price} золота).`,
       "gold",
     );
+    this.refresh();
+  }
+
+  buySupportGem(shopIdx) {
+    const s = this.state;
+    const cell = s.map.cells.get(s.townKey);
+    const sgId = cell?.supportShop?.[shopIdx];
+    const sg = SUPPORT_GEMS[sgId];
+    if (s.phase !== "town" || !sg) return;
+    const price = 45 + (sg.minZone || 1) * 20;
+    if (s.gold < price) return;
+    s.gold -= price;
+    cell.supportShop.splice(shopIdx, 1);
+    s.supportGems = s.supportGems || [];
+    s.supportGems.push(sgId);
+    sfx.gold();
+    addLog(
+      s,
+      `🛒 Куплен камень поддержки: ${sg.emoji} ${sg.name} (−${price} золота).`,
+      "gold",
+    );
+    this.refresh();
+  }
+
+  canManageSupports() {
+    const s = this.state;
+    return (
+      s.phase === "explore" ||
+      s.phase === "town" ||
+      (s.phase === "event" && s.pendingEvent?.kind === "dungeon_between")
+    );
+  }
+
+  socketSupport(heroId, skillId, supportIdx) {
+    if (!this.canManageSupports()) return;
+    const s = this.state;
+    const hero = s.party.find((h) => h.id === heroId);
+    const sgId = s.supportGems?.[supportIdx];
+    if (!hero || !sgId || !canSocketSupport(hero, skillId, sgId)) return;
+    s.supportGems.splice(supportIdx, 1);
+    hero.supports = hero.supports || {};
+    hero.supports[skillId] = hero.supports[skillId] || [];
+    hero.supports[skillId].push(sgId);
+    const sg = SUPPORT_GEMS[sgId];
+    sfx.loot();
+    addLog(
+      s,
+      `💠 ${hero.name} вставляет поддержку «${sg.name}» в «${SKILLS[skillId].name}».`,
+      "epic",
+    );
+    this.refresh();
+  }
+
+  unsocketSupport(heroId, skillId, slotIdx) {
+    if (!this.canManageSupports()) return;
+    const s = this.state;
+    const hero = s.party.find((h) => h.id === heroId);
+    const list = hero?.supports?.[skillId];
+    if (!hero || !Array.isArray(list) || !list[slotIdx]) return;
+    const [sgId] = list.splice(slotIdx, 1);
+    s.supportGems = s.supportGems || [];
+    s.supportGems.push(sgId);
+    sfx.defend();
     this.refresh();
   }
 

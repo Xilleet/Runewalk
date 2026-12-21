@@ -9,13 +9,14 @@ import {
   LORE_TEXTS,
   CLASSES,
   STAT_META,
+  SUPPORT_GEMS,
   MAX_ZONE,
   zoneLoot,
 } from "./data.js";
 import { addLog, gainXp, partyAlive } from "./state.js";
 import { rollLootItem } from "./loot.js";
 import { enemyTier, currentZone } from "./combat.js";
-import { rollGem, GEMS } from "./sockets.js";
+import { rollGem, rollSupportGem, GEMS } from "./sockets.js";
 
 // Что случается, когда отряд встаёт на пустую клетку суши
 // Слепые засады убраны: враги теперь физически ходят по карте (patrols.js)
@@ -243,6 +244,12 @@ export function chestLoot(state) {
   state.gems = state.gems || [];
   state.gems.push(gem);
 
+  const supportGem = rollSupportGem(state.rng, state.party, z, true);
+  if (supportGem) {
+    state.supportGems = state.supportGems || [];
+    state.supportGems.push(supportGem);
+  }
+
   state.gold += gold;
   state.shards = (state.shards || 0) + shards;
   state.bag.potion += potions;
@@ -251,12 +258,16 @@ export function chestLoot(state) {
   for (const h of state.party) gainXp(state, h, xp);
 
   const gemTxt = GEMS[gem] ? `, ${GEMS[gem].emoji} ${GEMS[gem].name}` : "";
+  const supTxt =
+    supportGem && SUPPORT_GEMS[supportGem]
+      ? `, ${SUPPORT_GEMS[supportGem].emoji} ${SUPPORT_GEMS[supportGem].name}`
+      : "";
   addLog(
     state,
-    `🎁 Сундук подземелья: +${gold} золота, +${shards}🔩, ${item.emoji} ${item.name}${gemTxt}, припасы и +${xp} опыта.`,
+    `🎁 Сундук подземелья: +${gold} золота, +${shards}🔩, ${item.emoji} ${item.name}${gemTxt}${supTxt}, припасы и +${xp} опыта.`,
     "gold",
   );
-  return { gold, potions, bonusDrop, item, xp, gem, shards };
+  return { gold, potions, bonusDrop, item, xp, gem, supportGem, shards };
 }
 
 export function loreStone(state) {

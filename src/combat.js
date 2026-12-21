@@ -12,11 +12,12 @@ import {
   NIGHT_UNDEAD_BONUS,
   CONSUMABLES,
   SKILLS,
+  SUPPORT_GEMS,
   CLASSES,
 } from "./data.js";
 import { addLog, gainXp, isNight } from "./state.js";
 import { effectiveItem, rollLootItem } from "./loot.js";
-import { rollGem, GEMS } from "./sockets.js";
+import { rollGem, rollSupportGem, GEMS } from "./sockets.js";
 import {
   generateBattlefield,
   getTileAt,
@@ -30,6 +31,41 @@ import {
 } from "./battlefield.js";
 
 let uidCounter = 0;
+
+export function supportSlotsForHero(hero) {
+  return (hero?.level || 1) >= 10 ? 2 : 1;
+}
+
+export function getSkillSupports(hero, skillId) {
+  const list = hero?.supports?.[skillId];
+  return Array.isArray(list) ? list.filter((id) => SUPPORT_GEMS[id]) : [];
+}
+
+export function canSocketSupport(hero, skillId, supportId) {
+  const sk = SKILLS[skillId];
+  const sup = SUPPORT_GEMS[supportId];
+  if (!hero || !sk || !sup) return false;
+  if (!CLASSES[hero.classId]?.skills?.includes(skillId)) return false;
+  const tags = sk.tags || [];
+  if (sup.requireAll && !sup.requireAll.every((t) => tags.includes(t)))
+    return false;
+  if (sup.requireAny && !sup.requireAny.some((t) => tags.includes(t)))
+    return false;
+  if (sup.forbidAny && sup.forbidAny.some((t) => tags.includes(t)))
+    return false;
+  const cur = getSkillSupports(hero, skillId);
+  if (cur.includes(supportId)) return false;
+  return cur.length < supportSlotsForHero(hero);
+}
+
+function consumeWeakened(unit) {
+  if (!unit) return;
+  if (typeof unit.weakened === "number") {
+    unit.weakened = Math.max(0, unit.weakened - 1);
+  } else {
+    unit.weakened = false;
+  }
+}
 
 export function currentZone(state) {
   const cell = state.map?.cells?.get(`${state.pos.q},${state.pos.r}`);
@@ -252,7 +288,7 @@ function meltUnit(state, unit, reason = "Тепло") {
   return true;
 }
 
-function applyChill(state, side, unit, canFreeze = false) {
+function applyChill(state, side, unit, canFreeze = false, turns = 2) {
   if (!unit || unit.hp <= 0) return { chilled: false, frozen: false };
   const tile = getTileAt(state.combat, side, unit);
   if (tile?.type === "bonfire") {
@@ -272,7 +308,7 @@ function applyChill(state, side, unit, canFreeze = false) {
     });
     return { chilled: false, frozen: true };
   }
-  unit.chilled = Math.max(unit.chilled || 0, 2);
+  unit.chilled = Math.max(unit.chilled || 0, turns);
   state.combat?.log.push({
     text: `🥶 ${unit.name} охвачен ознобом (−2 скорости, −15% укл.)!`,
     cls: "cl-hit",
@@ -914,17 +950,19 @@ export function previewHeroAction(
 ) {
   const c = state.combat;
   if (!c || !hero) return null;
+  const sups = skillId ? getSkillSupports(hero, skillId) : [];
   if (skillId === "bulwark") {
-    return {
-      kind: "heal",
-      heal: 3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0),
-    };
+    let heal = 3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0);
+    if (sups.includes("extend")) heal += 3;
+    if (sups.includes("overlord")) heal += 3;
+    if (sups.includes("echo")) heal += Math.max(1, Math.round(heal * 0.45));
+    return { kind: "heal", heal };
   }
   if (skillId === "holy_mend") {
-    return {
-      kind: "heal",
-      heal: 5 + Math.floor(hero.stats.int / 2) + (focused ? 4 : 0),
-    };
+    let heal = 5 + Math.floor(hero.stats.int / 2) + (focused ? 4 : 0);
+    if (sups.includes("overlord")) heal = Math.round(heal * 1.25);
+    if (sups.includes("echo")) heal += Math.max(1, Math.round(heal * 0.45));
+    return { kind: "heal", heal };
   }
   if (skillId === "raise_dead") {
     const count = (c.allies || []).filter((a) => a.hp > 0).length;
@@ -976,6 +1014,29 @@ export function previewHeroAction(
   } else if (skillId === "soul_harvest") {
     accBonus = 0.1;
     ignoreCover = true;
+  } else if (skillId === "flame_burst") {
+    accBonus = 0.05;
+    ignoreCover = true;
+  }
+
+  if (skillId) {
+    const skTags = SKILLS[skillId]?.tags || [];
+    if (sups.includes("pierce")) {
+      dmgMult *= 0.85;
+      skillPierce += 3;
+      ignoreCover = true;
+    }
+    if (sups.includes("split")) dmgMult *= 0.9;
+    if (sups.includes("ignite_sup") && !skTags.includes("fire")) dmgMult *= 0.9;
+    if (sups.includes("blood_pact")) dmgMult *= 1.35;
+    if (
+      sups.includes("deep_chill") &&
+      skTags.includes("cold") &&
+      ((targetEnemy.chilled || 0) > 0 || targetEnemy.frozen)
+    ) {
+      dmgMult *= 1.2;
+    }
+    if (sups.includes("overlord") && skTags.includes("holy")) dmgMult *= 1.2;
   }
 
   const pierceBonus = skillPierce + (focused ? 2 : 0);
@@ -1332,7 +1393,7 @@ export function performAttack(state, attacker, target, opts = {}) {
   }
 
   if (attacker.kind === "hero" || attacker.kind === "ally") {
-    attacker.ref.weakened = false;
+    consumeWeakened(attacker.ref);
   }
 
   if (c.log.length > 30) c.log.shift();
@@ -1405,16 +1466,19 @@ export function performSkill(
   const hero = attacker.ref;
   const c = state.combat;
   const sk = SKILLS[skillId];
+  const sups = getSkillSupports(hero, skillId);
   const focused = !!optsIn.focused;
   hero.cds = hero.cds || {};
-  hero.cds[skillId] = sk.cd;
+  hero.cds[skillId] = sk.cd + (sups.includes("echo") ? 1 : 0);
 
   if (skillId === "bulwark") {
     hero.defending = true;
-    const heal = Math.min(
-      hero.maxHp - hero.hp,
-      3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0),
-    );
+    let rawHeal = 3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0);
+    if (sups.includes("extend")) rawHeal += 3;
+    if (sups.includes("overlord")) rawHeal += 3;
+    if (sups.includes("echo"))
+      rawHeal += Math.max(1, Math.round(rawHeal * 0.45));
+    const heal = Math.min(hero.maxHp - hero.hp, rawHeal);
     hero.hp += heal;
     const allHeroSide = [...state.party, ...(c.allies || [])];
     const backAllies = state.party
@@ -1456,13 +1520,26 @@ export function performSkill(
     const living = state.party.filter((h) => h.hp > 0);
     const patient =
       living.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] || hero;
-    const baseHeal = 5 + Math.floor(hero.stats.int / 2) + (focused ? 4 : 0);
+    const wasCritical = patient.hp / patient.maxHp < 0.4;
+    let baseHeal = 5 + Math.floor(hero.stats.int / 2) + (focused ? 4 : 0);
+    if (sups.includes("overlord")) baseHeal = Math.round(baseHeal * 1.25);
+    if (sups.includes("echo"))
+      baseHeal += Math.max(1, Math.round(baseHeal * 0.45));
     const healed = Math.min(patient.maxHp - patient.hp, baseHeal);
     patient.hp += healed;
     const putOut = extinguishTileAt(state, "hero", patient);
     const thawed = meltUnit(state, patient, "Свет милости");
+    let focusBack = 0;
+    if (
+      sups.includes("overlord") &&
+      wasCritical &&
+      (hero.focus ?? 0) < (hero.maxFocus ?? 3)
+    ) {
+      hero.focus = (hero.focus ?? 0) + 1;
+      focusBack = 1;
+    }
     c.log.push({
-      text: `✨ ${hero.name} обращает Свет к ${patient.name}${healed > 0 ? `: +${healed} ОЗ` : ""}${putOut ? " (пламя погашено)" : ""}${thawed ? " (холод снят)" : ""}.`,
+      text: `✨ ${hero.name} обращает Свет к ${patient.name}${healed > 0 ? `: +${healed} ОЗ` : ""}${putOut ? " (пламя погашено)" : ""}${thawed ? " (холод снят)" : ""}${focusBack ? " (+1 ⚡)" : ""}.`,
       cls: "cl-heal",
     });
     return { hit: true, healed, healedTargetId: patient.id };
@@ -1518,10 +1595,8 @@ export function performSkill(
     if (corpse) {
       corpse.raised = true;
       const cleanName = corpse.name.replace(/\s+#\d+$/, "");
-      const hp = Math.max(
-        8,
-        Math.round(corpse.maxHp * (focused ? 0.85 : 0.65)),
-      );
+      let hp = Math.max(8, Math.round(corpse.maxHp * (focused ? 0.85 : 0.65)));
+      if (sups.includes("overlord")) hp = Math.round(hp * 1.4);
       ally = {
         uid: "a" + ++uidCounter,
         id: corpse.id,
@@ -1531,7 +1606,8 @@ export function performSkill(
         maxHp: hp,
         dmg: [...corpse.dmg],
         bonus: Math.max(1, corpse.bonus + (focused ? 1 : 0)),
-        def: corpse.def + (focused ? 1 : 0),
+        def:
+          corpse.def + (focused ? 1 : 0) + (sups.includes("overlord") ? 1 : 0),
         acc: corpse.acc,
         eva: corpse.eva,
         speed: Math.max(4, corpse.speed),
@@ -1540,7 +1616,8 @@ export function performSkill(
         grid: bestCell,
       };
     } else {
-      const hp = (focused ? 18 : 13) + (tier - 1) * 3;
+      let hp = (focused ? 18 : 13) + (tier - 1) * 3;
+      if (sups.includes("overlord")) hp = Math.round(hp * 1.4);
       ally = {
         uid: "a" + ++uidCounter,
         id: "skeleton",
@@ -1550,7 +1627,7 @@ export function performSkill(
         maxHp: hp,
         dmg: [2, 5],
         bonus: 1 + (tier - 1) + (focused ? 1 : 0),
-        def: 1 + (focused ? 1 : 0),
+        def: 1 + (focused ? 1 : 0) + (sups.includes("overlord") ? 1 : 0),
         acc: 0.72,
         eva: 0.08,
         speed: 5,
@@ -1566,13 +1643,14 @@ export function performSkill(
       text: `🪦 ${hero.name} поднимает ${ally.emoji} ${ally.name} (${ally.hp} ОЗ) в ${bestCell.row === 0 ? "авангард" : "тыл"}!`,
       cls: "cl-heal",
     });
-    // Часть врагов в этом раунде сразу переключается на нового стража
+    // Часть врагов в этом раунде сразу переключается на нового стража (с «Повелителем» — 100%)
+    const aggroP = sups.includes("overlord") ? 1.0 : 0.65;
     for (const e of c.enemies) {
       if (
         e.hp > 0 &&
         e.intent &&
         (e.intent.type === "attack" || e.intent.type === "heavy") &&
-        state.rng.chance(0.65)
+        state.rng.chance(aggroP)
       ) {
         e.intent.targetId = ally.uid;
       }
@@ -1623,6 +1701,38 @@ export function performSkill(
     opts = { dmgMult: 0.85, accBonus: 0.1, noCleave: true };
   else if (skillId === "soul_harvest")
     opts = { accBonus: 0.1, ignoreCover: true, noCleave: true };
+  else if (skillId === "flame_burst")
+    opts = { dmgMult: 1.0, accBonus: 0.05, ignoreCover: true, noCleave: true };
+
+  if (sups.includes("pierce")) {
+    opts.dmgMult = (opts.dmgMult || 1) * 0.85;
+    opts.pierceBonus = (opts.pierceBonus || 0) + 3;
+    opts.ignoreCover = true;
+  }
+  if (sups.includes("split")) opts.dmgMult = (opts.dmgMult || 1) * 0.9;
+  if (sups.includes("ignite_sup") && !(sk.tags || []).includes("fire"))
+    opts.dmgMult = (opts.dmgMult || 1) * 0.9;
+  if (sups.includes("blood_pact")) {
+    opts.dmgMult = (opts.dmgMult || 1) * 1.35;
+    const hpCost = Math.min(3, Math.max(0, hero.hp - 1));
+    if (hpCost > 0) {
+      hero.hp -= hpCost;
+      c.log.push({
+        text: `🩸 Кровавый договор забирает −${hpCost} ОЗ у ${hero.name}.`,
+        cls: "cl-hit",
+      });
+    }
+  }
+  if (
+    sups.includes("deep_chill") &&
+    (sk.tags || []).includes("cold") &&
+    ((targetEnemy.chilled || 0) > 0 || targetEnemy.frozen)
+  ) {
+    opts.dmgMult = (opts.dmgMult || 1) * 1.2;
+  }
+  if (sups.includes("overlord") && (sk.tags || []).includes("holy")) {
+    opts.dmgMult = (opts.dmgMult || 1) * 1.2;
+  }
 
   if (focused) {
     opts.accBonus = (opts.accBonus || 0) + 0.25;
@@ -1630,7 +1740,111 @@ export function performSkill(
     opts.pierceBonus = (opts.pierceBonus || 0) + 2;
     opts.focused = true;
   }
+
+  const origGrid = targetEnemy.grid ? { ...targetEnemy.grid } : null;
   const res = performAttack(state, attacker, target, opts);
+  const chillTurns =
+    2 +
+    (sups.includes("deep_chill") ? 1 : 0) +
+    (sups.includes("extend") ? 1 : 0);
+  const weakenCharges = sups.includes("extend") ? 2 : 1;
+
+  if (res.hit) {
+    if (skillId === "flame_burst") {
+      igniteTileAt(state, "enemy", origGrid, sk.name);
+      if (meltUnit(state, targetEnemy, sk.name)) res.melted = true;
+    }
+    if (sups.includes("ignite_sup") && origGrid) {
+      igniteTileAt(state, "enemy", origGrid, `🔥 ${sk.name}`);
+      if ((sk.tags || []).includes("fire")) {
+        igniteBushesAt(state, "enemy", [origGrid], `🔥 ${sk.name}`);
+      }
+      if (meltUnit(state, targetEnemy, `🔥 ${sk.name}`)) res.melted = true;
+    }
+    if (
+      sups.includes("deep_chill") &&
+      skillId !== "frost_bolt" &&
+      targetEnemy.hp > 0 &&
+      !res.melted
+    ) {
+      const cr = applyChill(state, "enemy", targetEnemy, false, chillTurns);
+      if (cr.chilled) res.chilled = true;
+    }
+    if (sups.includes("split") && origGrid) {
+      const adj = c.enemies.filter(
+        (e) =>
+          e !== targetEnemy &&
+          e.hp > 0 &&
+          e.grid &&
+          Math.abs(e.grid.row - origGrid.row) +
+            Math.abs(e.grid.col - origGrid.col) ===
+            1,
+      );
+      if (adj.length) {
+        const other = state.rng.pick(adj);
+        let spDmg = Math.max(1, Math.round(res.dmg * 0.5) - other.def);
+        if (other.defending) spDmg = Math.ceil(spDmg / 2);
+        const spCover = getCoverInfo(state, "enemy", other);
+        if (spCover.covered) {
+          spDmg = Math.max(1, Math.round(spDmg * (1 - spCover.reduction)));
+        }
+        other.hp = Math.max(0, other.hp - spDmg);
+        res.splash.push({
+          uid: other.uid,
+          dmg: spDmg,
+          killed: other.hp <= 0,
+          name: other.name,
+        });
+        c.log.push({
+          text: `🔀 Расщепление задевает ${other.name}: −${spDmg} ОЗ!`,
+          cls: "cl-hit",
+        });
+        if (other.hp <= 0) {
+          const death = `☠️ ${other.name} повержен!`;
+          c.log.push({ text: death, cls: "cl-death" });
+          addLog(state, death, "good");
+        }
+      }
+    }
+    if (
+      sups.includes("overlord") &&
+      (sk.tags || []).includes("holy") &&
+      res.killed &&
+      (hero.focus ?? 0) < (hero.maxFocus ?? 3)
+    ) {
+      hero.focus = (hero.focus ?? 0) + 1;
+      res.focusGained = (res.focusGained || 0) + 1;
+      c.log.push({
+        text: `👑 Повелитель: кара возвращает +1 ⚡ ${hero.name}!`,
+        cls: "cl-heal",
+      });
+    }
+  }
+
+  // Эхо: повторный ослабленный удар (даже если первый промахнулся)
+  if (sups.includes("echo") && targetEnemy.hp > 0) {
+    const echoOpts = {
+      ...opts,
+      dmgMult: (opts.dmgMult || 1) * 0.45,
+      noCleave: true,
+      noKnockback: true,
+    };
+    const echoRes = performAttack(state, attacker, target, echoOpts);
+    if (echoRes.hit) {
+      if (!res.hit) {
+        res.hit = true;
+        res.dmg = echoRes.dmg;
+        res.crit = echoRes.crit;
+      } else {
+        res.dmg += echoRes.dmg;
+      }
+      if (echoRes.killed) res.killed = true;
+      if (echoRes.healed) res.healed = (res.healed || 0) + echoRes.healed;
+      if (echoRes.thornsDmg)
+        res.thornsDmg = (res.thornsDmg || 0) + echoRes.thornsDmg;
+    }
+  }
+
   if (!res.hit) return res;
 
   if (skillId === "shield_bash" && targetEnemy.hp > 0) {
@@ -1759,13 +1973,20 @@ export function performSkill(
   } else if (skillId === "frost_bolt") {
     extinguishTileAt(state, "enemy", targetEnemy);
     if (targetEnemy.hp > 0) {
-      targetEnemy.weakened = true;
+      targetEnemy.weakened = Math.max(
+        Number(targetEnemy.weakened) || 0,
+        weakenCharges,
+      );
       c.log.push({
-        text: `❄️ ${targetEnemy.name} охвачен стужей (−40% к след. атаке)!`,
+        text: `❄️ ${targetEnemy.name} охвачен стужей (−40% на ${weakenCharges} ат.)!`,
         cls: "cl-hit",
       });
-      const canFreeze = !!(focused || c.weather?.frostBoltChills);
-      const cr = applyChill(state, "enemy", targetEnemy, canFreeze);
+      const canFreeze = !!(
+        focused ||
+        c.weather?.frostBoltChills ||
+        sups.includes("echo")
+      );
+      const cr = applyChill(state, "enemy", targetEnemy, canFreeze, chillTurns);
       if (cr.frozen) res.frozen = true;
       else if (cr.chilled) res.chilled = true;
     }
@@ -1774,17 +1995,23 @@ export function performSkill(
     }
   } else if (skillId === "smite") {
     if (targetEnemy.hp > 0 && (res.crit || focused)) {
-      targetEnemy.weakened = true;
+      targetEnemy.weakened = Math.max(
+        Number(targetEnemy.weakened) || 0,
+        weakenCharges,
+      );
       c.log.push({
-        text: `☀️ Кара ослепляет ${targetEnemy.name} (−40% к след. атаке)!`,
+        text: `☀️ Кара ослепляет ${targetEnemy.name} (−40% на ${weakenCharges} ат.)!`,
         cls: "cl-hit",
       });
     }
   } else if (skillId === "smoke_step") {
     if (targetEnemy.hp > 0) {
-      targetEnemy.weakened = true;
+      targetEnemy.weakened = Math.max(
+        Number(targetEnemy.weakened) || 0,
+        weakenCharges,
+      );
       c.log.push({
-        text: `💨 ${hero.name} бросает дым в ${targetEnemy.name} (−40% к след. атаке)!`,
+        text: `💨 ${hero.name} бросает дым в ${targetEnemy.name} (−40% на ${weakenCharges} ат.)!`,
         cls: "cl-hit",
       });
     }
@@ -2060,7 +2287,7 @@ export function executeEnemyTurn(state, enemy) {
       hits.push({ targetId: tw.ref.uid || tw.ref.id, ...res });
       if (enemy.hp <= 0) break;
     }
-    enemy.weakened = false;
+    consumeWeakened(enemy);
     enemy.intent = { type: "done" };
     return { action: "aoe", hits };
   }
@@ -2089,7 +2316,7 @@ export function executeEnemyTurn(state, enemy) {
       hits.push({ targetId: tw.ref.uid || tw.ref.id, ...res });
       if (enemy.hp <= 0) break;
     }
-    enemy.weakened = false;
+    consumeWeakened(enemy);
     enemy.intent = { type: "done" };
     return { action: "aoe", hits };
   }
@@ -2124,7 +2351,7 @@ export function executeEnemyTurn(state, enemy) {
       for (const col of cols) coords.push({ row, col });
     }
     igniteBushesAt(state, "hero", coords, "Бомба врага");
-    enemy.weakened = false;
+    consumeWeakened(enemy);
     enemy.intent = { type: "done" };
     return { action: "aoe", hits };
   }
@@ -2157,7 +2384,7 @@ export function executeEnemyTurn(state, enemy) {
       hits.push({ targetId: tw.ref.uid || tw.ref.id, ...res });
       if (enemy.hp <= 0) break;
     }
-    enemy.weakened = false;
+    consumeWeakened(enemy);
     enemy.intent = { type: "done" };
     return { action: "aoe", hits };
   }
@@ -2301,7 +2528,7 @@ export function executeEnemyTurn(state, enemy) {
     }
   }
 
-  enemy.weakened = false;
+  consumeWeakened(enemy);
   enemy.intent = { type: "done" };
   return { action: "attack", targetId: target.uid || target.id, ...res };
 }
@@ -2396,6 +2623,16 @@ export function combatRewards(state, opts = {}) {
     state.gems.push(gem);
   }
 
+  let supportGem = null;
+  const supChance = pReward === "high" ? 0.45 : z >= 2 ? 0.14 : 0.06;
+  if (state.rng.chance(supChance)) {
+    supportGem = rollSupportGem(state.rng, state.party, z, true);
+    if (supportGem) {
+      state.supportGems = state.supportGems || [];
+      state.supportGems.push(supportGem);
+    }
+  }
+
   let shards = 0;
   if (pReward === "high") {
     shards = 3 + z * 2;
@@ -2409,13 +2646,17 @@ export function combatRewards(state, opts = {}) {
     ? `, трофей: ${items[0].emoji} ${items[0].name}`
     : "";
   const gemTxt = gem ? `, камень: ${GEMS[gem].emoji} ${GEMS[gem].name}` : "";
+  const supTxt =
+    supportGem && SUPPORT_GEMS[supportGem]
+      ? `, поддержка: ${SUPPORT_GEMS[supportGem].emoji} ${SUPPORT_GEMS[supportGem].name}`
+      : "";
   const shardTxt = shards ? `, +${shards}🔩 осколков` : "";
   addLog(
     state,
-    `🏆 Победа! +${gold} золота, +${share} опыта${dropTxt}${gearTxt}${gemTxt}${shardTxt}.`,
+    `🏆 Победа! +${gold} золота, +${share} опыта${dropTxt}${gearTxt}${gemTxt}${supTxt}${shardTxt}.`,
     "gold",
   );
-  return { gold, xp: share, drop, items, gem, shards };
+  return { gold, xp: share, drop, items, gem, supportGem, shards };
 }
 
 export function attemptFlee(state) {

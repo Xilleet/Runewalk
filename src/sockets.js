@@ -5,7 +5,14 @@
 // «странных») — в content/gems.js; здесь только поведение.
 // ============================================================
 
-import { GEMS, SOCKETS_BY_RARITY, WEIRD_GEM_CHANCE } from "./data.js";
+import {
+  GEMS,
+  SOCKETS_BY_RARITY,
+  WEIRD_GEM_CHANCE,
+  SUPPORT_GEMS,
+  SKILLS,
+  CLASSES,
+} from "./data.js";
 export { GEMS, SOCKETS_BY_RARITY };
 
 export function socketsForItem(item) {
@@ -62,4 +69,40 @@ export function rollWeirdGem(rng, zone = 1) {
   if (weird.length) return rng.pick(weird).id;
   const allWeird = Object.values(GEMS).filter((g) => g.kind === "weird");
   return allWeird.length ? rng.pick(allWeird).id : rollGem(rng, zone, false);
+}
+
+export function isSupportCompatible(skillId, supportId) {
+  const sk = SKILLS[skillId];
+  const sup = SUPPORT_GEMS[supportId];
+  if (!sk || !sup) return false;
+  const tags = sk.tags || [];
+  if (sup.requireAll && !sup.requireAll.every((t) => tags.includes(t)))
+    return false;
+  if (sup.requireAny && !sup.requireAny.some((t) => tags.includes(t)))
+    return false;
+  if (sup.forbidAny && sup.forbidAny.some((t) => tags.includes(t)))
+    return false;
+  return true;
+}
+
+export function rollSupportGem(rng, party = [], zone = 1, preferParty = true) {
+  const pool = Object.values(SUPPORT_GEMS).filter(
+    (sg) => (sg.minZone || 1) <= zone,
+  );
+  if (!pool.length) return null;
+  if (preferParty && party?.length) {
+    const partySkills = [];
+    for (const h of party) {
+      for (const sid of CLASSES[h.classId]?.skills || []) {
+        partySkills.push(sid);
+      }
+    }
+    const compat = pool.filter((sg) =>
+      partySkills.some((sid) => isSupportCompatible(sid, sg.id)),
+    );
+    if (compat.length && rng.chance(0.85)) {
+      return rng.pick(compat).id;
+    }
+  }
+  return rng.pick(pool).id;
 }

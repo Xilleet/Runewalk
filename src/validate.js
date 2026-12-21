@@ -29,6 +29,7 @@ import {
   CONSUMABLES,
   CLASSES,
   SKILLS,
+  SUPPORT_GEMS,
   DICE_EVENTS,
   TERRAINS,
   TILE_HEIGHTS,
@@ -287,7 +288,21 @@ export function validateContent() {
         E(`SKILLS.${sid}: cd не неотрицательное число`);
       if (typeof sk.needTarget !== "boolean")
         E(`SKILLS.${sid}: needTarget не boolean`);
+      if (!Array.isArray(sk.tags) || !sk.tags.length)
+        E(`SKILLS.${sid}: отсутствуют теги (tags)`);
     }
+  }
+
+  for (const [id, sg] of Object.entries(SUPPORT_GEMS)) {
+    const L = `SUPPORT_GEMS.${id}`;
+    if (!sg.name || !sg.emoji) E(`${L}: нет name/emoji`);
+    if (
+      (!Array.isArray(sg.requireAny) || !sg.requireAny.length) &&
+      (!Array.isArray(sg.requireAll) || !sg.requireAll.length)
+    ) {
+      E(`${L}: нужен непустой requireAny или requireAll`);
+    }
+    checkZoneNum(L, sg.minZone);
   }
 
   // --- 4. Предметы: оружие/доспехи/реликвии/уники ---
