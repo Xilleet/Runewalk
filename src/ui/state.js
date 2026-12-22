@@ -1,0 +1,46 @@
+// state.js — единственная точка совместного состояния UI
+
+import { randomSeed } from "./util.js";
+
+export function createUiState() {
+  return {
+    selectedTarget: null,
+    moveMode: false,
+    focusMode: false,
+    battleDefaultStatus: "",
+    eventHeroId: null,
+    eventFocus: 0,
+    shrineHeroId: null,
+    equipFor: null,
+    townEquipIdx: null,
+    claimContractId: null,
+    townTab: "shop",
+    forgeTab: "upgrade",
+    forgeHelpOpen: false,
+    bagTab: "cons",
+    forgeDonorIdx: null,
+    forgeAffixIdx: null,
+    forgeGemIdx: null,
+    forgeSmeltPicks: [],
+    localModal: null,
+    helpTab: "explore",
+    potionItem: null,
+    supHeroId: null,
+    supGemIdx: null,
+    pickedClasses: ["warrior", "ranger", "mage"],
+    newGameSeed: randomSeed(),
+    newGameInitial: false,
+    returnToNewGame: false,
+    partyRollSeq: 0,
+    diceAnimating: false,
+    toastTimer: null,
+    lastEventRef: null,
+    lastCombatRef: null,
+    lastGridSig: "",
+    stopBattleShader: null,
+    lastTipKey: null,
+    lootState: null,
+    shownGold: null,
+    exploreTrack: "explore",
+  };
+}

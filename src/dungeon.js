@@ -4,7 +4,8 @@
 // 3 боя с нарастающей сложностью и срыв ритуала Лича в финале.
 // ============================================================
 
-import { ENEMIES, ZONES, MAX_ZONE } from "./data.js";
+import { ENEMIES, ZONES, MAX_ZONE, CONSUMABLES } from "./data.js";
+import { sfx } from "./sfx.js";
 import { addLog } from "./state.js";
 import { currentZone, enemyTier } from "./combat.js";
 import { chestLoot } from "./events.js";
@@ -272,4 +273,90 @@ export function completeDungeonRun(state) {
     lichDelayGain,
     lichWeakenedGain,
   };
+}
+
+// ============================================================
+// Оркестраторы подземелий, вынесенные из класса Game
+// тонкие функции, принимающие game; делегаты — в game.js.
+// ============================================================
+
+export function gameEnterDungeon(game, mode = "check") {
+  const s = game.state;
+  const pe = s.pendingEvent;
+  if (
+    s.phase !== "event" ||
+    !pe ||
+    pe.kind !== "dungeon_entry" ||
+    !s.dungeonRun
+  )
+    return;
+  if (mode === "check" && !pe.result) return;
+  const res = applyDungeonEntryOutcome(s, mode);
+  s.pendingEvent = null;
+  if (!res.ok) {
+    s.dungeonRun = null;
+    s.phase = "over";
+    sfx.lose();
+    addLog(s, "💀 Отряд пал на пороге подземелья…", "bad");
+    game.refresh();
+    return;
+  }
+  const setup = getDungeonCombatSetup(s);
+  game.beginCombat(setup.enemyIds, setup.opts);
+}
+
+export function gameContinueDungeonRoom(game) {
+  const s = game.state;
+  const pe = s.pendingEvent;
+  if (
+    s.phase !== "event" ||
+    !pe ||
+    pe.kind !== "dungeon_between" ||
+    !s.dungeonRun
+  ) {
+    return;
+  }
+  s.pendingEvent = null;
+  const setup = getDungeonCombatSetup(s);
+  game.beginCombat(setup.enemyIds, setup.opts);
+}
+
+export function gameRetreatDungeon(game) {
+  const s = game.state;
+  s.dungeonRun = null;
+  s.pendingEvent = null;
+  s.phase = "explore";
+  addLog(s, "🚪 Отряд отступает из подземелья к выходу.", "system");
+  game.refresh();
+}
+
+export function gameUseDungeonSupply(game, heroId, itemId) {
+  const s = game.state;
+  const pe = s.pendingEvent;
+  if (s.phase !== "event" || !pe || pe.kind !== "dungeon_between") return;
+  const hero = s.party.find((h) => h.id === heroId && h.hp > 0);
+  const item = CONSUMABLES[itemId];
+  if (!hero || !item || !(s.bag[itemId] > 0)) return;
+  if (item.kind === "focus") {
+    if ((hero.focus ?? 0) >= (hero.maxFocus ?? 3)) return;
+    s.bag[itemId]--;
+    hero.focus = Math.min(hero.maxFocus ?? 3, (hero.focus ?? 0) + item.focus);
+    sfx.defend();
+    addLog(
+      s,
+      `💠 ${hero.name} использует кристалл фокуса (+${item.focus} ⚡).`,
+      "good",
+    );
+  } else if (item.kind === "heal") {
+    if (hero.hp >= hero.maxHp) return;
+    s.bag[itemId]--;
+    hero.hp = Math.min(hero.maxHp, hero.hp + item.heal);
+    sfx.heal();
+    addLog(
+      s,
+      `🧪 ${hero.name} выпивает ${item.name.toLowerCase()} (+${item.heal} ОЗ).`,
+      "good",
+    );
+  }
+  game.refresh();
 }

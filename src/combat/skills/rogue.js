@@ -1,0 +1,81 @@
+// ============================================================
+// skills/rogue.js — приёмы Плута: 🗡️ Удар в спину и 💨 Отскок в тень.
+// ============================================================
+
+import { attackPipeline } from "./shared.js";
+import { heroHasUnique } from "../heroes.js";
+import { clearDeadAt } from "../grid.js";
+import { enemyTier } from "../enemies.js";
+import { heroCombatStats } from "../stats.js";
+import { onUnitEnterTile } from "../../battlefield.js";
+import { pickSmokeStepCol } from "../attacks.js";
+
+export function performBackstab(ctx) {
+  if (!ctx.targetEnemy) return { hit: false };
+  return attackPipeline(
+    ctx,
+    {
+      dmgMult: ctx.targetEnemy.hp < ctx.targetEnemy.maxHp ? 1.35 : 1.0,
+      critBonus: 0.2,
+      ignoreCover: true,
+      noCleave: true,
+    },
+    {
+      post(ctx, res, origGrid, chillTurns, weakenCharges) {
+        const { hero, c, skillId } = ctx;
+        if (res.killed && heroHasUnique(hero, "whisper_dagger")) {
+          hero.cds[skillId] = 0;
+          if ((hero.focus ?? 0) < (hero.maxFocus ?? 3)) {
+            hero.focus = (hero.focus ?? 0) + 1;
+            res.focusGained = (res.focusGained || 0) + 1;
+          }
+          c.log.push({
+            text: `🗡️ Шёпот последнего вздоха: откат «Удара в спину» и +1 ⚡!`,
+            cls: "cl-heal",
+          });
+        }
+      },
+    },
+  );
+}
+
+export function performSmokeStep(ctx) {
+  return attackPipeline(
+    ctx,
+    { dmgMult: 0.85, accBonus: 0.1, noCleave: true },
+    {
+      post(ctx, res, origGrid, chillTurns, weakenCharges) {
+        const { state, hero, c, targetEnemy } = ctx;
+        if (targetEnemy.hp > 0) {
+          targetEnemy.weakened = Math.max(
+            Number(targetEnemy.weakened) || 0,
+            weakenCharges,
+          );
+          c.log.push({
+            text: `💨 ${hero.name} бросает дым в ${targetEnemy.name} (−40% на ${weakenCharges} ат.)!`,
+            cls: "cl-hit",
+          });
+        }
+        if (hero.grid?.row === 0) {
+          const allHeroSide = [...state.party, ...(c.allies || [])];
+          const freeBackCol = pickSmokeStepCol(state, hero, allHeroSide);
+          if (freeBackCol !== undefined) {
+            clearDeadAt(allHeroSide, 1, freeBackCol, hero);
+            hero.grid = { row: 1, col: freeBackCol };
+            c.log.push({
+              text: `💨 ${hero.name} отскакивает в тыл!`,
+              cls: "cl-heal",
+            });
+            onUnitEnterTile(
+              state,
+              "hero",
+              hero,
+              enemyTier(state),
+              heroCombatStats(hero).hazardResist || 0,
+            );
+          }
+        }
+      },
+    },
+  );
+}

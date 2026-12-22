@@ -6,24 +6,18 @@
 
 import {
   newGameState,
-  serializeState,
-  deserializeState,
   addLog,
   welcomeLog,
   revealAround,
   cellAt,
   partyAlive,
   bossWakeTurn,
-  makeHero,
   AP_PER_TURN,
-  SAVE_KEY,
   gainXp,
 } from "./state.js";
 import {
-  TERRAINS,
   CONSUMABLES,
   NIGHT_FLAVOR,
-  BOSS_WARN_TURN,
   SKILLS,
   ZONES,
   MAX_ZONE,
@@ -31,19 +25,10 @@ import {
   BAL,
   CLASSES,
   HERO_NAMES,
-  SUPPORT_GEMS,
-  MAX_ACTIVE_CONTRACTS,
 } from "./data.js";
 import { rollSupportGem } from "./sockets.js";
 import { hexKey, hexNeighbors, hexDist } from "./hex.js";
-import {
-  getItem,
-  rollLootItem,
-  itemValue,
-  swapEquip,
-  cloneItemInstance,
-  canHeroEquip,
-} from "./loot.js";
+import { rollLootItem } from "./loot.js";
 import { GEMS, socketsForItem } from "./sockets.js";
 import {
   startCombat,
@@ -58,21 +43,16 @@ import {
   combatRewards,
   attemptFlee,
   pickAmbush,
-  dungeonGuardians,
   reviveDowned,
   currentZone,
-  canSocketSupport,
 } from "./combat.js";
 import {
   ensureTownContract,
-  acceptContract,
-  abandonContract,
   onCombatVictory,
   onDungeonCleared,
   onPoiUsed,
   onTownVisit,
   onTurnAdvance,
-  claimContract,
 } from "./contracts.js";
 import {
   pickArrivalEvent,
@@ -87,18 +67,14 @@ import { rollSkillCheck } from "./dice.js";
 import {
   createDungeonRun,
   resolveDungeonEntryRoll,
-  applyDungeonEntryOutcome,
-  getDungeonCombatSetup,
   calcDungeonRoomRewards,
   completeDungeonRun,
+  gameEnterDungeon,
+  gameContinueDungeonRoom,
+  gameRetreatDungeon,
+  gameUseDungeonSupply,
 } from "./dungeon.js";
 import { igniteAllBushes } from "./battlefield.js";
-import {
-  salvageItem,
-  upgradeItem,
-  transferAffix,
-  smeltSimpleGems,
-} from "./forge.js";
 import {
   spawnInitialPatrols,
   maybeRespawnPatrol,
@@ -114,6 +90,39 @@ import {
   getMovementCost,
   getWeatherCombatSnapshot,
 } from "./weather.js";
+import { persistSave, persistLoad, persistRestart } from "./persist.js";
+import {
+  canManageSupports,
+  inventorySocketSupport,
+  inventoryUnsocketSupport,
+  inventoryEquipFromStash,
+  inventoryToggleStashLock,
+  inventorySellStashItem,
+  inventoryDropStashItem,
+  inventoryHasForge,
+  inventorySalvageStashItem,
+  inventoryUpgradeHeroItem,
+  inventoryTransferAffixToHero,
+  inventorySocketGemToHero,
+  inventoryUnsocketGemFromHero,
+  inventorySmeltGems,
+  inventoryUseExploreItem,
+  inventorySpendFocusForAp,
+  inventoryUsePotion,
+} from "./inventory.js";
+import {
+  townBuyConsumable,
+  townBuyEquip,
+  townBuySupportGem,
+  townRest,
+  townHealerRevive,
+  townHealerMend,
+  townHireRecruit,
+  townAcceptContract,
+  townAbandonContract,
+  townClaimContract,
+  townLeave,
+} from "./town.js";
 import { sfx } from "./sfx.js";
 
 export class Game {
@@ -1173,691 +1182,148 @@ export class Game {
   }
 
   enterDungeon(mode = "check") {
-    const s = this.state;
-    const pe = s.pendingEvent;
-    if (
-      s.phase !== "event" ||
-      !pe ||
-      pe.kind !== "dungeon_entry" ||
-      !s.dungeonRun
-    )
-      return;
-    if (mode === "check" && !pe.result) return;
-    const res = applyDungeonEntryOutcome(s, mode);
-    s.pendingEvent = null;
-    if (!res.ok) {
-      s.dungeonRun = null;
-      s.phase = "over";
-      sfx.lose();
-      addLog(s, "💀 Отряд пал на пороге подземелья…", "bad");
-      this.refresh();
-      return;
-    }
-    const setup = getDungeonCombatSetup(s);
-    this.beginCombat(setup.enemyIds, setup.opts);
+    return gameEnterDungeon(this, mode);
   }
 
   continueDungeonRoom() {
-    const s = this.state;
-    const pe = s.pendingEvent;
-    if (
-      s.phase !== "event" ||
-      !pe ||
-      pe.kind !== "dungeon_between" ||
-      !s.dungeonRun
-    ) {
-      return;
-    }
-    s.pendingEvent = null;
-    const setup = getDungeonCombatSetup(s);
-    this.beginCombat(setup.enemyIds, setup.opts);
+    return gameContinueDungeonRoom(this);
   }
 
   retreatDungeon() {
-    const s = this.state;
-    s.dungeonRun = null;
-    s.pendingEvent = null;
-    s.phase = "explore";
-    addLog(s, "🚪 Отряд отступает из подземелья к выходу.", "system");
-    this.refresh();
+    return gameRetreatDungeon(this);
   }
 
   useDungeonSupply(heroId, itemId) {
-    const s = this.state;
-    const pe = s.pendingEvent;
-    if (s.phase !== "event" || !pe || pe.kind !== "dungeon_between") return;
-    const hero = s.party.find((h) => h.id === heroId && h.hp > 0);
-    const item = CONSUMABLES[itemId];
-    if (!hero || !item || !(s.bag[itemId] > 0)) return;
-    if (item.kind === "focus") {
-      if ((hero.focus ?? 0) >= (hero.maxFocus ?? 3)) return;
-      s.bag[itemId]--;
-      hero.focus = Math.min(hero.maxFocus ?? 3, (hero.focus ?? 0) + item.focus);
-      sfx.defend();
-      addLog(
-        s,
-        `💠 ${hero.name} использует кристалл фокуса (+${item.focus} ⚡).`,
-        "good",
-      );
-    } else if (item.kind === "heal") {
-      if (hero.hp >= hero.maxHp) return;
-      s.bag[itemId]--;
-      hero.hp = Math.min(hero.maxHp, hero.hp + item.heal);
-      sfx.heal();
-      addLog(
-        s,
-        `🧪 ${hero.name} выпивает ${item.name.toLowerCase()} (+${item.heal} ОЗ).`,
-        "good",
-      );
-    }
-    this.refresh();
+    return gameUseDungeonSupply(this, heroId, itemId);
   }
 
   // ---------- город ----------
+  // Вынесено в отдельный модуль
   buyConsumable(itemId) {
-    const s = this.state;
-    const item = CONSUMABLES[itemId];
-    if (s.phase !== "town" || !item || s.gold < item.price) return;
-    s.gold -= item.price;
-    sfx.gold();
-    s.bag[itemId] = (s.bag[itemId] || 0) + 1;
-    addLog(s, `🛒 Куплено: ${item.name} (−${item.price} золота).`, "gold");
-    this.refresh();
+    return townBuyConsumable(this, itemId);
   }
 
   buyEquip(shopIdx, heroId) {
-    const s = this.state;
-    const cell = s.map.cells.get(s.townKey);
-    const ref = cell && cell.shop ? cell.shop[shopIdx] : null;
-    const item = getItem(ref);
-    const hero = s.party.find((h) => h.id === heroId);
-    if (s.phase !== "town" || !item || !hero || s.gold < item.price) return;
-    if (!canHeroEquip(hero, item)) {
-      this.toast(`${hero.name} не может использовать это оружие.`);
-      return;
-    }
-    s.gold -= item.price;
-    cell.shop.splice(shopIdx, 1);
-    const oldRef = swapEquip(hero, ref);
-    if (oldRef) s.stash.push(oldRef);
-    sfx.gold();
-    addLog(
-      s,
-      `🛒 ${hero.name} приобретает ${item.emoji} ${item.name} (−${item.price} золота).`,
-      "gold",
-    );
-    this.refresh();
+    return townBuyEquip(this, shopIdx, heroId);
   }
 
   buySupportGem(shopIdx) {
-    const s = this.state;
-    const cell = s.map.cells.get(s.townKey);
-    const sgId = cell?.supportShop?.[shopIdx];
-    const sg = SUPPORT_GEMS[sgId];
-    if (s.phase !== "town" || !sg) return;
-    const price = 45 + (sg.minZone || 1) * 20;
-    if (s.gold < price) return;
-    s.gold -= price;
-    cell.supportShop.splice(shopIdx, 1);
-    s.supportGems = s.supportGems || [];
-    s.supportGems.push(sgId);
-    sfx.gold();
-    addLog(
-      s,
-      `🛒 Куплен камень поддержки: ${sg.emoji} ${sg.name} (−${price} золота).`,
-      "gold",
-    );
-    this.refresh();
+    return townBuySupportGem(this, shopIdx);
   }
 
   canManageSupports() {
-    const s = this.state;
-    return (
-      s.phase === "explore" ||
-      s.phase === "town" ||
-      (s.phase === "event" && s.pendingEvent?.kind === "dungeon_between")
-    );
+    return canManageSupports(this.state);
   }
 
   socketSupport(heroId, skillId, supportIdx) {
-    if (!this.canManageSupports()) return;
-    const s = this.state;
-    const hero = s.party.find((h) => h.id === heroId);
-    const sgId = s.supportGems?.[supportIdx];
-    if (!hero || !sgId || !canSocketSupport(hero, skillId, sgId)) return;
-    s.supportGems.splice(supportIdx, 1);
-    hero.supports = hero.supports || {};
-    hero.supports[skillId] = hero.supports[skillId] || [];
-    hero.supports[skillId].push(sgId);
-    const sg = SUPPORT_GEMS[sgId];
-    sfx.loot();
-    addLog(
-      s,
-      `💠 ${hero.name} вставляет поддержку «${sg.name}» в «${SKILLS[skillId].name}».`,
-      "epic",
-    );
-    this.refresh();
+    return inventorySocketSupport(this, heroId, skillId, supportIdx);
   }
 
   unsocketSupport(heroId, skillId, slotIdx) {
-    if (!this.canManageSupports()) return;
-    const s = this.state;
-    const hero = s.party.find((h) => h.id === heroId);
-    const list = hero?.supports?.[skillId];
-    if (!hero || !Array.isArray(list) || !list[slotIdx]) return;
-    const [sgId] = list.splice(slotIdx, 1);
-    s.supportGems = s.supportGems || [];
-    s.supportGems.push(sgId);
-    sfx.defend();
-    this.refresh();
+    return inventoryUnsocketSupport(this, heroId, skillId, slotIdx);
   }
 
   equipFromStash(stashIdx, heroId) {
-    const s = this.state;
-    if (s.phase !== "explore" && s.phase !== "town") return;
-    const ref = s.stash[stashIdx];
-    const item = getItem(ref);
-    const hero = s.party.find((h) => h.id === heroId);
-    if (!item || !hero) return;
-    if (!canHeroEquip(hero, item)) {
-      this.toast(`${hero.name} не может использовать это оружие.`);
-      return;
-    }
-    s.stash.splice(stashIdx, 1);
-    const oldRef = swapEquip(hero, ref);
-    if (oldRef) s.stash.splice(stashIdx, 0, oldRef);
-    addLog(s, `🎒 ${hero.name} надевает ${item.emoji} ${item.name}.`, "info");
-    this.refresh();
+    return inventoryEquipFromStash(this, stashIdx, heroId);
   }
 
   toggleStashLock(stashIdx) {
-    const s = this.state;
-    const ref = s.stash[stashIdx];
-    if (!ref) return null;
-    const item = typeof ref === "object" ? ref : cloneItemInstance(ref);
-    if (!item) return null;
-    item.locked = !item.locked;
-    s.stash[stashIdx] = item;
-    this.refresh();
-    return item.locked;
+    return inventoryToggleStashLock(this, stashIdx);
   }
 
   sellStashItem(stashIdx) {
-    const s = this.state;
-    if (s.phase !== "town") return;
-    const ref = s.stash[stashIdx];
-    const item = getItem(ref);
-    if (!item) return;
-    if (item.locked) {
-      this.toast("🔒 Предмет заблокирован — сначала снимите замок.");
-      return;
-    }
-    const price = itemValue(item);
-    s.stash.splice(stashIdx, 1);
-    s.gold += price;
-    sfx.gold();
-    addLog(
-      s,
-      `🪙 Продано: ${item.emoji} ${item.name} (+${price} золота).`,
-      "gold",
-    );
-    this.refresh();
+    return inventorySellStashItem(this, stashIdx);
   }
 
   dropStashItem(stashIdx) {
-    const s = this.state;
-    const ref = s.stash[stashIdx];
-    const item = getItem(ref);
-    if (!item) return;
-    if (item.locked) {
-      this.toast("🔒 Предмет заблокирован — сначала снимите замок.");
-      return;
-    }
-    s.stash.splice(stashIdx, 1);
-    this.toast(`Предмет «${item.name}» выброшен.`);
-    this.refresh();
+    return inventoryDropStashItem(this, stashIdx);
   }
 
   hasForge() {
-    const s = this.state;
-    const cell = s.map.cells.get(s.townKey);
-    return (
-      s.phase === "town" && !!cell && ZONES[cell.zone || 1]?.hasForge === true
-    );
+    return inventoryHasForge(this);
   }
 
   salvageStashItem(stashIdx) {
-    if (!this.hasForge()) return;
-    const res = salvageItem(this.state, stashIdx);
-    if (!res) return;
-    sfx.gold();
-    this.toast(`♻️ Получено +${res.gain} осколков`);
-    this.refresh();
+    return inventorySalvageStashItem(this, stashIdx);
   }
 
   upgradeHeroItem(heroId, slot) {
-    if (!this.hasForge()) return;
-    const hero = this.state.party.find((h) => h.id === heroId);
-    if (!hero) return;
-    const res = upgradeItem(this.state, hero, slot);
-    if (!res) return;
-    sfx.defend();
-    this.toast(`⚒️ Заточено: ${res.name}`);
-    this.refresh();
+    return inventoryUpgradeHeroItem(this, heroId, slot);
   }
 
   transferAffixToHero(heroId, slot, stashIdx, affixIdx) {
-    if (!this.hasForge()) return;
-    const hero = this.state.party.find((h) => h.id === heroId);
-    if (!hero) return;
-    const res = transferAffix(this.state, hero, slot, stashIdx, affixIdx);
-    if (!res) return;
-    sfx.lvlup();
-    this.toast(`✨ Аффикс перенесён на ${res.name}`);
-    this.refresh();
+    return inventoryTransferAffixToHero(this, heroId, slot, stashIdx, affixIdx);
   }
 
   socketGemToHero(heroId, slot, gemIdx) {
-    if (!this.hasForge()) return;
-    const s = this.state;
-    const hero = s.party.find((h) => h.id === heroId);
-    const gemId = s.gems?.[gemIdx];
-    const gem = GEMS[gemId];
-    if (!hero || !gem) return;
-    const ref = hero[slot];
-    const curItem = getItem(ref);
-    if (!curItem || ref === "none") return;
-    const maxS = socketsForItem(curItem);
-    const curGems = curItem.gems || [];
-    if (curGems.length >= maxS) return;
-
-    const next = cloneItemInstance(ref);
-    next.gems.push(gemId);
-    s.gems.splice(gemIdx, 1);
-    swapEquip(hero, next);
-
-    sfx.loot();
-    addLog(
-      s,
-      `💎 ${hero.name} вставляет ${gem.emoji} ${gem.name} в ${next.emoji} ${next.name}.`,
-      "epic",
-    );
-    this.toast(`💎 Инкрустировано: ${gem.name}`);
-    this.refresh();
+    return inventorySocketGemToHero(this, heroId, slot, gemIdx);
   }
 
   unsocketGemFromHero(heroId, slot, gemSlotIdx, keep = false) {
-    if (!this.hasForge()) return;
-    const s = this.state;
-    const hero = s.party.find((h) => h.id === heroId);
-    if (!hero) return;
-    const ref = hero[slot];
-    const curItem = getItem(ref);
-    const gemId = curItem?.gems?.[gemSlotIdx];
-    const gem = GEMS[gemId];
-    if (!curItem || !gem) return;
-
-    if (keep && !(s.bag.extractor > 0)) {
-      this.toast("Нужны 🔧 Клещи ювелира, чтобы вынуть камень целым!");
-      return;
-    }
-
-    const next = cloneItemInstance(ref);
-    next.gems.splice(gemSlotIdx, 1);
-    swapEquip(hero, next);
-
-    if (keep) {
-      s.bag.extractor--;
-      s.gems.push(gemId);
-      sfx.defend();
-      addLog(
-        s,
-        `🔧 Извлечён целый камень ${gem.emoji} ${gem.name} из ${next.name}.`,
-        "good",
-      );
-      this.toast(`🔧 Камень спасён: ${gem.name}`);
-    } else {
-      sfx.hit();
-      addLog(
-        s,
-        `💥 Камень ${gem.emoji} ${gem.name} раскололся при извлечении из ${next.name}.`,
-        "bad",
-      );
-      this.toast(`💥 Камень раскололся: ${gem.name}`);
-    }
-    this.refresh();
+    return inventoryUnsocketGemFromHero(this, heroId, slot, gemSlotIdx, keep);
   }
 
   smeltGems(indices) {
-    if (!this.hasForge()) return;
-    const cell = this.state.map.cells.get(this.state.townKey);
-    const res = smeltSimpleGems(this.state, indices, cell?.zone || 2);
-    if (!res) return;
-    const g = GEMS[res];
-    sfx.lvlup();
-    this.toast(`⚗️ Получен странный камень: ${g.emoji} ${g.name}!`);
-    this.refresh();
+    return inventorySmeltGems(this, indices);
   }
 
   useExploreItem(itemId) {
-    const s = this.state;
-    if (s.phase !== "explore" || !s.bag[itemId]) return;
-    const item = CONSUMABLES[itemId];
-    if (!item) return;
-    if (item.kind === "ap") {
-      s.bag[itemId]--;
-      s.ap += item.ap;
-      sfx.loot();
-      addLog(s, `⚡ Тоник бодрости: +${item.ap} ОД на этот ход.`, "good");
-      this.refresh();
-    } else if (item.kind === "vision") {
-      s.bag[itemId]--;
-      sfx.loot();
-      for (const c of s.map.cells.values()) {
-        if (hexDist(c.q, c.r, s.pos.q, s.pos.r) <= item.radius) c.seen = true;
-      }
-      addLog(
-        s,
-        `🦅 Свиток орла раскрывает окрестности на ${item.radius} гекса!`,
-        "good",
-      );
-      this.refresh();
-    } else if (item.kind === "camp") {
-      if (this.moving) return;
-      if (s.ap < 2) {
-        this.toast(
-          "⛺ Для разбивки лагеря нужно минимум 2 ОД — завершите ход.",
-        );
-        return;
-      }
-      const needCamp = s.party.some(
-        (h) =>
-          h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3) || h.injured,
-      );
-      if (!needCamp) {
-        this.toast("Отряд полон сил и Фокуса — лагерь не нужен.");
-        return;
-      }
-      s.bag[itemId]--;
-      let revived = 0;
-      for (const h of s.party) {
-        if (h.hp <= 0) {
-          h.hp = Math.max(1, Math.round(h.maxHp * 0.5));
-          revived++;
-        } else {
-          h.hp = Math.min(
-            h.maxHp,
-            h.hp + Math.max(2, Math.round(h.maxHp * 0.4)),
-          );
-        }
-        h.injured = false;
-        h.focus = Math.min(h.maxFocus ?? 3, (h.focus ?? 0) + 1);
-      }
-      sfx.heal();
-      addLog(
-        s,
-        `⛺ Отряд разбивает походный шатёр${revived ? ` (поднято: ${revived})` : ""}: ОЗ и +1 ⚡ восстановлены, ход завершён.`,
-        "good",
-      );
-      this.toast(
-        "⛺ Привал окончен: силы восстановлены, начинается новый ход.",
-      );
-      this.endTurn();
-    }
+    return inventoryUseExploreItem(this, itemId);
   }
 
   rest() {
-    const s = this.state;
-    const cost = 15;
-    if (s.phase !== "town" || s.gold < cost) return;
-    const living = s.party.filter((h) => h.hp > 0);
-    const hasDowned = s.party.some((h) => h.hp <= 0);
-    if (
-      living.every(
-        (h) => h.hp >= h.maxHp && h.focus >= h.maxFocus && !h.injured,
-      )
-    ) {
-      this.toast(
-        hasDowned
-          ? "Живые герои полны сил — павшего поднимет 🌿 Лекарь."
-          : "Живые герои уже полны сил и Фокуса.",
-      );
-      return;
-    }
-    s.gold -= cost;
-    for (const h of living) {
-      h.hp = h.maxHp;
-      h.focus = h.maxFocus;
-      h.injured = false;
-    }
-    sfx.heal();
-    addLog(
-      s,
-      `🛏️ Ночлег на постоялом дворе: ОЗ, Фокус и травмы живых героев сняты (−${cost} золота).`,
-      "good",
-    );
-    this.refresh();
+    return townRest(this);
   }
 
   healerRevive(heroId) {
-    const s = this.state;
-    const cost = 30;
-    const hero = s.party.find((h) => h.id === heroId && h.hp <= 0);
-    if (s.phase !== "town" || !hero || s.gold < cost) return;
-    s.gold -= cost;
-    hero.hp = hero.maxHp;
-    hero.injured = false;
-    sfx.heal();
-    addLog(
-      s,
-      `🌿 Лекарь приводит в чувство ${hero.name}: ${hero.hp}/${hero.maxHp} ОЗ (−${cost} золота).`,
-      "good",
-    );
-    this.toast(`🌿 ${hero.name} снова в строю!`);
-    this.refresh();
+    return townHealerRevive(this, heroId);
   }
 
   healerMend(heroId) {
-    const s = this.state;
-    const cost = 12;
-    const hero = s.party.find(
-      (h) => h.id === heroId && h.hp > 0 && (h.hp < h.maxHp || h.injured),
-    );
-    if (s.phase !== "town" || !hero || s.gold < cost) return;
-    const hadInjury = !!hero.injured;
-    s.gold -= cost;
-    hero.hp = hero.maxHp;
-    hero.injured = false;
-    sfx.heal();
-    addLog(
-      s,
-      `🩹 Лекарь перевязывает раны ${hero.name}: полные ОЗ${hadInjury ? ", травма снята" : ""} (−${cost} золота).`,
-      "good",
-    );
-    this.refresh();
+    return townHealerMend(this, heroId);
   }
 
   hireRecruit(recruitIdx) {
-    const s = this.state;
-    if (s.phase !== "town" || !s.townKey || s.party.length >= 3) return;
-    const cell = s.map.cells.get(s.townKey);
-    const rec = cell?.recruits?.[recruitIdx];
-    if (!rec || s.gold < rec.cost) return;
-    if (s.party.some((h) => h.classId === rec.classId)) {
-      this.toast("Герой этого класса уже в отряде.");
-      return;
-    }
-
-    let maxIdx = -1;
-    for (const h of s.party) {
-      const m = typeof h.id === "string" ? h.id.match(/^h(\d+)$/) : null;
-      if (m) maxIdx = Math.max(maxIdx, Number(m[1]));
-    }
-    const hero = makeHero(rec.classId, s.rng, maxIdx + 1, rec.level, rec.name);
-    s.gold -= rec.cost;
-    cell.recruits.splice(recruitIdx, 1);
-    s.party.push(hero);
-
-    sfx.lvlup();
-    addLog(
-      s,
-      `🍺 К отряду присоединяется ${hero.emoji} ${hero.name} (${CLASSES[rec.classId].name}, ур. ${hero.level}) (−${rec.cost}🪙).`,
-      "epic",
-    );
-    this.toast(`🍺 ${hero.name} вступает в отряд!`);
-    this.refresh();
+    return townHireRecruit(this, recruitIdx);
   }
 
   acceptTownContract() {
-    const s = this.state;
-    if (s.phase !== "town" || !s.townKey) return;
-    if ((s.contracts || []).length >= MAX_ACTIVE_CONTRACTS) {
-      this.toast(
-        `Нельзя взять больше ${MAX_ACTIVE_CONTRACTS} поручений одновременно.`,
-      );
-      return;
-    }
-    const ct = acceptContract(s, s.townKey);
-    if (!ct) {
-      this.toast("Цель поручения уже зачищена — список обновлён.");
-      this.refresh();
-      return;
-    }
-    sfx.loot();
-    this.toast(`📜 Принято: ${ct.title}`);
-    this.refresh();
+    return townAcceptContract(this);
   }
 
   abandonActiveContract(contractId) {
-    const removed = abandonContract(this.state, contractId);
-    if (!removed) return;
-    this.toast(`Поручение «${removed.title}» отменено.`);
-    this.refresh();
+    return townAbandonContract(this, contractId);
   }
 
   claimTownContract(contractId, pickIdx) {
-    const s = this.state;
-    if (s.phase !== "town" || !s.townKey) return;
-    const res = claimContract(s, contractId, pickIdx, s.townKey);
-    if (!res) return;
-    sfx.win();
-    this.toast(`🏆 Награда получена: ${res.pickText}`);
-    this.refresh();
+    return townClaimContract(this, contractId, pickIdx);
   }
 
   leaveTown() {
-    const s = this.state;
-    if (s.phase !== "town") return;
-    s.phase = "explore";
-    s.townKey = null;
-    this.refresh();
+    return townLeave(this);
   }
 
   // ---------- сумка вне боя ----------
+
   spendFocusForAp(heroId) {
-    const s = this.state;
-    if (s.phase !== "explore" || this.moving) return;
-    const hero = s.party.find((h) => h.id === heroId && h.hp > 0);
-    if (!hero || hero.focus <= 0) return;
-    hero.focus--;
-    s.ap += 1;
-    sfx.loot();
-    addLog(s, `⚡ ${hero.name} тратит 1 Фокус: +1 ОД на этот ход.`, "good");
-    this.refresh();
+    return inventorySpendFocusForAp(this, heroId);
   }
 
   usePotion(heroId, itemId) {
-    const s = this.state;
-    if (s.phase !== "explore") return;
-    const hero = s.party.find((h) => h.id === heroId);
-    const item = CONSUMABLES[itemId];
-    if (!hero || !item || !s.bag[itemId]) return;
-    if (hero.hp <= 0) {
-      this.toast("Герой без сознания — его поднимут после ближайшей победы.");
-      return;
-    }
-    if (item.kind === "focus") {
-      if (hero.focus >= hero.maxFocus) {
-        this.toast(`У ${hero.name} уже полный Фокус.`);
-        return;
-      }
-      s.bag[itemId]--;
-      hero.focus = Math.min(hero.maxFocus, hero.focus + item.focus);
-      sfx.defend();
-      addLog(
-        s,
-        `💠 ${hero.name} использует кристалл фокуса: +${item.focus} ⚡.`,
-        "good",
-      );
-      this.refresh();
-      return;
-    }
-    if (hero.hp >= hero.maxHp) {
-      this.toast(`${hero.name} уже полон сил.`);
-      return;
-    }
-    s.bag[itemId]--;
-    hero.hp = Math.min(hero.maxHp, hero.hp + item.heal);
-    sfx.heal();
-    addLog(
-      s,
-      `🧪 ${hero.name} выпивает ${item.name.toLowerCase()}: +${item.heal} ОЗ.`,
-      "good",
-    );
-    this.refresh();
+    return inventoryUsePotion(this, heroId, itemId);
   }
 
   // ---------- сохранение / новая игра ----------
+  // Вынесено в отдельный модуль
   save() {
-    const s = this.state;
-    if (s.phase !== "explore") {
-      this.toast("Сохраняться можно только во время путешествия.");
-      return;
-    }
-    try {
-      localStorage.setItem(SAVE_KEY, serializeState(s));
-      this.toast("💾 Поход сохранён.");
-    } catch (e) {
-      this.toast("Не удалось сохранить поход (хранилище недоступно).");
-    }
+    return persistSave(this);
   }
 
   load() {
-    let json = null;
-    try {
-      json = localStorage.getItem(SAVE_KEY);
-    } catch (e) {
-      /* ignore */
-    }
-    if (!json) {
-      this.toast("Сохранений пока нет.");
-      return;
-    }
-    try {
-      const state = deserializeState(json);
-      this.clearTimers();
-      this.state = state;
-      if (!Array.isArray(JSON.parse(json).patrols)) spawnInitialPatrols(state);
-      addLog(state, "📂 Поход продолжается из сохранения.", "system");
-      if (this.view) this.view.afterStateSwap();
-      this.refresh();
-    } catch (e) {
-      this.toast(
-        e?.message === "outdated_save"
-          ? "Сохранение от старой версии игры — начните новый поход."
-          : "Сохранение повреждено.",
-      );
-    }
+    return persistLoad(this);
   }
 
   restart(seed, partyClasses) {
-    this.clearTimers();
-    this.state = newGameState(seed, partyClasses);
-    spawnInitialPatrols(this.state);
-    welcomeLog(this.state);
-    if (this.view) this.view.afterStateSwap();
-    const startCell = cellAt(this.state, this.state.pos.q, this.state.pos.r);
-    if (startCell?.poi === "town") this.handleArrival(startCell);
-    this.refresh();
+    return persistRestart(this, seed, partyClasses);
   }
 }
