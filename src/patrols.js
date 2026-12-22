@@ -9,6 +9,7 @@
 
 import {
   ENEMIES,
+  TERRAINS,
   ZONES,
   ZONE_IDS,
   MAX_ZONE,
@@ -114,7 +115,7 @@ export function patrolAt(state, q, r) {
 function isPassableForPatrol(cell) {
   return (
     !!cell &&
-    cell.terrain !== "water" &&
+    Number.isFinite(TERRAINS[cell.terrain]?.cost) &&
     cell.poi !== "town" &&
     cell.poi !== "boss"
   );

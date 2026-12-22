@@ -40,6 +40,7 @@ import {
   ZONES,
   BATTLE_PALETTES,
   ENEMIES,
+  WEAPON_FAMILIES,
 } from "./data.js";
 import { isSupportCompatible } from "./sockets.js";
 import {
@@ -258,6 +259,7 @@ export function createView(game) {
       `<span class="spent">${"◇".repeat(Math.max(0, AP_PER_TURN - s.ap))}</span>`;
     els.endTurn.disabled = s.phase !== "explore" || game.moving;
 
+    document.body.classList.toggle("in-battle", s.phase === "combat");
     renderParty(s);
     renderBag(s);
     renderContracts(s);
@@ -376,8 +378,8 @@ export function createView(game) {
         const cs = heroCombatStats(h);
         const minD = Math.max(1, cs.dmg[0] + cs.bonus);
         const maxD = Math.max(1, cs.dmg[1] + cs.bonus);
-        const injTag = h.injured
-          ? `<span class="injury-tag" title="Травма: −1 к урону и −10% к точности. Снимается ночлегом, у Лекаря или в шатре.">🩹 Травма</span>`
+        const injBadge = h.injured
+          ? `<span class="injury-tag" data-party-tip="injury:${h.id}">🩹</span>`
           : "";
         const combatMini = `<div class="hero-combat-mini">
           <span title="Базовый урон оружием">⚔️ ${minD}–${maxD}</span>
@@ -385,15 +387,41 @@ export function createView(game) {
           <span title="Точность">🎯 ${Math.round(cs.acc * 100)}%</span>
           <span title="Уклонение">💨 ${Math.round(cs.eva * 100)}%</span>
           <span title="Шанс крита">💥 ${Math.round(cs.crit * 100)}%</span>
-          ${injTag}
         </div>`;
-        const w = getItem(h.weapon),
-          a = getItem(h.armor),
-          t = getItem(h.trinket);
-        const chip = (it, emptyTxt) =>
-          it
-            ? `<span class="chip rarity-${it.rarity || "common"}" title="${esc(itemDesc(it))}">${it.emoji} ${esc(it.name)}</span>`
-            : `<span class="chip">${emptyTxt}</span>`;
+        const equipSlot = (slot, emptyIco, emptyLabel) => {
+          const it = getItem(h[slot]);
+          if (!it) {
+            return `<div class="equip-slot empty" data-party-tip="equip:${h.id}:${slot}">
+              <div class="es-top"><span class="es-left"><span class="es-ico">${emptyIco}</span></span></div>
+              <span class="es-name">${emptyLabel}</span>
+            </div>`;
+          }
+          const rm = RARITIES[it.rarity || "common"];
+          const sc = socketsForItem(it);
+          const gems = it.gems || [];
+          const dots =
+            sc > 0
+              ? `<span class="es-dots">${Array.from({ length: sc }, (_, i) => {
+                  const g = gems[i] ? GEMS[gems[i]] : null;
+                  return `<i class="es-dot${g ? ` filled${g.kind === "weird" ? " weird" : ""}` : ""}"></i>`;
+                }).join("")}</span>`
+              : "";
+          const star =
+            it.rarity === "legendary" ? `<span class="es-star">★</span>` : "";
+          const upg =
+            it.upgrade > 0 ? `<span class="es-upg">+${it.upgrade}</span>` : "";
+          const shortLabel =
+            it.slot === "weapon" && it.family && WEAPON_FAMILIES[it.family]
+              ? WEAPON_FAMILIES[it.family].label
+              : slotLabel(slot);
+          return `<div class="equip-slot rarity-${it.rarity || "common"}" data-party-tip="equip:${h.id}:${slot}">
+            <div class="es-top">
+              <span class="es-left"><span class="es-ico">${it.emoji}</span>${star}${upg}</span>
+              ${dots}
+            </div>
+            <span class="es-name" style="color:${rm.color}">${esc(shortLabel)}</span>
+          </div>`;
+        };
         const maxSup = supportSlotsForHero(h);
         const canEditSup =
           s.phase === "explore" ||
@@ -406,14 +434,11 @@ export function createView(game) {
             const pips = Array.from({ length: maxSup }, (_, i) => {
               const sg = sups[i] ? SUPPORT_GEMS[sups[i]] : null;
               return sg
-                ? `<span class="sup-pip filled" title="${esc(`${sg.name}: ${sg.desc}`)}">${sg.emoji}</span>`
+                ? `<span class="sup-pip filled">${sg.emoji}</span>`
                 : `<span class="sup-pip empty">◇</span>`;
             }).join("");
-            const supDesc = sups.length
-              ? `\nПоддержка: ${sups.map((id) => SUPPORT_GEMS[id].name).join(", ")}`
-              : "";
-            return `<button class="skill-chip" data-action="open-supports" data-hero="${h.id}" data-skill="${sid}" ${canEditSup ? "" : "disabled"} title="${esc(`${sk.name}: ${sk.desc}${supDesc}\n(Клик — настроить камни поддержки)`)}">
-              <span>${sk.emoji} ${esc(sk.name)}</span>
+            return `<button class="skill-chip" data-action="open-supports" data-hero="${h.id}" data-skill="${sid}" data-party-tip="skill:${h.id}:${sid}" ${canEditSup ? "" : "disabled"}>
+              <span class="sk-name">${sk.emoji} ${esc(sk.name)}</span>
               <span class="sup-pips">${pips}</span>
             </button>`;
           })
@@ -421,13 +446,25 @@ export function createView(game) {
         return `<div class="hero-card${active ? " active-turn" : ""}${down ? " downed" : ""}">
         <div class="hero-head">
           <div class="hero-portrait">${h.emoji}</div>
-          <div><div class="hero-name">${esc(h.name)}</div><div class="hero-class">${cls.name}</div></div>
-          <div class="hero-lvl">ур. ${h.level}</div>
+          <div class="hero-head-info">
+            <div class="hero-name">${esc(h.name)}</div>
+            <div class="hero-class">${cls.name}</div>
+          </div>
+          <div class="hero-head-right">
+            ${injBadge}
+            <div class="hero-lvl">ур. ${h.level}</div>
+          </div>
         </div>
-        <div class="bar-label"><span>ОЗ</span><span>${h.hp}/${h.maxHp}</span></div>
-        <div class="bar hp"><i style="width:${hpPct}%"></i></div>
-        <div class="bar-label"><span>Опыт</span><span>${h.xp}/${xpNext(h.level)}</span></div>
-        <div class="bar xp"><i style="width:${xpPct}%"></i></div>
+        <div class="hero-bars">
+          <div>
+            <div class="bar-label"><span>ОЗ</span><span>${h.hp}/${h.maxHp}</span></div>
+            <div class="bar hp"><i style="width:${hpPct}%"></i></div>
+          </div>
+          <div>
+            <div class="bar-label"><span>Опыт</span><span>${h.xp}/${xpNext(h.level)}</span></div>
+            <div class="bar xp"><i style="width:${xpPct}%"></i></div>
+          </div>
+        </div>
         <div class="focus-row">
           <span class="focus-lbl">Фокус</span>
           <span class="focus-pips" title="Фокус: тратится в бою, событиях и на +1 ОД">${focusPips}</span>
@@ -436,9 +473,9 @@ export function createView(game) {
         <div class="hero-stats">${stats}</div>
         ${combatMini}
         <div class="hero-equip">
-          ${chip(w, "✊ без оружия")}
-          ${chip(a, "👕 без доспеха")}
-          ${chip(t, "💍 нет реликвии")}
+          ${equipSlot("weapon", "✊", "Оружие")}
+          ${equipSlot("armor", "👕", "Доспех")}
+          ${equipSlot("trinket", "💍", "Реликвия")}
         </div>
         <div class="hero-skills">${skillRow}</div>
         ${down ? '<div class="downed-tag">без сознания</div>' : ""}
@@ -1153,8 +1190,9 @@ export function createView(game) {
         );
       }
       if (e.weakened) {
+        const wN = Number(e.weakened) > 1 ? ` ×${e.weakened}` : "";
         badges.push(
-          '<span class="bu-badge weak" title="Стужа/трясина: −40% урона следующей атаки">❄️−40%</span>',
+          `<span class="bu-badge weak" title="Стужа/трясина: −40% урона следующей атаки${wN ? ` (осталось атак: ${e.weakened})` : ""}">❄️−40%${wN}</span>`,
         );
       }
       el.querySelector(".bu-badges").innerHTML = badges.join("");
@@ -2065,7 +2103,7 @@ export function createView(game) {
       const bombs = s.bag.bomb || 0;
       const delayTxt = s.bossEmpowered
         ? "ослабит Лича на −15% ОЗ"
-        : `отложит Лича на +${run.zone >= 2 ? 5 : 4} х.`;
+        : `отсрочит усиление Лича на +${run.zone >= 2 ? 5 : 4} х.`;
       const threatDrop = 5 + Math.min(2, (run.zone || 1) - 1);
 
       return `<div class="modal-title">💀 ${esc(th.title)} (Зона ${run.zone})</div>
@@ -3572,11 +3610,12 @@ export function createView(game) {
         name: "Неизвестная земля",
         cost: 1,
       };
+      const passable = Number.isFinite(t.cost);
       const reach = game.getReachable().get(key);
       const parts = [
         `<div class="tip-title">${cell.poi ? POI_META[cell.poi].emoji + " " + (cell.name || POI_META[cell.poi].name) : t.name}</div>`,
       ];
-      if (cell.terrain !== "water") {
+      if (passable) {
         const zc = ZONES[cell.zone || 1];
         if (zc?.tip)
           parts.push(
@@ -3618,14 +3657,18 @@ export function createView(game) {
           `<div class="tip-patrol ${mood}"><b>${patrol.emoji} ${esc(patrol.name)}</b> (${patrol.enemies.length} вр.)<br>${moodText}<br><span class="tip-patrol-rew">${rewText}</span></div>`,
         );
       }
-      if (cell.terrain !== "water") {
+      if (passable) {
         const moveCost = getMovementCost(s, cell);
         const wDelta = moveCost - t.cost;
         const wNote = wDelta > 0 ? ` (🌧️ +${wDelta})` : "";
         parts.push(
           `<div class="tip-sub">${t.name} · цена: ${moveCost} ОД${wNote}${reach ? ` · дойти за ${reach.cost} ОД` : ""}</div>`,
         );
-      } else parts.push(`<div class="tip-sub">Непроходимо</div>`);
+      } else {
+        parts.push(
+          `<div class="tip-sub">${cell.terrain === "water" ? "Непроходимо" : `${t.name} · непроходимо`}</div>`,
+        );
+      }
       html = parts.join("");
     }
     els.tip.innerHTML = html;
@@ -3688,6 +3731,137 @@ export function createView(game) {
     hideModal();
     if (view.renderer) view.renderer.centerOnParty();
   }
+
+  function positionShopTip(clientX, clientY) {
+    els.shopTip.classList.remove("hidden");
+    const r = els.shopTip.getBoundingClientRect();
+    let x = clientX + 18;
+    let y = clientY + 14;
+    if (x + r.width > window.innerWidth - 10) x = clientX - r.width - 14;
+    if (y + r.height > window.innerHeight - 10)
+      y = window.innerHeight - r.height - 10;
+    els.shopTip.style.left = Math.max(8, x) + "px";
+    els.shopTip.style.top = Math.max(8, y) + "px";
+  }
+
+  function showPartyTip(node, clientX, clientY) {
+    const key = node.dataset.partyTip;
+    if (!key || !els.shopTip) {
+      hideShopTip();
+      return;
+    }
+    const s = game.state;
+    const tipId = "party:" + key;
+    if (lastTipKey !== tipId) {
+      const [kind, heroId, arg] = key.split(":");
+      const hero = s.party.find((h) => h.id === heroId);
+      if (!hero) {
+        hideShopTip();
+        return;
+      }
+      lastTipKey = tipId;
+      if (kind === "equip") {
+        const it = getItem(hero[arg]);
+        if (!it) {
+          els.shopTip.innerHTML = `<div class="st-head">
+            <span class="st-emoji">${arg === "weapon" ? "✊" : arg === "armor" ? "👕" : "💍"}</span>
+            <div>
+              <div class="st-name">${slotLabel(arg)}</div>
+              <div class="st-sub">${esc(hero.name)} · слот пуст</div>
+            </div>
+          </div>`;
+        } else {
+          const rMeta = RARITIES[it.rarity || "common"];
+          const sc = socketsForItem(it);
+          const gems = it.gems || [];
+          const sockHtml =
+            sc > 0
+              ? `<div class="st-list" style="margin-top:6px">${Array.from(
+                  { length: sc },
+                  (_, i) => {
+                    const gid = gems[i];
+                    const g = gid ? GEMS[gid] : null;
+                    if (!g) {
+                      return `<div class="cmp-row"><div class="st-sub">◇ Пустое гнездо (вставка в Кузнице)</div></div>`;
+                    }
+                    const gDesc = itemDesc(
+                      { ...gemBonusForSlot(gid, it.slot) },
+                      false,
+                    );
+                    return `<div class="cmp-row">
+                      <div class="cmp-hero"><span>${g.emoji} <b>${esc(g.name)}</b>${g.kind === "weird" ? ` <span class="gem-tag">Странный</span>` : ""}</span></div>
+                      <div class="st-sub">${esc(gDesc)}</div>
+                    </div>`;
+                  },
+                ).join("")}</div>`
+              : "";
+          els.shopTip.innerHTML = `<div class="st-head">
+              <span class="st-emoji">${it.emoji}</span>
+              <div>
+                <div class="st-name" style="color:${rMeta.color}">${esc(it.name)}</div>
+                <div class="st-sub">${rMeta.name} · ${slotTag(it)}</div>
+              </div>
+            </div>
+            <div class="st-sub" style="color:var(--ink)">${esc(itemDesc(it, false))}</div>
+            ${sockHtml}`;
+        }
+      } else if (kind === "skill") {
+        const sk = SKILLS[arg];
+        if (!sk) {
+          hideShopTip();
+          return;
+        }
+        const sups = getSkillSupports(hero, arg);
+        const maxSup = supportSlotsForHero(hero);
+        const canEdit =
+          s.phase === "explore" ||
+          s.phase === "town" ||
+          (s.phase === "event" && s.pendingEvent?.kind === "dungeon_between");
+        const supRows = sups.length
+          ? `<div class="st-list" style="margin-top:6px">${sups
+              .map((id) => {
+                const sg = SUPPORT_GEMS[id];
+                return `<div class="cmp-row">
+                  <div class="cmp-hero"><span>${sg.emoji} <b>${esc(sg.name)}</b></span></div>
+                  <div class="st-sub">${esc(sg.desc)}</div>
+                </div>`;
+              })
+              .join("")}</div>`
+          : "";
+        els.shopTip.innerHTML = `<div class="st-head">
+            <span class="st-emoji">${sk.emoji}</span>
+            <div>
+              <div class="st-name">${esc(sk.name)}</div>
+              <div class="st-sub">Перезарядка: ${sk.cd} х. · Поддержка: ${sups.length}/${maxSup}</div>
+            </div>
+          </div>
+          <div class="st-sub" style="color:var(--ink)">${esc(sk.desc)}</div>
+          ${supRows}
+          ${canEdit ? `<div class="st-sub" style="margin-top:6px;color:var(--gold-bright)">Кликните, чтобы настроить камни поддержки</div>` : ""}`;
+      } else if (kind === "injury") {
+        els.shopTip.innerHTML = `<div class="st-head">
+            <span class="st-emoji">🩹</span>
+            <div>
+              <div class="st-name" style="color:#ff9c94">Травма (${esc(hero.name)})</div>
+              <div class="st-sub">−1 к урону и −10% к точности</div>
+            </div>
+          </div>
+          <div class="st-sub">Снимается ночлегом в городе, перевязкой у 🌿 Лекаря или ⛺ Походным шатром.</div>`;
+      }
+    }
+    positionShopTip(clientX, clientY);
+  }
+
+  els.party.addEventListener("mousemove", (e) => {
+    if (!els.modalRoot.classList.contains("hidden") || localModal) return;
+    const node = e.target.closest("[data-party-tip]");
+    if (!node) {
+      hideShopTip();
+      return;
+    }
+    showPartyTip(node, e.clientX, e.clientY);
+  });
+  els.party.addEventListener("mouseleave", hideShopTip);
 
   els.modalBox.addEventListener("mousemove", (e) => {
     if (game.state.phase !== "town" || localModal) {

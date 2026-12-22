@@ -70,6 +70,7 @@ export const ZONES = {
       forest: "autumn_forest",
       mountain: "autumn_mountain",
       swamp: "autumn_swamp",
+      peaks: "autumn_peaks",
     },
     poiTerrain: "autumn_plains",
     pools: {
@@ -149,6 +150,7 @@ export const ZONES = {
       forest: "deadwood",
       mountain: "obsidian",
       swamp: "blight",
+      peaks: "obsidian_peaks",
     },
     poiTerrain: "ash",
     pools: {
@@ -234,6 +236,7 @@ export const ZONES = {
       forest: "snow_forest",
       mountain: "snow_mountain",
       swamp: "frozen_lake",
+      peaks: "snow_peaks",
     },
     poiTerrain: "snow_plains",
     pools: {

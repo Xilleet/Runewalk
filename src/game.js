@@ -174,8 +174,9 @@ export class Game {
       const [q, r] = k.split(",").map(Number);
       for (const [nq, nr] of hexNeighbors(q, r)) {
         const cell = cellAt(s, nq, nr);
-        if (!cell || cell.terrain === "water") continue;
-        const nd = d + getMovementCost(s, cell);
+        const stepCost = getMovementCost(s, cell);
+        if (!Number.isFinite(stepCost)) continue;
+        const nd = d + stepCost;
         if (nd > s.ap) continue;
         const nk = hexKey(nq, nr);
         if (nd < (dist.get(nk) ?? Infinity)) {
@@ -225,8 +226,15 @@ export class Game {
     const path = this.pathTo(q, r);
     if (!path) {
       const cell = cellAt(s, q, r);
-      if (cell && cell.terrain === "water") this.toast("Вода непроходима.");
-      else if (cell) this.toast("Не хватает очков движения — завершите ход.");
+      if (cell && !Number.isFinite(getMovementCost(s, cell))) {
+        this.toast(
+          cell.terrain === "water"
+            ? "Вода непроходима."
+            : "Высокие пики неприступны — ищите обход или перевал.",
+        );
+      } else if (cell) {
+        this.toast("Не хватает очков движения — завершите ход.");
+      }
       return;
     }
     this.moving = true;
@@ -478,9 +486,7 @@ export class Game {
     if (!act || act.kind !== "hero" || (!act.ref.stunned && !act.ref.frozen))
       return;
     const wasFrozen = !!act.ref.frozen;
-    act.ref.stunned = false;
-    act.ref.frozen = false;
-    if (wasFrozen) act.ref.chilled = 0;
+    s.combat.pendingSkipClear = { unit: act.ref, wasFrozen };
     s.combat.log.push({
       text: wasFrozen
         ? `🧊 ${act.ref.name} скован льдом и пропускает ход!`
@@ -770,6 +776,14 @@ export class Game {
 
   postAction() {
     const s = this.state;
+    const skip = s.combat?.pendingSkipClear;
+    if (skip) {
+      s.combat.pendingSkipClear = null;
+      skip.unit.stunned = false;
+      skip.unit.frozen = false;
+      if (skip.wasFrozen) skip.unit.chilled = 0;
+      if (skip.unit.intent) skip.unit.intent = { type: "done" };
+    }
     let end = checkCombatEnd(s);
     if (end) {
       this.finishCombat(end);
@@ -797,9 +811,7 @@ export class Game {
       return;
     }
     if (act.ref.frozen) {
-      act.ref.frozen = false;
-      act.ref.chilled = 0;
-      act.ref.intent = { type: "done" };
+      s.combat.pendingSkipClear = { unit: act.ref, wasFrozen: true };
       s.combat.log.push({
         text: `🧊 ${act.ref.name} скован льдом и пропускает ход!`,
         cls: "cl-miss",
@@ -814,14 +826,14 @@ export class Game {
       return;
     }
     if (act.ref.stunned) {
-      act.ref.stunned = false;
-      act.ref.intent = { type: "done" };
+      s.combat.pendingSkipClear = { unit: act.ref, wasFrozen: false };
       s.combat.log.push({
         text: `💫 ${act.ref.name} оглушён и пропускает ход!`,
         cls: "cl-miss",
       });
       s.combat.busy = true;
       this.refresh();
+      this.fx({ type: "hero_stun", t: act.ref.uid });
       this.bDelay(() => {
         if (s.combat) s.combat.busy = false;
         this.postAction();
@@ -888,9 +900,7 @@ export class Game {
     }
     if (act.ref.frozen || act.ref.stunned) {
       const wasFrozen = !!act.ref.frozen;
-      act.ref.stunned = false;
-      act.ref.frozen = false;
-      if (wasFrozen) act.ref.chilled = 0;
+      s.combat.pendingSkipClear = { unit: act.ref, wasFrozen };
       s.combat.log.push({
         text: wasFrozen
           ? `🧊 ${act.ref.name} скован льдом и пропускает ход!`
@@ -1846,6 +1856,8 @@ export class Game {
     spawnInitialPatrols(this.state);
     welcomeLog(this.state);
     if (this.view) this.view.afterStateSwap();
+    const startCell = cellAt(this.state, this.state.pos.q, this.state.pos.r);
+    if (startCell?.poi === "town") this.handleArrival(startCell);
     this.refresh();
   }
 }

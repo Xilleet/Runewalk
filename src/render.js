@@ -106,6 +106,14 @@ const TERRAIN_DECOR = {
     r.drawSnowPine(sp.x + rs * 0.3, sp.y + rs * 0.24, rs * 0.68);
   },
   snow_mountain: (r, _ctx, sp, rs, j) => r.drawIcePeak(sp, rs, j),
+  peaks: (r, _ctx, sp, rs, j) =>
+    r.drawHighPeak(sp, rs, j, "#5c5952", "#d6d9dc"),
+  autumn_peaks: (r, _ctx, sp, rs, j) =>
+    r.drawHighPeak(sp, rs, j, "#593b2f", "#ccb193"),
+  obsidian_peaks: (r, _ctx, sp, rs, j) =>
+    r.drawHighPeak(sp, rs, j, "#252030", "#7c477f"),
+  snow_peaks: (r, _ctx, sp, rs, j) =>
+    r.drawHighPeak(sp, rs, j, "#475c73", "#e8f3fc"),
   frozen_lake: (r, ctx, sp, rs) => {
     ctx.strokeStyle = "rgba(220, 240, 255, 0.38)";
     ctx.lineWidth = Math.max(1, 1.1 * r.zoom);
@@ -205,9 +213,14 @@ export class MapRenderer {
   centerOnParty() {
     const p = this.game.state.pos;
     const px = hexToPixel(p.q, p.r, this.size);
+    const ground = this.game.state.map.cells.get(hexKey(p.q, p.r));
     this.camera.x = px.x;
     this.camera.y = px.y;
-    this.partyAnim = { x: px.x, y: px.y };
+    this.partyAnim = {
+      x: px.x,
+      y: px.y,
+      z: ground ? this.tileElev(ground) : 9,
+    };
     this.hoverKey = null;
     this.lifts.clear();
     this.patrolAnims.clear();
@@ -410,11 +423,16 @@ export class MapRenderer {
       this.lifts.set(k, cur + (target - cur) * 0.18);
     }
 
-    // плавное движение фишки
+    // плавное движение фишки по плоскости и по высоте тайлов
     const target = hexToPixel(s.pos.q, s.pos.r, this.size);
-    if (!this.partyAnim) this.partyAnim = { x: target.x, y: target.y };
+    const targetCell = s.map.cells.get(hexKey(s.pos.q, s.pos.r));
+    const targetZ = targetCell ? this.tileElev(targetCell) : 9;
+    if (!this.partyAnim) {
+      this.partyAnim = { x: target.x, y: target.y, z: targetZ };
+    }
     this.partyAnim.x += (target.x - this.partyAnim.x) * 0.25;
     this.partyAnim.y += (target.y - this.partyAnim.y) * 0.25;
+    this.partyAnim.z += (targetZ - (this.partyAnim.z ?? targetZ)) * 0.22;
 
     // painter's algorithm: фишка рисуется между «своим» тайлом и передними
     let pawnDrawn = false;
@@ -1011,11 +1029,44 @@ export class MapRenderer {
     ctx.fill();
   }
 
+  drawHighPeak(sp, rs, jitter, bodyColor, capColor) {
+    const ctx = this.ctx;
+    const px = sp.x + (jitter - 0.5) * rs * 0.16;
+    const h = rs * 1.38;
+    // Задний отрог
+    ctx.beginPath();
+    ctx.moveTo(px + rs * 0.24, sp.y - h * 0.72);
+    ctx.lineTo(px + rs * 0.58, sp.y + rs * 0.16);
+    ctx.lineTo(px - rs * 0.1, sp.y + rs * 0.16);
+    ctx.closePath();
+    ctx.fillStyle = shadeColor(bodyColor, 0.78);
+    ctx.fill();
+    // Главный острый пик
+    ctx.beginPath();
+    ctx.moveTo(px - rs * 0.08, sp.y - h);
+    ctx.lineTo(px + rs * 0.44, sp.y + rs * 0.18);
+    ctx.lineTo(px - rs * 0.56, sp.y + rs * 0.18);
+    ctx.closePath();
+    ctx.fillStyle = bodyColor;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.45)";
+    ctx.lineWidth = Math.max(1, 1.2 * this.zoom);
+    ctx.stroke();
+    // Гребень / шапка
+    ctx.beginPath();
+    ctx.moveTo(px - rs * 0.08, sp.y - h);
+    ctx.lineTo(px + rs * 0.14, sp.y - h * 0.48);
+    ctx.lineTo(px - rs * 0.25, sp.y - h * 0.54);
+    ctx.closePath();
+    ctx.fillStyle = capColor;
+    ctx.fill();
+  }
+
   drawPawn(time) {
     const ctx = this.ctx;
     const s = this.game.state;
     const ground = s.map.cells.get(hexKey(s.pos.q, s.pos.r));
-    const elev = ground ? this.tileElev(ground) : 9;
+    const elev = this.partyAnim?.z ?? (ground ? this.tileElev(ground) : 9);
     const gp = this.proj(this.partyAnim.x, this.partyAnim.y, elev);
     const pr = this.size * this.zoom * 0.3;
     const hop = this.game.moving

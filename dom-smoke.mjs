@@ -347,6 +347,10 @@ try {
     "рестарт с новым сидом",
     game.state.seed === "fresh-seed" && game.state.turn === 1,
   );
+  check(
+    "после старта открыт стартовый город",
+    game.state.phase === "town" && modalHtml().includes("Покинуть город"),
+  );
 } finally {
   unlinkSync(bundlePath);
 }

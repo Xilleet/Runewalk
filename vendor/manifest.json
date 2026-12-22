@@ -1,0 +1,58 @@
+{
+  "zzfx.js": {
+    "url": "https://cdn.jsdelivr.net/gh/KilledByAPixel/ZzFX@master/ZzFX.js",
+    "version": "master",
+    "sha256": "48a45bcd50332a569e91288f0f410d88539d14be87fb410d7e7c52e476971d75",
+    "bytes": 10369,
+    "updatedAt": "2026-12-21"
+  },
+  "ogl.umd.js": {
+    "url": "https://cdn.jsdelivr.net/npm/ogl@0.0.64/dist/ogl.umd.js",
+    "version": "0.0.64",
+    "sha256": "0e84388066167643f5020886e7280c2d81978b83503f403a94c19fdcdf87602b",
+    "bytes": 280796,
+    "updatedAt": "2026-12-21"
+  },
+  "animejs.js": {
+    "url": "https://cdn.jsdelivr.net/npm/animejs/dist/bundles/anime.esm.min.js",
+    "version": "5.1.0",
+    "sha256": "af05c0335cfb22873d8265c57abbacb13bb040a1ce7094b1f908543b7448dfb1",
+    "bytes": 131138,
+    "updatedAt": "2026-12-21"
+  },
+  "tsparticles.basic.bundle.min.js": {
+    "url": "https://cdn.jsdelivr.net/npm/@tsparticles/basic@4/tsparticles.basic.bundle.min.js",
+    "version": "4.6.0",
+    "sha256": "6c0dc59974ed7febe8dcef74521528a7a1d8a7026abd9663cdf2381975bbd161",
+    "bytes": 100635,
+    "updatedAt": "2026-12-21"
+  },
+  "three.module.min.js": {
+    "url": "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.min.js",
+    "version": "0.172.0",
+    "sha256": "7700815c10cddde77e717bc9186f3f9b0fa64034c76622efc5f895459d2c305e",
+    "bytes": 339437,
+    "updatedAt": "2026-12-21"
+  },
+  "three.core.min.js": {
+    "url": "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.core.min.js",
+    "version": "0.172.0",
+    "sha256": "85c74c0fe8f35a348282bc1b2c099aa1e29a0ebf453c9df1c5ba68ea7d6d43f5",
+    "bytes": 366322,
+    "updatedAt": "2026-12-21"
+  },
+  "cannon-es.js": {
+    "url": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js",
+    "version": "0.20.0",
+    "sha256": "f0700cbd3a482954949b9d58c1b0f76dcc74767750297647a39d8c40dd63d37c",
+    "bytes": 346256,
+    "updatedAt": "2026-12-21"
+  },
+  "simplex-noise.js": {
+    "url": "https://cdn.jsdelivr.net/npm/simplex-noise@4.0.3/dist/esm/simplex-noise.js",
+    "version": "4.0.3",
+    "sha256": "64e571e6d28da06fdd230110b8ce242285e76137e7258938f3b68a0fd6ff8146",
+    "bytes": 18735,
+    "updatedAt": "2026-12-21"
+  }
+}

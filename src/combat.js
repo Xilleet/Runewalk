@@ -891,7 +891,6 @@ function startUnitTurn(state, u) {
   const resist =
     u.kind === "hero" ? heroCombatStats(u.ref).hazardResist || 0 : 0;
   onUnitStartTurnTile(state, u.kind, u.ref, enemyTier(state), resist);
-  if ((u.ref.chilled || 0) > 0) u.ref.chilled--;
 }
 
 function buildOrder(state) {
@@ -933,6 +932,10 @@ export function activeUnit(state) {
 
 export function advanceCombat(state) {
   const c = state.combat;
+  const prev = c.order[c.idx];
+  if (prev && prev.ref && (prev.ref.chilled || 0) > 0) {
+    prev.ref.chilled--;
+  }
   let guard = 0;
   while (guard < 50) {
     guard++;

@@ -93,10 +93,15 @@ const expectedTowns =
   1 + ZONE_IDS.reduce((s, z) => s + (ZONES[z]?.towns?.count || 0), 0);
 const terrainTotals = {};
 const mapCount = 15;
+let totalPeaks = 0;
 for (let i = 0; i < mapCount; i++) {
   const rng = makeRng("map-" + i);
   const map = generateMap(rng, MAP_RADIUS);
-  const land = [...map.cells.values()].filter((c) => c.terrain !== "water");
+  const isLand = (c) => Number.isFinite(TERRAINS[c.terrain]?.cost);
+  const land = [...map.cells.values()].filter(isLand);
+  totalPeaks += [...map.cells.values()].filter((c) =>
+    c.terrain.endsWith("peaks"),
+  ).length;
   check(`карта ${i}: суша >= 300`, land.length >= 300);
   check(`карта ${i}: старт и босс существуют`, map.start && map.boss);
 
@@ -108,7 +113,7 @@ for (let i = 0; i < mapCount; i++) {
     for (const [nq, nr] of hexNeighbors(q, r)) {
       const k = hexKey(nq, nr);
       const c = map.cells.get(k);
-      if (c && c.terrain !== "water" && !seen.has(k)) {
+      if (c && isLand(c) && !seen.has(k)) {
         seen.add(k);
         queue.push([nq, nr]);
       }
@@ -149,7 +154,11 @@ check(
     (t) => terrainTotals[t] > 20,
   ),
 );
-console.log(`Ландшафт (${mapCount} карт R=${MAP_RADIUS}):`, terrainTotals);
+check("непроходимые пики генерируются", totalPeaks > 30);
+console.log(
+  `Ландшафт (${mapCount} карт R=${MAP_RADIUS}, пиков: ${totalPeaks}):`,
+  terrainTotals,
+);
 
 // ---------- 2. Кубики ----------
 {

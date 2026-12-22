@@ -80,6 +80,25 @@ export const TERRAINS = {
     deco: "❄️",
     wisp: "rgba(180,225,255,%s)",
   },
+  peaks: { name: "Высокие пики", cost: Infinity, color: "#52504b", deco: "🏔️" },
+  autumn_peaks: {
+    name: "Багровые кручи",
+    cost: Infinity,
+    color: "#5e4134",
+    deco: "🏔️",
+  },
+  obsidian_peaks: {
+    name: "Чёрные шпили",
+    cost: Infinity,
+    color: "#2b2535",
+    deco: "🏔️",
+  },
+  snow_peaks: {
+    name: "Ледяные кручи",
+    cost: Infinity,
+    color: "#54687d",
+    deco: "🏔️",
+  },
   water: { name: "Вода", cost: Infinity, color: "#203a55", deco: "" },
 };
 
@@ -102,6 +121,10 @@ export const TILE_HEIGHTS = {
   snow_forest: 11,
   snow_mountain: 26,
   frozen_lake: 5,
+  peaks: 38,
+  autumn_peaks: 38,
+  obsidian_peaks: 40,
+  snow_peaks: 40,
 };
 
 // Дополнительная высота клетки с точкой интереса (render.js).
@@ -174,6 +197,18 @@ export const BATTLE_PALETTES = {
     strength: 0.34,
   },
   frozen_lake: { a: [0.26, 0.5, 0.68], b: [0.16, 0.3, 0.46], strength: 0.34 },
+  peaks: { a: [0.24, 0.28, 0.34], b: [0.16, 0.2, 0.28], strength: 0.24 },
+  autumn_peaks: {
+    a: [0.34, 0.22, 0.16],
+    b: [0.22, 0.14, 0.12],
+    strength: 0.26,
+  },
+  obsidian_peaks: {
+    a: [0.28, 0.12, 0.24],
+    b: [0.14, 0.1, 0.2],
+    strength: 0.36,
+  },
+  snow_peaks: { a: [0.45, 0.58, 0.76], b: [0.24, 0.32, 0.48], strength: 0.34 },
 };
 
 // Из каких тактических клеток складывается поле боя в биоме
