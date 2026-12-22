@@ -11,13 +11,8 @@ import {
   SUPPORT_GEMS,
 } from "./data.js";
 import { getItem, canHeroEquip, swapEquip } from "./loot.js";
-import {
-  acceptContract,
-  abandonContract,
-  claimContract,
-} from "./contracts.js";
+import { acceptContract, abandonContract, claimContract } from "./contracts.js";
 import { sfx } from "./sfx.js";
-
 
 export function townBuyConsumable(game, itemId) {
   const s = game.state;
@@ -82,9 +77,7 @@ export function townRest(game) {
   const living = s.party.filter((h) => h.hp > 0);
   const hasDowned = s.party.some((h) => h.hp <= 0);
   if (
-    living.every(
-      (h) => h.hp >= h.maxHp && h.focus >= h.maxFocus && !h.injured,
-    )
+    living.every((h) => h.hp >= h.maxHp && h.focus >= h.maxFocus && !h.injured)
   ) {
     game.toast(
       hasDowned
@@ -162,7 +155,14 @@ export function townHireRecruit(game, recruitIdx) {
     const m = typeof h.id === "string" ? h.id.match(/^h(\d+)$/) : null;
     if (m) maxIdx = Math.max(maxIdx, Number(m[1]));
   }
-  const hero = makeHero(rec.classId, s.rng, maxIdx + 1, rec.level, rec.name);
+  const hero = makeHero(
+    rec.classId,
+    s.rng,
+    maxIdx + 1,
+    rec.level,
+    rec.name,
+    rec.traits,
+  );
   s.gold -= rec.cost;
   cell.recruits.splice(recruitIdx, 1);
   s.party.push(hero);

@@ -384,11 +384,16 @@ export function inventoryUsePotion(game, heroId, itemId) {
     return;
   }
   s.bag[itemId]--;
-  hero.hp = Math.min(hero.maxHp, hero.hp + item.heal);
+  const healMult =
+    1 +
+    (hero.traits?.includes("herbalist") ? 0.35 : 0) +
+    (hero.traits?.includes("bloodthirsty") ? -0.25 : 0);
+  const heal = Math.max(1, Math.round(item.heal * healMult));
+  hero.hp = Math.min(hero.maxHp, hero.hp + heal);
   sfx.heal();
   addLog(
     s,
-    `🧪 ${hero.name} выпивает ${item.name.toLowerCase()}: +${item.heal} ОЗ.`,
+    `🧪 ${hero.name} выпивает ${item.name.toLowerCase()}: +${heal} ОЗ.`,
     "good",
   );
   game.refresh();

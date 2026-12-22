@@ -13,6 +13,7 @@ import {
   SAVE_KEY,
 } from "./state.js";
 import { spawnInitialPatrols } from "./patrols.js";
+import { hexKey } from "./hex.js";
 
 export function persistSave(game) {
   const s = game.state;
@@ -63,6 +64,13 @@ export function persistRestart(game, seed, partyClasses) {
   welcomeLog(game.state);
   if (game.view) game.view.afterStateSwap();
   const startCell = cellAt(game.state, game.state.pos.q, game.state.pos.r);
-  if (startCell?.poi === "town") game.handleArrival(startCell);
+  game.state.pendingEvent = {
+    kind: "traits_reveal",
+    rolled: false,
+    dice: [],
+    startTownKey:
+      startCell?.poi === "town" ? hexKey(startCell.q, startCell.r) : null,
+  };
+  game.state.phase = "event";
   game.refresh();
 }

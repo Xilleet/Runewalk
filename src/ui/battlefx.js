@@ -206,10 +206,13 @@ export function createBattleFx(ctx) {
 
   function skipCurrentDiceRoll() {
     const pe = game.state.pendingEvent;
+    const hasRoll = pe?.kind === "traits_reveal" ? !!pe.rolled : !!pe?.result;
     if (
       !pe ||
-      (pe.kind !== "dice" && pe.kind !== "dungeon_entry") ||
-      !pe.result ||
+      (pe.kind !== "dice" &&
+        pe.kind !== "dungeon_entry" &&
+        pe.kind !== "traits_reveal") ||
+      !hasRoll ||
       pe._rollState === "done"
     )
       return;

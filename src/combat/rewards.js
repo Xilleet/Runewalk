@@ -9,20 +9,26 @@ import { rollLootItem } from "../loot.js";
 import { rollGem, rollSupportGem, GEMS } from "../sockets.js";
 import { heroCombatStats } from "./stats.js";
 import { enemyTier, currentZone } from "./enemies.js";
-import { partyHasPerk } from "./heroes.js";
+import { partyHasPerk, partyHasTrait } from "./heroes.js";
 
 export function combatRewards(state) {
   const c = state.combat;
   const baseEnemies = c.enemies.filter((e) => !e.summoned);
   const pReward = c.patrolReward;
   const bountyBonus = partyHasPerk(state.party, "bounty_hunter") ? 0.25 : 0;
-  const goldMult =
+  const traitGoldMod =
+    (partyHasTrait(state.party, "greedy") ? 0.2 : 0) +
+    (partyHasTrait(state.party, "ascetic") ? -0.15 : 0);
+  const goldMult = Math.max(
+    0.2,
     (1 +
       bountyBonus +
+      traitGoldMod +
       state.party
         .filter((h) => h.hp > 0)
         .reduce((s, h) => s + heroCombatStats(h).goldBonus, 0)) *
-    (pReward === "high" ? 1.4 : pReward === "low" ? 0.8 : 1);
+      (pReward === "high" ? 1.4 : pReward === "low" ? 0.8 : 1),
+  );
   const gold = Math.max(
     1,
     Math.round(baseEnemies.reduce((s, e) => s + e.gold, 0) * goldMult),
@@ -133,8 +139,11 @@ export function attemptFlee(state) {
   const alive = state.party.filter((h) => h.hp > 0);
   const avgAgi =
     alive.reduce((s, h) => s + h.stats.agi, 0) / Math.max(1, alive.length);
-  const bonus = partyHasPerk(state.party, "quick_hands") ? 0.15 : 0;
-  const p = Math.min(0.95, 0.45 + avgAgi * 0.02 + bonus);
+  const bonus =
+    (partyHasPerk(state.party, "quick_hands") ? 0.15 : 0) +
+    (partyHasTrait(state.party, "coward") ? 0.15 : 0) +
+    (partyHasTrait(state.party, "brave") ? -0.15 : 0);
+  const p = Math.max(0.15, Math.min(0.95, 0.45 + avgAgi * 0.02 + bonus));
   return state.rng.chance(p);
 }
 export function reviveDowned(state) {

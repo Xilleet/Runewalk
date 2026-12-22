@@ -13,6 +13,8 @@ export {
   canSocketSupport,
   heroHasPerk,
   partyHasPerk,
+  heroHasTrait,
+  partyHasTrait,
 } from "./heroes.js";
 export {
   currentZone,

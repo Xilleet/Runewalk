@@ -58,3 +58,4 @@ export {
   isPerkLevel,
   getPerkOptions,
 } from "./perks.js";
+export { TRAITS, TRAIT_IDS, rollHeroTraits } from "./traits.js";

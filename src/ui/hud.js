@@ -16,6 +16,7 @@ import {
   STAT_META,
   SUPPORT_GEMS,
   TIME_META,
+  TRAITS,
   WEAPON_FAMILIES,
   ZONES,
 } from "../data.js";
@@ -276,7 +277,7 @@ export function createHud(ctx) {
           <div class="hero-portrait">${h.emoji}</div>
           <div class="hero-head-info">
             <div class="hero-name">${esc(h.name)}</div>
-            <div class="hero-class">${cls.name}</div>
+            <div class="hero-class">${cls.name}${Array.isArray(h.traits) && h.traits.length ? ` <span class="hero-traits">${h.traits.map((tid) => (TRAITS[tid] ? `<span class="trait-dot" data-party-tip="trait:${h.id}:${tid}">${TRAITS[tid].emoji}</span>` : "")).join("")}</span>` : ""}</div>
           </div>
           <div class="hero-head-right">
             ${injBadge}

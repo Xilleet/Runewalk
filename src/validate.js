@@ -44,6 +44,7 @@ import {
   PERKS,
   CLASS_PERKS,
   PERK_TIERS,
+  TRAITS,
 } from "./content/index.js";
 
 const STATS = ["str", "agi", "int", "vit"];
@@ -595,6 +596,15 @@ export function validateContent() {
           );
         }
       }
+    }
+  }
+
+  // --- 13. Черты характера ---
+  for (const [tid, tr] of Object.entries(TRAITS)) {
+    const L = `TRAITS.${tid}`;
+    if (tr.id !== tid) E(`${L}: id "${tr.id}" не совпадает с ключом`);
+    if (!tr.axis || !tr.name || !tr.emoji || !tr.pos || !tr.neg) {
+      E(`${L}: не заполнены axis/name/emoji/pos/neg`);
     }
   }
 

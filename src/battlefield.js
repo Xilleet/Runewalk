@@ -103,7 +103,12 @@ export function getTileMods(combat, side, unit) {
 
 function applyTileDamage(state, side, unit, rawDmg, kind, msgFn, resist = 0) {
   const c = state.combat;
-  const r = Math.min(1, Math.max(0, resist));
+  let r = Math.min(1, Math.max(0, resist));
+  let baseRaw = rawDmg;
+  if (kind === "fire" && side === "hero" && Array.isArray(unit?.traits)) {
+    if (unit.traits.includes("pyro")) r = Math.min(1, r + 0.5);
+    if (unit.traits.includes("hardened")) baseRaw += 2;
+  }
   if (r >= 1) {
     c.log.push({
       text: `🛡️ ${unit.name} невосприимчив к ${kind === "fire" ? "огню" : "камням"}!`,
@@ -111,7 +116,7 @@ function applyTileDamage(state, side, unit, rawDmg, kind, msgFn, resist = 0) {
     });
     return;
   }
-  const dmg = r > 0 ? Math.max(1, Math.round(rawDmg * (1 - r))) : rawDmg;
+  const dmg = r > 0 ? Math.max(1, Math.round(baseRaw * (1 - r))) : baseRaw;
   unit.hp = Math.max(0, unit.hp - dmg);
   c.log.push({ text: msgFn(dmg), cls: "cl-hit" });
   c.pendingTileFx = c.pendingTileFx || [];

@@ -19,6 +19,7 @@ import {
   PERKS,
   CLASS_PERKS,
   isPerkLevel,
+  rollHeroTraits,
 } from "./data.js";
 import { sfx } from "./sfx.js";
 import { syncLootUid } from "./loot.js";
@@ -63,8 +64,19 @@ export function visionRadius(state) {
   return Math.max(1, base + getWeatherVisionModifier(state));
 }
 
-export function makeHero(classId, rng, idx, level = 1, forcedName = null) {
+export function makeHero(
+  classId,
+  rng,
+  idx,
+  level = 1,
+  forcedName = null,
+  forcedTraits = null,
+) {
   const cls = CLASSES[classId];
+  const traits = Array.isArray(forcedTraits)
+    ? [...forcedTraits]
+    : rollHeroTraits(rng?.seed || "hero", "h" + idx);
+  const startHp = cls.hp + (traits.includes("ascetic") ? 4 : 0);
   const hero = {
     id: "h" + idx,
     classId,
@@ -72,8 +84,8 @@ export function makeHero(classId, rng, idx, level = 1, forcedName = null) {
     emoji: cls.emoji,
     level: 1,
     xp: 0,
-    hp: cls.hp,
-    maxHp: cls.hp,
+    hp: startHp,
+    maxHp: startHp,
     focus: BASE_MAX_FOCUS,
     maxFocus: BASE_MAX_FOCUS,
     stats: { ...cls.stats },
@@ -83,6 +95,7 @@ export function makeHero(classId, rng, idx, level = 1, forcedName = null) {
     supports: {},
     perks: [],
     pendingLevelUps: [],
+    traits,
     defending: false,
   };
   for (let lv = 1; lv < level; lv++) {
@@ -342,6 +355,7 @@ export function deserializeState(json) {
     if (!h.supports || typeof h.supports !== "object") h.supports = {};
     if (!Array.isArray(h.perks)) h.perks = [];
     if (!Array.isArray(h.pendingLevelUps)) h.pendingLevelUps = [];
+    if (!Array.isArray(h.traits)) h.traits = [];
     if (h.injured === undefined) h.injured = false;
     if (h.trinket === undefined) h.trinket = null;
     if (h.maxFocus === undefined) h.maxFocus = BASE_MAX_FOCUS;

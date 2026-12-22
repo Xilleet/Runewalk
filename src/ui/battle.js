@@ -14,6 +14,7 @@ import {
   ENEMIES,
   SKILLS,
   SUPPORT_GEMS,
+  TRAITS,
 } from "../data.js";
 import { getItem } from "../loot.js";
 import { mountFogShader } from "../shaderOverlay.js";
@@ -727,11 +728,18 @@ export function createBattleView(ctx) {
       const extraSpan = extras.length
         ? `<span class="bhb-stat bhb-extras" title="Пробитие / Вампиризм / Рассечение / Поджог / Оглушение">${extras.join(" ")}</span>`
         : "";
+      const traitChips = (h.traits || [])
+        .map((tid) => {
+          const tr = TRAITS[tid];
+          if (!tr) return "";
+          return `<span class="trait-dot" data-hint="${esc(`${tr.emoji} ${tr.name}: + ${tr.pos} / − ${tr.neg}`)}" title="${esc(`${tr.name}: ${tr.pos}`)}">${tr.emoji}</span>`;
+        })
+        .join("");
       const tileBadge = hTile
         ? `<span class="bhb-tag ${hTile.meta.cls}" data-hint="${esc(`${hTile.meta.emoji} ${hTile.meta.name}: ${hTile.meta.desc}`)}">${hTile.meta.emoji} ${esc(hTile.meta.name)}</span>`
         : "";
       heroBarEl.innerHTML = `
-      <span class="bhb-who">${h.emoji} <b>${esc(h.name)}</b></span>
+      <span class="bhb-who">${h.emoji} <b>${esc(h.name)}</b>${traitChips ? ` ${traitChips}` : ""}</span>
       <span class="bhb-stat" title="ОЗ">❤️ ${h.hp}/${h.maxHp}</span>
       <span class="bhb-stat" title="Защита, уклонение и шанс крита">🛡️ ${st.def + hMods.def} · 💨 ${Math.round((st.eva + hMods.eva) * 100)}% · 💥 ${critPct}%</span>
       ${extraSpan}

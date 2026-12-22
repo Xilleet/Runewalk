@@ -14,7 +14,7 @@ import { enemyTier, makeEnemy } from "./enemies.js";
 import { assignGridPositions } from "./grid.js";
 import { rollEnemyIntent } from "./intent.js";
 import { heroCombatStats } from "./stats.js";
-import { heroHasPerk, partyHasPerk } from "./heroes.js";
+import { heroHasPerk, partyHasPerk, heroHasTrait } from "./heroes.js";
 
 export function startCombat(state, enemyIds, opts = {}) {
   const tier = enemyTier(state);
@@ -64,7 +64,8 @@ export function startCombat(state, enemyIds, opts = {}) {
   for (const h of state.party) {
     h.cds = {};
     h.defending = false;
-    h.weakened = false;
+    h.weakened =
+      opts.ambushed && h.hp > 0 && heroHasTrait(h, "coward") ? 1 : false;
     h.stunned = false;
     h.chilled = 0;
     h.frozen = false;
@@ -132,8 +133,10 @@ function unitSpeed(u, state) {
     if (heroHasPerk(u.ref, "crimson_shadow") && u.ref.grid?.row === 1) {
       bonus += 2;
     }
-    if (state && isNight(state) && heroHasPerk(u.ref, "dark_gift")) {
-      bonus += 1;
+    if (state && isNight(state)) {
+      if (heroHasPerk(u.ref, "dark_gift")) bonus += 1;
+      if (heroHasTrait(u.ref, "fatalist")) bonus += 1;
+      if (heroHasTrait(u.ref, "lark")) bonus -= 1;
     }
   } else if (
     u.kind === "ally" &&

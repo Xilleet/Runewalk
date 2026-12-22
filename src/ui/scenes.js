@@ -1,4 +1,4 @@
-import { CLASSES, CONSUMABLES, STAT_META } from "../data.js";
+import { CLASSES, CONSUMABLES, STAT_META, TRAITS } from "../data.js";
 import { DICE_FACES, eventDiceForHero, statThreshold } from "../dice.js";
 import { roll3dDice } from "../dice3d.js";
 import { summarizeEnemies } from "../dungeon.js";
@@ -43,6 +43,7 @@ export function createScenes(ctx) {
     if (pe.kind === "shrine") return shrineHtml(s);
     if (pe.kind === "dungeon_entry") return dungeonEntryHtml(s);
     if (pe.kind === "dungeon_between") return dungeonBetweenHtml(s);
+    if (pe.kind === "traits_reveal") return traitsRevealHtml(s);
     const def = pe.def;
     if (uiState.lastEventRef !== pe) {
       uiState.lastEventRef = pe;
@@ -101,11 +102,14 @@ export function createScenes(ctx) {
           const th = statThreshold(val);
           const hDice = eventDiceForHero(h, ch.stat, ch.dice);
           const extraTag = hDice > ch.dice ? ` · <b>🎲${hDice}</b>` : "";
+          const fatWarn = h.traits?.includes("fatalist")
+            ? ` · <span style="color:#ff9c94">🦉 провал: −1⚡</span>`
+            : "";
           return `<button class="pick-card${uiState.eventHeroId === h.id ? " selected" : ""}" data-action="event-hero" data-hero="${h.id}" ${down ? "disabled" : ""}>
           <div class="pc-big">${h.emoji}</div>
           <div class="pc-name">${esc(h.name)}</div>
           <div class="pc-sub">${meta.icon} ${meta.name}: ${val} · успех на d6 ≤ ${th} (${Math.round((th / 6) * 100)}%)${extraTag}</div>
-          <div class="pc-sub">ОЗ: ${h.hp}/${h.maxHp} · ⚡ ${h.focus || 0}/${h.maxFocus || 3}${down ? " · без сознания" : ""}</div>
+          <div class="pc-sub">ОЗ: ${h.hp}/${h.maxHp} · ⚡ ${h.focus || 0}/${h.maxFocus || 3}${fatWarn}${down ? " · без сознания" : ""}</div>
         </button>`;
         })
         .join("");
@@ -440,11 +444,123 @@ export function createScenes(ctx) {
       <div class="modal-section"><h3>Благословение</h3><div class="combat-actions">${statBtns}</div></div>`;
   }
 
+  function traitsRevealHtml(s) {
+    const pe = s.pendingEvent;
+    if (!pe || pe.kind !== "traits_reveal") return "";
+
+    if (!pe.rolled) {
+      const silhouettes = s.party
+        .map(
+          (h) => `<div class="pick-card trait-card" style="cursor:default">
+            <div class="pc-big">${h.emoji}</div>
+            <div class="pc-name">${esc(h.name)}</div>
+            <div class="pc-sub">${esc(CLASSES[h.classId].name)}</div>
+            <div class="trait-mystery">❓ Черты судьбы сокрыты</div>
+          </div>`,
+        )
+        .join("");
+      return `<div class="modal-title">🎲 Судьба отряда</div>
+        <div class="modal-sub">Перед тем как распахнутся врата первого города, кости решат нрав каждого спутника. У каждого героя — <b>1–2 постоянные черты</b>.</div>
+        <div class="pick-row">${silhouettes}</div>
+        <div class="modal-actions" style="justify-content:center">
+          <button class="btn primary big" data-action="traits-roll">🎲 Бросить кости судьбы</button>
+        </div>`;
+    }
+
+    if (!pe._rollState) {
+      pe._rollState = "rolling3d";
+      sfx.dice();
+      uiState.diceAnimating = true;
+      roll3dDice(pe.dice).then((used3d) => {
+        if (game.state.pendingEvent !== pe || pe._rollState === "done") return;
+        if (used3d) {
+          pe._rollState = "done";
+          uiState.diceAnimating = false;
+          api.refresh();
+        } else {
+          pe._rollState = "rolling2d";
+          if (!uiState.localModal) api.showModal(eventHtml(game.state));
+          setTimeout(
+            () => {
+              if (game.state.pendingEvent !== pe || pe._rollState === "done")
+                return;
+              pe._rollState = "done";
+              uiState.diceAnimating = false;
+              api.refresh();
+            },
+            pe.dice.length * 280 + 450,
+          );
+        }
+      });
+    }
+
+    if (pe._rollState === "rolling3d") {
+      return `<div class="modal-title">🎲 Судьба отряда</div>
+        <div class="dice-summary" style="margin:24px 0">🎲 Кости судьбы катятся…</div>
+        <div class="modal-actions" style="justify-content:center">
+          <button class="btn small" data-action="skip-dice">Пропустить ⏭️ <kbd>␣</kbd></button>
+        </div>`;
+    }
+
+    const animate2d = pe._rollState === "rolling2d";
+    const diceRow = pe.dice
+      .map(
+        (v, i) =>
+          `<span class="die ok" style="${animate2d ? `animation-delay:${i * 0.28}s` : "animation:none"}">${DICE_FACES[v - 1]}</span>`,
+      )
+      .join("");
+
+    if (animate2d) {
+      return `<div class="modal-title">🎲 Судьба отряда</div>
+        <div class="dice-row">${diceRow}</div>
+        <div class="dice-summary">🎲 Читаем знаки судьбы…</div>
+        <div class="modal-actions" style="justify-content:center">
+          <button class="btn small" data-action="skip-dice">Пропустить ⏭️ <kbd>␣</kbd></button>
+        </div>`;
+    }
+
+    const cards = s.party
+      .map((h, i) => {
+        const traitList = (h.traits || [])
+          .map((id) => TRAITS[id])
+          .filter(Boolean)
+          .map(
+            (t) => `<div class="trait-reveal-item">
+              <div class="tr-head"><b>${t.emoji} ${esc(t.name)}</b></div>
+              <div class="tr-pos">＋ ${esc(t.pos)}</div>
+              <div class="tr-neg">－ ${esc(t.neg)}</div>
+            </div>`,
+          )
+          .join("");
+        const dieFace = pe.dice[i] ? ` · ${DICE_FACES[pe.dice[i] - 1]}` : "";
+        return `<div class="pick-card trait-card" style="cursor:default">
+          <div class="cp-head">
+            <span class="cp-emoji">${h.emoji}</span>
+            <div>
+              <div class="pc-name">${esc(h.name)}</div>
+              <div class="cp-role">${esc(CLASSES[h.classId].name)}${dieFace}</div>
+            </div>
+          </div>
+          <div class="trait-reveal-list">${traitList}</div>
+        </div>`;
+      })
+      .join("");
+
+    return `<div class="modal-title">🎭 Судьба отряда</div>
+      <div class="modal-sub">Кости брошены — эти черты останутся с героями на весь поход.</div>
+      <div class="dice-row" style="margin:6px 0 12px">${diceRow}</div>
+      <div class="pick-row">${cards}</div>
+      <div class="modal-actions" style="justify-content:center">
+        <button class="btn primary big" data-action="traits-continue">⚔️ В путь!</button>
+      </div>`;
+  }
+
   return {
     choiceTagHtml,
     eventHtml,
     dungeonEntryHtml,
     dungeonBetweenHtml,
     shrineHtml,
+    traitsRevealHtml,
   };
 }

@@ -174,9 +174,22 @@ export function applyDungeonEntryOutcome(state, mode) {
       for (const h of state.party) {
         if (h.hp > 0) h.hp = Math.max(0, h.hp - 4);
       }
+      const roller = state.party.find(
+        (h) => h.id === state.pendingEvent?.heroId,
+      );
+      let fatNote = "";
+      if (
+        roller &&
+        Array.isArray(roller.traits) &&
+        roller.traits.includes("fatalist") &&
+        (roller.focus || 0) > 0
+      ) {
+        roller.focus--;
+        fatNote = ` (${roller.name}: −1 ⚡ Фаталист)`;
+      }
       addLog(
         state,
-        `💀 Подземелье: сработала ловушка на входе (−4 ОЗ каждому).`,
+        `💀 Подземелье: сработала ловушка на входе (−4 ОЗ каждому)${fatNote}.`,
         "bad",
       );
     }
@@ -352,11 +365,16 @@ export function gameUseDungeonSupply(game, heroId, itemId) {
   } else if (item.kind === "heal") {
     if (hero.hp >= hero.maxHp) return;
     s.bag[itemId]--;
-    hero.hp = Math.min(hero.maxHp, hero.hp + item.heal);
+    const healMult =
+      1 +
+      (hero.traits?.includes("herbalist") ? 0.35 : 0) +
+      (hero.traits?.includes("bloodthirsty") ? -0.25 : 0);
+    const heal = Math.max(1, Math.round(item.heal * healMult));
+    hero.hp = Math.min(hero.maxHp, hero.hp + heal);
     sfx.heal();
     addLog(
       s,
-      `🧪 ${hero.name} выпивает ${item.name.toLowerCase()} (+${item.heal} ОЗ).`,
+      `🧪 ${hero.name} выпивает ${item.name.toLowerCase()} (+${heal} ОЗ).`,
       "good",
     );
   }

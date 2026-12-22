@@ -43,7 +43,13 @@ export function applyChill(state, side, unit, canFreeze = false, turns = 2) {
     });
     return { chilled: false, frozen: true };
   }
-  unit.chilled = Math.max(unit.chilled || 0, turns);
+  const effTurns =
+    side === "hero" &&
+    Array.isArray(unit.traits) &&
+    unit.traits.includes("hardened")
+      ? Math.max(1, turns - 1)
+      : turns;
+  unit.chilled = Math.max(unit.chilled || 0, effTurns);
   state.combat?.log.push({
     text: `🥶 ${unit.name} охвачен ознобом (−2 скорости, −15% укл.)!`,
     cls: "cl-hit",

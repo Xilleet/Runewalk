@@ -27,7 +27,10 @@ import {
   BAL,
   CLASSES,
   HERO_NAMES,
+  TRAITS,
+  rollHeroTraits,
 } from "./data.js";
+import { makeRng } from "./rng.js";
 import { rollSupportGem } from "./sockets.js";
 import { hexKey, hexNeighbors, hexDist } from "./hex.js";
 import { rollLootItem } from "./loot.js";
@@ -332,6 +335,7 @@ export class Game {
             name: s.rng.pick(HERO_NAMES[classId]),
             level: recLvl,
             cost,
+            traits: rollHeroTraits(`${s.seed}:recruit:${key}`, classId),
           }));
         }
         s.phase = "town";
@@ -477,6 +481,7 @@ export class Game {
     this.beginCombat([...patrol.enemies], {
       patrolId: patrol.id,
       patrolReward: rewardTier,
+      ambushed: !!ambushed,
     });
   }
 
@@ -688,7 +693,12 @@ export class Game {
       const itemId = payload;
       if (!s.bag[itemId] || hero.hp >= hero.maxHp) return;
       s.bag[itemId]--;
-      const heal = CONSUMABLES[itemId].heal;
+      const baseHeal = CONSUMABLES[itemId].heal;
+      const healMult =
+        1 +
+        (hero.traits?.includes("herbalist") ? 0.35 : 0) +
+        (hero.traits?.includes("bloodthirsty") ? -0.25 : 0);
+      const heal = Math.max(1, Math.round(baseHeal * healMult));
       hero.hp = Math.min(hero.maxHp, hero.hp + heal);
       c.log.push({
         text: `🧪 ${hero.name} выпивает зелье: +${heal} ОЗ.`,
@@ -1240,6 +1250,48 @@ export class Game {
     sfx.lvlup();
     this.refresh();
     return res;
+  }
+
+  rollTraitsReveal() {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (
+      s.phase !== "event" ||
+      !pe ||
+      pe.kind !== "traits_reveal" ||
+      pe.rolled
+    ) {
+      return;
+    }
+    const trng = makeRng(`${s.seed}:traits:dice`);
+    pe.dice = s.party.map(() => trng.int(1, 6));
+    pe.rolled = true;
+    pe._rollState = null;
+    this.refresh();
+  }
+
+  finishTraitsReveal() {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (s.phase !== "event" || !pe || pe.kind !== "traits_reveal") return;
+    const startTownKey = pe.startTownKey;
+    for (const h of s.party) {
+      const names = (h.traits || [])
+        .map((id) => TRAITS[id])
+        .filter(Boolean)
+        .map((t) => `${t.emoji} ${t.name}`)
+        .join(", ");
+      if (names) {
+        addLog(s, `🎭 Черты ${h.name}: ${names}.`, "epic");
+      }
+    }
+    s.pendingEvent = null;
+    s.phase = "explore";
+    if (startTownKey) {
+      const cell = s.map.cells.get(startTownKey);
+      if (cell) this.handleArrival(cell);
+    }
+    this.refresh();
   }
 
   socketSupport(heroId, skillId, supportIdx) {

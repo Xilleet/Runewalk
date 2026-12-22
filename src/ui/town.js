@@ -11,6 +11,7 @@ import {
   SKILLS,
   STAT_META,
   SUPPORT_GEMS,
+  TRAITS,
   ZONES,
 } from "../data.js";
 import {
@@ -726,6 +727,7 @@ export function createTown(ctx) {
               <button class="btn small primary" data-action="hire-recruit" data-idx="${idx}" ${canHire ? "" : "disabled"}>Нанять · ${rec.cost}🪙</button>
             </div>
             <div class="si-sub">${esc(cls.desc)}</div>
+            ${Array.isArray(rec.traits) && rec.traits.length ? `<div class="si-sub" style="color:var(--gold-bright)">${rec.traits.map((tid) => (TRAITS[tid] ? `${TRAITS[tid].emoji} ${esc(TRAITS[tid].name)} (${esc(TRAITS[tid].pos)} / ${esc(TRAITS[tid].neg)})` : "")).join(" · ")}</div>` : ""}
             <div class="si-sub" style="color:var(--ink)">${skTxt}</div>
           </div>`;
         })

@@ -444,6 +444,14 @@ export function bindInput(ctx) {
       hide3dDice();
       game.finishEvent();
     },
+    "traits-roll": (el, s) => {
+      game.rollTraitsReveal();
+    },
+    "traits-continue": (el, s) => {
+      uiState.diceAnimating = false;
+      hide3dDice();
+      game.finishTraitsReveal();
+    },
     "shrine-hero": (el, s) => {
       uiState.shrineHeroId = el.dataset.hero;
       api.refresh();

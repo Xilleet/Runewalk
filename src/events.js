@@ -197,9 +197,27 @@ export function applyEventOutcome(state, def, passed, choice = null) {
   }
   const f = src.fail || {};
   // Поддержка старого формата fail.gold (положительное число = потеря) и отрицательного
-  const failBundle =
-    typeof f.gold === "number" && f.gold > 0 ? { ...f, gold: -f.gold } : f;
+  let failBundle =
+    typeof f.gold === "number" && f.gold > 0
+      ? { ...f, gold: -f.gold }
+      : { ...f };
+  const hasGreedy = state.party.some(
+    (h) => h.hp > 0 && Array.isArray(h.traits) && h.traits.includes("greedy"),
+  );
+  if (failBundle.gold < 0 && hasGreedy) {
+    failBundle.gold = Math.round(failBundle.gold * 1.5);
+  }
   const parts = applyRewardBundle(state, failBundle);
+  const roller = state.party.find((h) => h.id === state.pendingEvent?.heroId);
+  if (
+    roller &&
+    Array.isArray(roller.traits) &&
+    roller.traits.includes("fatalist") &&
+    (roller.focus || 0) > 0
+  ) {
+    roller.focus--;
+    parts.push(`${roller.name}: −1 ⚡ (Фаталист)`);
+  }
   addLog(state, `🎲 ${def.title}: провал… ${parts.join(", ")}.`, "bad");
   return partyAlive(state);
 }

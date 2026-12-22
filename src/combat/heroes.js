@@ -27,6 +27,15 @@ export function partyHasPerk(party, perkId) {
   return (party || []).some((h) => h.hp > 0 && heroHasPerk(h, perkId));
 }
 
+export function heroHasTrait(hero, traitId) {
+  if (!hero || hero.summon || !Array.isArray(hero.traits)) return false;
+  return hero.traits.includes(traitId);
+}
+
+export function partyHasTrait(party, traitId) {
+  return (party || []).some((h) => h.hp > 0 && heroHasTrait(h, traitId));
+}
+
 export function heroWeaponFamily(hero) {
   if (!hero || hero.summon) return null;
   return getItem(hero.weapon)?.family || null;

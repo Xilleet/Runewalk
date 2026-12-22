@@ -6,7 +6,7 @@
 // ============================================================
 
 import { ENEMIES, SKILLS, CLASSES, BAL } from "../data.js";
-import { addLog, isNight } from "../state.js";
+import { addLog, dayPhase, isNight } from "../state.js";
 import {
   getTileMods,
   getTileAt,
@@ -18,6 +18,7 @@ import {
   heroHasUnique,
   heroHasPerk,
   partyHasPerk,
+  heroHasTrait,
   heroWeaponFamily,
   triggerSummonDeath,
   getSkillSupports,
@@ -202,6 +203,31 @@ export function previewHeroAction(
   if (isNight(state) && partyHasPerk(state.party, "flame_of_faith")) {
     accBonus += 0.05;
   }
+  const aliveHeroesPv = state.party.filter((h) => h.hp > 0).length;
+  const aliveEnemiesPv = c.enemies.filter((e) => e.hp > 0).length;
+  const dpPv = dayPhase(state);
+  if (heroHasTrait(hero, "brave") && aliveEnemiesPv > aliveHeroesPv) {
+    perkDmgBonus += 1;
+    accBonus += 0.05;
+  }
+  if (heroHasTrait(hero, "fatalist") && dpPv === "night") perkDmgBonus += 1;
+  if (heroHasTrait(hero, "lark") && (dpPv === "day" || dpPv === "dawn")) {
+    accBonus += 0.05;
+    critBonus += 0.05;
+  }
+  if (
+    heroHasTrait(hero, "pyro") &&
+    getTileAt(c, "enemy", targetEnemy)?.type === "fire"
+  ) {
+    perkDmgBonus += 1;
+  }
+  if (
+    heroHasTrait(hero, "pyro") &&
+    (hTileObj?.type === "ice" || c.weather?.type === "snow")
+  ) {
+    accBonus -= 0.1;
+  }
+  if (heroHasTrait(hero, "greedy") && state.gold < 40) perkDmgBonus -= 1;
   if (hero._smokeCrit) critBonus += 0.15;
   if (
     heroHasPerk(hero, "brittle_ice") &&
@@ -236,7 +262,9 @@ export function previewHeroAction(
         : -0.15
       : 0;
   const fogEva =
-    targetEnemy.grid?.row === 1 && !heroHasPerk(hero, "armor_tip")
+    targetEnemy.grid?.row === 1 &&
+    !heroHasPerk(hero, "armor_tip") &&
+    !heroHasTrait(hero, "hardened")
       ? c.weather?.backlineEvaBonus || 0
       : 0;
   const hitChance = calcHitChance(
@@ -385,6 +413,32 @@ export function performAttack(state, attacker, target, opts = {}) {
     if (isNight(state) && partyHasPerk(state.party, "flame_of_faith")) {
       famAcc += 0.05;
     }
+    const aliveHeroes = state.party.filter((u) => u.hp > 0).length;
+    const aliveEnemies = c.enemies.filter((e) => e.hp > 0).length;
+    const dp = dayPhase(state);
+    if (heroHasTrait(h, "brave") && aliveEnemies > aliveHeroes) {
+      perkDmgBonus += 1;
+      famAcc += 0.05;
+    }
+    if (heroHasTrait(h, "fatalist") && dp === "night") perkDmgBonus += 1;
+    if (heroHasTrait(h, "lark") && (dp === "day" || dp === "dawn")) {
+      famAcc += 0.05;
+      famCrit += 0.05;
+    }
+    if (
+      target.kind === "enemy" &&
+      heroHasTrait(h, "pyro") &&
+      getTileAt(c, "enemy", target.ref)?.type === "fire"
+    ) {
+      perkDmgBonus += 1;
+    }
+    if (
+      heroHasTrait(h, "pyro") &&
+      (hTileObj?.type === "ice" || c.weather?.type === "snow")
+    ) {
+      famAcc -= 0.1;
+    }
+    if (heroHasTrait(h, "greedy") && state.gold < 40) perkDmgBonus -= 1;
     if (h._smokeCrit) {
       famCrit += 0.15;
       h._smokeCrit = false;
@@ -415,10 +469,11 @@ export function performAttack(state, attacker, target, opts = {}) {
   const aTile = getTileMods(c, attacker.kind, attacker.ref);
   const dTile = getTileMods(c, target.kind, target.ref);
   const targetPerkEva =
-    target.kind === "hero" &&
-    heroHasPerk(target.ref, "crimson_shadow") &&
-    target.ref.grid?.row === 1
-      ? 0.1
+    target.kind === "hero"
+      ? (heroHasPerk(target.ref, "crimson_shadow") && target.ref.grid?.row === 1
+          ? 0.1
+          : 0) +
+        (heroHasTrait(target.ref, "lark") && isNight(state) ? -0.05 : 0)
       : 0;
   const targetChillEva =
     (target.ref.chilled || 0) > 0
@@ -428,7 +483,11 @@ export function performAttack(state, attacker, target, opts = {}) {
       : 0;
   const fogEva =
     target.ref.grid?.row === 1 &&
-    !(attacker.kind === "hero" && heroHasPerk(attacker.ref, "armor_tip"))
+    !(
+      attacker.kind === "hero" &&
+      (heroHasPerk(attacker.ref, "armor_tip") ||
+        heroHasTrait(attacker.ref, "hardened"))
+    )
       ? c.weather?.backlineEvaBonus || 0
       : 0;
   const hitChance = calcHitChance(
@@ -477,12 +536,19 @@ export function performAttack(state, attacker, target, opts = {}) {
           : 0);
       dmg = Math.round(dmg * fMult);
     }
+    const cautiousDef =
+      target.kind === "hero" &&
+      c.round === 1 &&
+      heroHasTrait(target.ref, "cautious")
+        ? 1
+        : 0;
     const effDef = opts.ignoreDef
       ? 0
       : Math.max(
           0,
           d.def +
-            dTile.def -
+            dTile.def +
+            cautiousDef -
             ((a.pierce || 0) + (opts.pierceBonus || 0) + perkPierce),
         );
     dmg = Math.max(1, dmg - effDef);
@@ -617,6 +683,22 @@ export function performAttack(state, attacker, target, opts = {}) {
           cls: "cl-heal",
         });
       }
+    }
+
+    // Азартный: 25% шанс вернуть +1 ⚡ при крите
+    if (
+      result.crit &&
+      attacker.kind === "hero" &&
+      heroHasTrait(attacker.ref, "gambler") &&
+      (attacker.ref.focus ?? 0) < (attacker.ref.maxFocus ?? 3) &&
+      rng.chance(0.25)
+    ) {
+      attacker.ref.focus = (attacker.ref.focus ?? 0) + 1;
+      result.focusGained = (result.focusGained || 0) + 1;
+      c.log.push({
+        text: `🎲 Азартный: ${attacker.ref.name} ловит удачу и получает +1 ⚡!`,
+        cls: "cl-heal",
+      });
     }
 
     // Фокусный аффикс: шанс вернуть +1 Фокуса при крите или убийстве

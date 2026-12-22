@@ -7,6 +7,7 @@ import {
   SKILLS,
   SUPPORT_GEMS,
   TERRAINS,
+  TRAITS,
   ZONES,
 } from "../data.js";
 import { hexDist } from "../hex.js";
@@ -329,6 +330,21 @@ export function createTooltips(ctx) {
             </div>
           </div>
           <div class="st-sub" style="color:var(--ink)">${esc(pk.desc)}</div>`;
+      } else if (kind === "trait") {
+        const t = TRAITS[arg];
+        if (!t) {
+          hideShopTip();
+          return;
+        }
+        els.shopTip.innerHTML = `<div class="st-head">
+            <span class="st-emoji">${t.emoji}</span>
+            <div>
+              <div class="st-name" style="color:var(--gold-bright)">${esc(t.name)}</div>
+              <div class="st-sub">Постоянная черта · «${esc(t.quote)}»</div>
+            </div>
+          </div>
+          <div class="tr-pos">＋ ${esc(t.pos)}</div>
+          <div class="tr-neg" style="margin-top:3px">－ ${esc(t.neg)}</div>`;
       } else if (kind === "injury") {
         els.shopTip.innerHTML = `<div class="st-head">
             <span class="st-emoji">🩹</span>
