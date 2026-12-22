@@ -9,13 +9,16 @@ import { rollLootItem } from "../loot.js";
 import { rollGem, rollSupportGem, GEMS } from "../sockets.js";
 import { heroCombatStats } from "./stats.js";
 import { enemyTier, currentZone } from "./enemies.js";
+import { partyHasPerk } from "./heroes.js";
 
 export function combatRewards(state) {
   const c = state.combat;
   const baseEnemies = c.enemies.filter((e) => !e.summoned);
   const pReward = c.patrolReward;
+  const bountyBonus = partyHasPerk(state.party, "bounty_hunter") ? 0.25 : 0;
   const goldMult =
     (1 +
+      bountyBonus +
       state.party
         .filter((h) => h.hp > 0)
         .reduce((s, h) => s + heroCombatStats(h).goldBonus, 0)) *
@@ -31,8 +34,13 @@ export function combatRewards(state) {
   state.gold += gold;
   for (const h of state.party) gainXp(state, h, share);
 
+  const huntsmanBonus = partyHasPerk(state.party, "huntsman") ? 0.15 : 0;
   let drop = null;
-  if (state.rng.chance(pReward === "high" ? 0.65 : 0.4)) {
+  if (
+    state.rng.chance(
+      Math.min(0.95, (pReward === "high" ? 0.65 : 0.4) + huntsmanBonus),
+    )
+  ) {
     drop = state.rng.pick([
       "potion",
       "bomb",
@@ -72,12 +80,14 @@ export function combatRewards(state) {
 
   let gem = null;
   const baseGemChance = zLoot.gem;
-  const gemChance =
-    pReward === "high"
+  const gemChance = Math.min(
+    0.95,
+    (pReward === "high"
       ? Math.min(0.85, baseGemChance + 0.25)
       : pReward === "low"
         ? Math.max(0.05, baseGemChance - 0.08)
-        : baseGemChance;
+        : baseGemChance) + huntsmanBonus,
+  );
   if (state.rng.chance(gemChance)) {
     gem = rollGem(state.rng, z, pReward === "high" || baseEnemies.length >= 3);
     state.gems = state.gems || [];
@@ -123,7 +133,8 @@ export function attemptFlee(state) {
   const alive = state.party.filter((h) => h.hp > 0);
   const avgAgi =
     alive.reduce((s, h) => s + h.stats.agi, 0) / Math.max(1, alive.length);
-  const p = Math.min(0.9, 0.45 + avgAgi * 0.02);
+  const bonus = partyHasPerk(state.party, "quick_hands") ? 0.15 : 0;
+  const p = Math.min(0.95, 0.45 + avgAgi * 0.02 + bonus);
   return state.rng.chance(p);
 }
 export function reviveDowned(state) {
@@ -148,6 +159,8 @@ export function reviveDowned(state) {
     h.chilled = 0;
     h.frozen = false;
     h._oathCharge = 0;
+    h._smokeCrit = false;
+    h._bountyUsed = false;
     delete h.cds;
   }
 }

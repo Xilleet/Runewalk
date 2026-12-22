@@ -7,7 +7,7 @@
 
 import { addLog } from "./state.js";
 import { SKILLS, SUPPORT_GEMS, ZONES, CONSUMABLES } from "./data.js";
-import { canSocketSupport } from "./combat.js";
+import { canSocketSupport, partyHasPerk } from "./combat.js";
 import {
   getItem,
   swapEquip,
@@ -162,7 +162,13 @@ export function inventoryUpgradeHeroItem(game, heroId, slot) {
   game.refresh();
 }
 
-export function inventoryTransferAffixToHero(game, heroId, slot, stashIdx, affixIdx) {
+export function inventoryTransferAffixToHero(
+  game,
+  heroId,
+  slot,
+  stashIdx,
+  affixIdx,
+) {
   if (!game.hasForge()) return;
   const hero = game.state.party.find((h) => h.id === heroId);
   if (!hero) return;
@@ -202,7 +208,13 @@ export function inventorySocketGemToHero(game, heroId, slot, gemIdx) {
   game.refresh();
 }
 
-export function inventoryUnsocketGemFromHero(game, heroId, slot, gemSlotIdx, keep = false) {
+export function inventoryUnsocketGemFromHero(
+  game,
+  heroId,
+  slot,
+  gemSlotIdx,
+  keep = false,
+) {
   if (!game.hasForge()) return;
   const s = game.state;
   const hero = s.party.find((h) => h.id === heroId);
@@ -281,14 +293,11 @@ export function inventoryUseExploreItem(game, itemId) {
   } else if (item.kind === "camp") {
     if (game.moving) return;
     if (s.ap < 2) {
-      game.toast(
-        "⛺ Для разбивки лагеря нужно минимум 2 ОД — завершите ход.",
-      );
+      game.toast("⛺ Для разбивки лагеря нужно минимум 2 ОД — завершите ход.");
       return;
     }
     const needCamp = s.party.some(
-      (h) =>
-        h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3) || h.injured,
+      (h) => h.hp < h.maxHp || (h.focus ?? 0) < (h.maxFocus ?? 3) || h.injured,
     );
     if (!needCamp) {
       game.toast("Отряд полон сил и Фокуса — лагерь не нужен.");
@@ -301,23 +310,21 @@ export function inventoryUseExploreItem(game, itemId) {
         h.hp = Math.max(1, Math.round(h.maxHp * 0.5));
         revived++;
       } else {
-        h.hp = Math.min(
-          h.maxHp,
-          h.hp + Math.max(2, Math.round(h.maxHp * 0.4)),
-        );
+        h.hp = Math.min(h.maxHp, h.hp + Math.max(2, Math.round(h.maxHp * 0.4)));
       }
       h.injured = false;
-      h.focus = Math.min(h.maxFocus ?? 3, (h.focus ?? 0) + 1);
+    }
+    const focusGain = partyHasPerk(s.party, "shield_of_light") ? 2 : 1;
+    for (const h of s.party) {
+      h.focus = Math.min(h.maxFocus ?? 3, (h.focus ?? 0) + focusGain);
     }
     sfx.heal();
     addLog(
       s,
-      `⛺ Отряд разбивает походный шатёр${revived ? ` (поднято: ${revived})` : ""}: ОЗ и +1 ⚡ восстановлены, ход завершён.`,
+      `⛺ Отряд разбивает походный шатёр${revived ? ` (поднято: ${revived})` : ""}: ОЗ и +${focusGain} ⚡ восстановлены, ход завершён.`,
       "good",
     );
-    game.toast(
-      "⛺ Привал окончен: силы восстановлены, начинается новый ход.",
-    );
+    game.toast("⛺ Привал окончен: силы восстановлены, начинается новый ход.");
     game.endTurn();
   }
 }

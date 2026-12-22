@@ -9,7 +9,7 @@
 // ============================================================
 
 import { SKILLS } from "../../data.js";
-import { heroWeaponFamily, getSkillSupports } from "../heroes.js";
+import { heroWeaponFamily, getSkillSupports, heroHasPerk } from "../heroes.js";
 import { performAttack } from "../attacks.js";
 import { getCoverInfo } from "../grid.js";
 import { meltUnit, applyChill } from "../status.js";
@@ -25,12 +25,23 @@ export function makeSkillCtx(state, attacker, skillId, targetEnemy, optsIn) {
   const sups = getSkillSupports(hero, skillId);
   const focused = !!optsIn.focused;
   hero.cds = hero.cds || {};
+  const perkCdDrop =
+    (skillId === "bulwark" && heroHasPerk(hero, "unbreakable_bulwark")) ||
+    (skillId === "holy_mend" && heroHasPerk(hero, "shield_of_light")) ||
+    (skillId === "smoke_step" && heroHasPerk(hero, "trickster")) ||
+    (skillId === "raise_dead" && heroHasPerk(hero, "cursed_phalanx"))
+      ? 1
+      : 0;
   const setCd = () => {
-    hero.cds[skillId] = sk.cd + (sups.includes("echo") ? 1 : 0);
+    hero.cds[skillId] = Math.max(
+      1,
+      sk.cd - perkCdDrop + (sups.includes("echo") ? 1 : 0),
+    );
   };
   return {
     state,
     attacker,
+    skillId,
     hero,
     c,
     sk,
@@ -44,7 +55,7 @@ export function makeSkillCtx(state, attacker, skillId, targetEnemy, optsIn) {
 
 // Базовые модификаторы навыка + посоховой множитель для магии.
 export function baseOpts(ctx, base) {
-  const opts = { ...base };
+  const opts = { ...base, isSkill: true };
   const { hero, sk } = ctx;
   if (heroWeaponFamily(hero) === "staff" && (sk.tags || []).includes("magic")) {
     opts.dmgMult = (opts.dmgMult || 1) * 1.15;
@@ -108,6 +119,7 @@ export function runSkillAttack(ctx, opts) {
   const isColdSkill = (sk.tags || []).includes("cold");
   const chillTurns =
     2 +
+    (isColdSkill && heroHasPerk(ctx.hero, "biting_wind") ? 1 : 0) +
     (isColdSkill && sups.includes("deep_chill") ? 1 : 0) +
     (sups.includes("extend") ? 1 : 0);
   const weakenCharges = sups.includes("extend") ? 2 : 1;

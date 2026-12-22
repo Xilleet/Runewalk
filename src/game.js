@@ -14,6 +14,8 @@ import {
   bossWakeTurn,
   AP_PER_TURN,
   gainXp,
+  applyLevelStatPick,
+  applyLevelPerkPick,
 } from "./state.js";
 import {
   CONSUMABLES,
@@ -63,7 +65,7 @@ import {
   chestLoot,
   loreStone,
 } from "./events.js";
-import { rollSkillCheck } from "./dice.js";
+import { rollSkillCheck, eventDiceForHero } from "./dice.js";
 import {
   createDungeonRun,
   resolveDungeonEntryRoll,
@@ -1119,16 +1121,18 @@ export class Game {
     if (!ch || (ch.kind && ch.kind !== "dice")) return;
     const hero = s.party.find((h) => h.id === heroId && h.hp > 0);
     if (!hero) return;
+    const diceCount = eventDiceForHero(hero, ch.stat, ch.dice);
     const spent = Math.min(
       hero.focus || 0,
       Math.max(0, focusSpent | 0),
       Math.max(0, ch.need - 1),
       2,
-      ch.dice,
+      diceCount,
     );
     hero.focus -= spent;
     pe.heroId = heroId;
-    pe.result = rollSkillCheck(s.rng, hero.stats[ch.stat], ch.dice, spent);
+    pe.diceCount = diceCount;
+    pe.result = rollSkillCheck(s.rng, hero.stats[ch.stat], diceCount, spent);
     pe.passed = pe.result.successes >= ch.need;
     this.refresh();
   }
@@ -1213,6 +1217,28 @@ export class Game {
 
   canManageSupports() {
     return canManageSupports(this.state);
+  }
+
+  canLevelUp() {
+    return canManageSupports(this.state);
+  }
+
+  pickLevelStat(heroId, stat) {
+    if (!this.canLevelUp()) return null;
+    const res = applyLevelStatPick(this.state, heroId, stat);
+    if (!res) return null;
+    sfx.lvlup();
+    this.refresh();
+    return res;
+  }
+
+  pickLevelPerk(heroId, perkId) {
+    if (!this.canLevelUp()) return null;
+    const res = applyLevelPerkPick(this.state, heroId, perkId);
+    if (!res) return null;
+    sfx.lvlup();
+    this.refresh();
+    return res;
   }
 
   socketSupport(heroId, skillId, supportIdx) {

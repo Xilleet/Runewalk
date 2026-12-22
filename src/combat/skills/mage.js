@@ -5,6 +5,7 @@
 
 import { attackPipeline } from "./shared.js";
 import { heroCombatStats } from "../stats.js";
+import { heroHasPerk } from "../heroes.js";
 import { meltUnit, applyChill } from "../status.js";
 import {
   getTileMods,
@@ -15,35 +16,49 @@ import {
 import { addLog } from "../../state.js";
 
 export function performChainBolt(ctx) {
+  const hasResonance = heroHasPerk(ctx.hero, "storm_resonance");
   return attackPipeline(
     ctx,
-    { dmgMult: 0.85, ignoreCover: true, noCleave: true },
+    {
+      dmgMult: 0.85,
+      pierceBonus: hasResonance ? 1 : 0,
+      ignoreCover: true,
+      noCleave: true,
+    },
     {
       post(ctx, res, origGrid, chillTurns, weakenCharges) {
         const { state, hero, c, targetEnemy } = ctx;
         const col = targetEnemy.grid.col;
-        const secondary =
-          c.enemies.find(
-            (e) => e.hp > 0 && e !== targetEnemy && e.grid?.col === col,
-          ) ||
-          c.enemies.find(
-            (e) =>
-              e.hp > 0 &&
-              e !== targetEnemy &&
-              e.grid?.row === targetEnemy.grid.row,
-          );
-        if (secondary) {
-          const a = heroCombatStats(hero);
-          const sTile = getTileMods(c, "enemy", secondary);
-          const baseArc = Math.max(
+        const sameCol = c.enemies.filter(
+          (e) => e.hp > 0 && e !== targetEnemy && e.grid?.col === col,
+        );
+        const sameRow = c.enemies.filter(
+          (e) =>
+            e.hp > 0 &&
+            e !== targetEnemy &&
+            e.grid?.col !== col &&
+            e.grid?.row === targetEnemy.grid.row,
+        );
+        const maxExtra = heroHasPerk(hero, "tempest_volley") ? 2 : 1;
+        const secondaries = [...sameCol, ...sameRow].slice(0, maxExtra);
+        const a = heroCombatStats(hero);
+        const baseArc =
+          Math.max(
             c.biome === "swamp" ? 0.85 : 0.65,
             c.weather?.lightningMult || 0,
-          );
+          ) + (hasResonance ? 0.2 : 0);
+
+        for (const secondary of secondaries) {
+          const sTile = getTileMods(c, "enemy", secondary);
           const mult = baseArc * sTile.lightningMult;
+          const effDef = Math.max(
+            0,
+            secondary.def + sTile.def - (hasResonance ? 1 : 0),
+          );
           let arcDmg = Math.max(
             1,
             Math.round((state.rng.int(a.dmg[0], a.dmg[1]) + a.bonus) * mult) -
-              (secondary.def + sTile.def),
+              effDef,
           );
           if (secondary.defending) arcDmg = Math.max(1, Math.ceil(arcDmg / 2));
           secondary.hp = Math.max(0, secondary.hp - arcDmg);
@@ -68,7 +83,7 @@ export function performChainBolt(ctx) {
         igniteBushesAt(
           state,
           "enemy",
-          [targetEnemy.grid, secondary?.grid],
+          [targetEnemy.grid, ...secondaries.map((e) => e.grid)],
           "Молния",
         );
       },
@@ -79,7 +94,7 @@ export function performChainBolt(ctx) {
 export function performFrostBolt(ctx) {
   return attackPipeline(
     ctx,
-    { dmgMult: 0.8, accBonus: 0.1, noCleave: true },
+    { dmgMult: 0.8, accBonus: 0.1, noCleave: true, isFrostBolt: true },
     {
       post(ctx, res, origGrid, chillTurns, weakenCharges) {
         const { state, hero, c, targetEnemy, sups, focused } = ctx;
@@ -96,7 +111,8 @@ export function performFrostBolt(ctx) {
           const canFreeze = !!(
             focused ||
             c.weather?.frostBoltChills ||
-            sups.includes("echo")
+            sups.includes("echo") ||
+            heroHasPerk(hero, "permafrost")
           );
           const cr = applyChill(
             state,

@@ -1,6 +1,7 @@
 import { getSkillSupports, supportSlotsForHero } from "../combat.js";
 import {
   CLASSES,
+  PERKS,
   POI_META,
   RARITIES,
   SKILLS,
@@ -313,6 +314,21 @@ export function createTooltips(ctx) {
           <div class="st-sub" style="color:var(--ink)">${esc(sk.desc)}</div>
           ${supRows}
           ${canEdit ? `<div class="st-sub" style="margin-top:6px;color:var(--gold-bright)">Кликните, чтобы настроить камни поддержки</div>` : ""}`;
+      } else if (kind === "perk") {
+        const pk = PERKS[arg];
+        if (!pk) {
+          hideShopTip();
+          return;
+        }
+        const tagTxt = pk.tags.join(" · ");
+        els.shopTip.innerHTML = `<div class="st-head">
+            <span class="st-emoji">${pk.emoji}</span>
+            <div>
+              <div class="st-name" style="color:var(--gold-bright)">${esc(pk.name)}</div>
+              <div class="st-sub">${esc(pk.branch)} · ур. ${pk.level}${tagTxt ? ` · ${esc(tagTxt)}` : ""}</div>
+            </div>
+          </div>
+          <div class="st-sub" style="color:var(--ink)">${esc(pk.desc)}</div>`;
       } else if (kind === "injury") {
         els.shopTip.innerHTML = `<div class="st-head">
             <span class="st-emoji">🩹</span>

@@ -9,7 +9,7 @@ import { sfx } from "./sfx.js";
 import { addLog } from "./state.js";
 import { currentZone, enemyTier } from "./combat.js";
 import { chestLoot } from "./events.js";
-import { rollSkillCheck } from "./dice.js";
+import { rollSkillCheck, eventDiceForHero } from "./dice.js";
 
 const DUNGEON_THEMES = {
   ambush: {
@@ -138,16 +138,18 @@ export function resolveDungeonEntryRoll(state, heroId, focusSpent = 0) {
   if (!hero) return null;
 
   const { stat, dice, need } = run.theme;
+  const diceCount = eventDiceForHero(hero, stat, dice);
   const spent = Math.min(
     hero.focus || 0,
     Math.max(0, focusSpent | 0),
     Math.max(0, need - 1),
     2,
-    dice,
+    diceCount,
   );
   hero.focus -= spent;
   pe.heroId = heroId;
-  pe.result = rollSkillCheck(state.rng, hero.stats[stat], dice, spent);
+  pe.diceCount = diceCount;
+  pe.result = rollSkillCheck(state.rng, hero.stats[stat], diceCount, spent);
   pe.passed = pe.result.successes >= need;
   return pe;
 }

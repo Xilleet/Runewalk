@@ -1,5 +1,5 @@
 import { CLASSES, CONSUMABLES, STAT_META } from "../data.js";
-import { DICE_FACES, statThreshold } from "../dice.js";
+import { DICE_FACES, eventDiceForHero, statThreshold } from "../dice.js";
 import { roll3dDice } from "../dice3d.js";
 import { summarizeEnemies } from "../dungeon.js";
 import { checkEventChoice } from "../events.js";
@@ -99,10 +99,12 @@ export function createScenes(ctx) {
           const down = h.hp <= 0;
           const val = h.stats[ch.stat];
           const th = statThreshold(val);
+          const hDice = eventDiceForHero(h, ch.stat, ch.dice);
+          const extraTag = hDice > ch.dice ? ` · <b>🎲${hDice}</b>` : "";
           return `<button class="pick-card${uiState.eventHeroId === h.id ? " selected" : ""}" data-action="event-hero" data-hero="${h.id}" ${down ? "disabled" : ""}>
           <div class="pc-big">${h.emoji}</div>
           <div class="pc-name">${esc(h.name)}</div>
-          <div class="pc-sub">${meta.icon} ${meta.name}: ${val} · успех на d6 ≤ ${th} (${Math.round((th / 6) * 100)}%)</div>
+          <div class="pc-sub">${meta.icon} ${meta.name}: ${val} · успех на d6 ≤ ${th} (${Math.round((th / 6) * 100)}%)${extraTag}</div>
           <div class="pc-sub">ОЗ: ${h.hp}/${h.maxHp} · ⚡ ${h.focus || 0}/${h.maxFocus || 3}${down ? " · без сознания" : ""}</div>
         </button>`;
         })
@@ -111,7 +113,8 @@ export function createScenes(ctx) {
       let focusPicker = "";
       if (pickedHero) {
         const th = statThreshold(pickedHero.stats[ch.stat]);
-        const remDice = ch.dice - uiState.eventFocus;
+        const pDice = eventDiceForHero(pickedHero, ch.stat, ch.dice);
+        const remDice = pDice - uiState.eventFocus;
         const remNeed = Math.max(0, ch.need - uiState.eventFocus);
         const winPct = Math.round(
           api.binomAtLeast(remDice, th / 6, remNeed) * 100,
@@ -171,8 +174,9 @@ export function createScenes(ctx) {
       });
     }
 
+    const rolledTotal = pe.diceCount || ch.dice;
     const head = `<div class="modal-title">🎲 ${esc(def.title)}</div>
-      <div class="modal-sub">${esc(hero.name)} (${meta.icon} ${hero.stats[ch.stat]}) бросает ${ch.dice} куба. Успех на ≤ ${pe.result.threshold}, нужно ${ch.need}.</div>`;
+      <div class="modal-sub">${esc(hero.name)} (${meta.icon} ${hero.stats[ch.stat]}) бросает ${rolledTotal} куб. Успех на ≤ ${pe.result.threshold}, нужно ${ch.need}.</div>`;
 
     if (pe._rollState === "rolling3d") {
       return `${head}
@@ -202,7 +206,7 @@ export function createScenes(ctx) {
     const outcome = pe.passed ? ch.successText : ch.failText;
     return `${head}
       <div class="dice-row">${dice}</div>
-      <div class="dice-summary ${pe.passed ? "pass" : "fail"}">Успехов: ${pe.result.successes} из ${ch.dice} — ${pe.passed ? "УСПЕХ!" : "ПРОВАЛ"}</div>
+      <div class="dice-summary ${pe.passed ? "pass" : "fail"}">Успехов: ${pe.result.successes} из ${rolledTotal} — ${pe.passed ? "УСПЕХ!" : "ПРОВАЛ"}</div>
       <div class="outcome-text">${esc(outcome)}</div>
       <div class="modal-actions"><button class="btn primary big" data-action="event-continue">Продолжить путь</button></div>`;
   }
@@ -234,10 +238,12 @@ export function createScenes(ctx) {
           const down = h.hp <= 0;
           const val = h.stats[th.stat];
           const thVal = statThreshold(val);
+          const hDice = eventDiceForHero(h, th.stat, th.dice);
+          const extraTag = hDice > th.dice ? ` · <b>🎲${hDice}</b>` : "";
           return `<button class="pick-card${uiState.eventHeroId === h.id ? " selected" : ""}" data-action="event-hero" data-hero="${h.id}" ${down ? "disabled" : ""}>
             <div class="pc-big">${h.emoji}</div>
             <div class="pc-name">${esc(h.name)}</div>
-            <div class="pc-sub">${meta.icon} ${meta.name}: ${val} · успех на d6 ≤ ${thVal} (${Math.round((thVal / 6) * 100)}%)</div>
+            <div class="pc-sub">${meta.icon} ${meta.name}: ${val} · успех на d6 ≤ ${thVal} (${Math.round((thVal / 6) * 100)}%)${extraTag}</div>
             <div class="pc-sub">ОЗ: ${h.hp}/${h.maxHp} · ⚡ ${h.focus || 0}/${h.maxFocus || 3}${down ? " · без сознания" : ""}</div>
           </button>`;
         })
@@ -246,7 +252,8 @@ export function createScenes(ctx) {
       let focusPicker = "";
       if (pickedHero) {
         const thVal = statThreshold(pickedHero.stats[th.stat]);
-        const remDice = th.dice - uiState.eventFocus;
+        const pDice = eventDiceForHero(pickedHero, th.stat, th.dice);
+        const remDice = pDice - uiState.eventFocus;
         const remNeed = Math.max(0, th.need - uiState.eventFocus);
         const winPct = Math.round(
           api.binomAtLeast(remDice, thVal / 6, remNeed) * 100,
@@ -320,8 +327,9 @@ export function createScenes(ctx) {
       });
     }
 
+    const rolledTotal = pe.diceCount || th.dice;
     const head = `<div class="modal-title">💀 ${esc(th.title)}</div>
-      <div class="modal-sub">${esc(hero.name)} (${meta.icon} ${hero.stats[th.stat]}) бросает ${th.dice} куба. Успех на ≤ ${pe.result.threshold}, нужно ${th.need}.</div>`;
+      <div class="modal-sub">${esc(hero.name)} (${meta.icon} ${hero.stats[th.stat]}) бросает ${rolledTotal} куб. Успех на ≤ ${pe.result.threshold}, нужно ${th.need}.</div>`;
 
     if (pe._rollState === "rolling3d") {
       return `${head}
@@ -351,7 +359,7 @@ export function createScenes(ctx) {
     const outcome = pe.passed ? th.successText : th.failText;
     return `${head}
       <div class="dice-row">${dice}</div>
-      <div class="dice-summary ${pe.passed ? "pass" : "fail"}">Успехов: ${pe.result.successes} из ${th.dice} — ${pe.passed ? "УСПЕХ!" : "ПРОВАЛ"}</div>
+      <div class="dice-summary ${pe.passed ? "pass" : "fail"}">Успехов: ${pe.result.successes} из ${rolledTotal} — ${pe.passed ? "УСПЕХ!" : "ПРОВАЛ"}</div>
       <div class="outcome-text">${esc(outcome)}</div>
       <div class="modal-actions"><button class="btn primary big" data-action="dungeon-enter-check">⚔️ Войти в Зал 1</button></div>`;
   }

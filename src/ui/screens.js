@@ -7,15 +7,44 @@ import {
   BOSS_WARN_TURN,
   CLASSES,
   CONSUMABLES,
+  PERKS,
   RARITIES,
   SKILLS,
   STAT_META,
   SUPPORT_GEMS,
+  getPerkOptions,
+  isPerkLevel,
 } from "../data.js";
-import { canHeroEquip, compareItems, getItem, itemDesc } from "../loot.js";
+import { statThreshold } from "../dice.js";
+import {
+  canHeroEquip,
+  compareItems,
+  effectiveItem,
+  getItem,
+  itemDesc,
+} from "../loot.js";
 import { isSupportCompatible } from "../sockets.js";
 import { SAVE_KEY } from "../state.js";
 import { esc } from "./util.js";
+
+const TAG_LABELS = {
+  melee: "Ближний",
+  ranged: "Дальний",
+  attack: "Атака",
+  magic: "Магия",
+  shift: "Сдвиг",
+  debuff: "Ослабление",
+  guard: "Защита",
+  heal: "Лечение",
+  ignore_def: "Пробитие брони",
+  ignore_cover: "Сквозь прикрытие",
+  lightning: "Молния",
+  cold: "Холод",
+  fire: "Огонь",
+  holy: "Свет",
+  necrotic: "Тьма",
+  summon: "Призыв",
+};
 
 export function createScreens(ctx) {
   const { game, els, uiState, api } = ctx;
@@ -342,11 +371,133 @@ export function createScreens(ctx) {
     </div>`;
   }
 
+  function levelUpHtml(s, heroId) {
+    const hero = s.party.find((h) => h.id === heroId);
+    if (
+      !hero ||
+      !Array.isArray(hero.pendingLevelUps) ||
+      !hero.pendingLevelUps.length
+    ) {
+      return "";
+    }
+    uiState.lvlHeroId = hero.id;
+    const cls = CLASSES[hero.classId];
+    const nextLv = hero.pendingLevelUps[0];
+    const queueLeft = hero.pendingLevelUps.length;
+    const queueNote =
+      queueLeft > 1
+        ? `<div class="lu-queue">В очереди улучшений: <b>${queueLeft}</b> (сейчас уровень <b>${nextLv}</b>)</div>`
+        : "";
+
+    const ownedHtml =
+      Array.isArray(hero.perks) && hero.perks.length
+        ? `<div class="modal-section"><h3>Уже изученные таланты</h3><div class="lu-owned">${hero.perks
+            .map((pid) => {
+              const pk = PERKS[pid];
+              return pk
+                ? `<span class="chip">${pk.emoji} <b>${esc(pk.name)}</b> <span style="color:var(--muted)">(${esc(pk.branch)})</span></span>`
+                : "";
+            })
+            .join("")}</div></div>`
+        : "";
+
+    if (isPerkLevel(nextLv)) {
+      const options = getPerkOptions(hero.classId, nextLv);
+      const cards = options
+        .map((pk) => {
+          const tagsHtml = pk.tags
+            .map((t) => `<span class="lu-tag">${esc(t)}</span>`)
+            .join("");
+          return `<button class="pick-card levelup-card" data-action="pick-level-perk" data-perk="${esc(pk.id)}">
+            <div class="lu-card-top">
+              <span class="lu-emoji">${pk.emoji}</span>
+              <div>
+                <div class="lu-branch">${esc(pk.branch)}</div>
+                <div class="pc-name">${esc(pk.name)}</div>
+              </div>
+            </div>
+            <div class="lu-tags">${tagsHtml}</div>
+            <div class="lu-desc">${esc(pk.desc)}</div>
+            <div class="loot-pick-cta">🌟 Изучить талант</div>
+          </button>`;
+        })
+        .join("");
+
+      return `<div class="modal-title">🌟 ${hero.emoji} ${esc(hero.name)} — Уровень ${nextLv}</div>
+        <div class="modal-sub">${esc(cls.name)} · выберите 1 из 2 талантов. Ветки можно свободно сочетать на следующих вехах (ур. 2 / 4 / 6).</div>
+        ${queueNote}
+        <div class="levelup-grid perks">${cards}</div>
+        ${ownedHtml}
+        <div class="modal-actions"><button class="btn" data-action="close-local">Выбрать позже</button></div>`;
+    }
+
+    const weapon = effectiveItem(hero.weapon);
+    const statCards = Object.entries(STAT_META)
+      .map(([k, meta]) => {
+        const cur = hero.stats[k];
+        const next = cur + 1;
+        const thCur = statThreshold(cur);
+        const thNext = statThreshold(next);
+        const pctCur = Math.round((thCur / 6) * 100);
+        const pctNext = Math.round((thNext / 6) * 100);
+        const crossesD6 = thNext > thCur;
+        const isPrimary = cls.primary === k;
+        const deltas = [];
+        deltas.push(
+          `<div class="lu-delta${crossesD6 ? " break" : ""}">🎲 d6: ${pctCur}%${crossesD6 ? ` → <b>${pctNext}%!</b>` : ` (порог на ${next <= 4 ? 4 : next <= 7 ? 7 : next <= 10 ? 10 : 13})`}</div>`,
+        );
+        if (weapon?.stat === k) {
+          const wCur = Math.floor(cur / 3);
+          const wNext = Math.floor(next / 3);
+          if (wNext > wCur) {
+            deltas.push(
+              `<div class="lu-delta break">⚔️ Урон оружия: <b>+1!</b></div>`,
+            );
+          } else {
+            deltas.push(
+              `<div class="lu-delta">⚔️ Профильный для оружия (бонус ÷3)</div>`,
+            );
+          }
+        }
+        if (k === "agi") {
+          deltas.push(
+            `<div class="lu-delta">🎯 +1.5% точн. · 💨 +1.5% укл. · 💥 +0.5% крит · +1 скор.</div>`,
+          );
+        }
+        if (k === "vit") {
+          deltas.push(
+            `<div class="lu-delta break">❤️ Макс. ОЗ: <b>+2</b>${hero.hp > 0 ? " (и +2 сейчас)" : ""}</div>`,
+          );
+        }
+
+        return `<button class="pick-card levelup-card" data-action="pick-level-stat" data-stat="${k}">
+          <div class="lu-card-top">
+            <span class="lu-emoji">${meta.icon}</span>
+            <div>
+              <div class="pc-name">${esc(meta.name)}${isPrimary ? ` <span class="lu-star">★</span>` : ""}</div>
+              <div class="lu-branch">${cur} → <b style="color:var(--gold-bright)">${next}</b></div>
+            </div>
+          </div>
+          <div class="lu-deltas">${deltas.join("")}</div>
+          <div class="loot-pick-cta">⬆️ +1 ${esc(meta.name)}</div>
+        </button>`;
+      })
+      .join("");
+
+    return `<div class="modal-title">⬆️ ${hero.emoji} ${esc(hero.name)} — Уровень ${nextLv}</div>
+      <div class="modal-sub">${esc(cls.name)} · распределите +1 к любой характеристике. Зелёным выделены прорывы порогов!</div>
+      ${queueNote}
+      <div class="levelup-grid stats">${statCards}</div>
+      ${ownedHtml}
+      <div class="modal-actions"><button class="btn" data-action="close-local">Выбрать позже</button></div>`;
+  }
+
   return {
     helpHtml,
     newGameHtml,
     potionHtml,
     supportsModalHtml,
     stashModalHtml,
+    levelUpHtml,
   };
 }

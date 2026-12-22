@@ -10,6 +10,7 @@ import {
   CLASSES,
   CONSUMABLES,
   MAX_ACTIVE_CONTRACTS,
+  PERKS,
   RARITIES,
   SKILLS,
   STAT_META,
@@ -176,6 +177,27 @@ export function createHud(ctx) {
         const injBadge = h.injured
           ? `<span class="injury-tag" data-party-tip="injury:${h.id}">🩹</span>`
           : "";
+        const canEditMeta =
+          s.phase === "explore" ||
+          s.phase === "town" ||
+          (s.phase === "event" && s.pendingEvent?.kind === "dungeon_between");
+        const pendingLvCount = Array.isArray(h.pendingLevelUps)
+          ? h.pendingLevelUps.length
+          : 0;
+        const lvlEl =
+          pendingLvCount > 0
+            ? `<button class="hero-lvl levelup-ready" data-action="open-levelup" data-hero="${h.id}" ${canEditMeta ? "" : "disabled"} title="${canEditMeta ? `Доступно улучшений: ${pendingLvCount} — нажмите, чтобы выбрать` : "Выберите улучшение после боя"}">⬆️ ур. ${h.level} (+${pendingLvCount})</button>`
+            : `<div class="hero-lvl">ур. ${h.level}</div>`;
+        const perksHtml =
+          Array.isArray(h.perks) && h.perks.length
+            ? `<div class="hero-perks">${h.perks
+                .map((pid) => {
+                  const pk = PERKS[pid];
+                  if (!pk) return "";
+                  return `<span class="perk-chip" data-party-tip="perk:${h.id}:${pid}">${pk.emoji} <span class="pk-short">${esc(pk.name)}</span></span>`;
+                })
+                .join("")}</div>`
+            : "";
         const combatMini = `<div class="hero-combat-mini">
           <span title="Базовый урон оружием">⚔️ ${minD}–${maxD}</span>
           <span title="Защита">🛡️ ${cs.def}</span>
@@ -247,7 +269,7 @@ export function createHud(ctx) {
           </div>
           <div class="hero-head-right">
             ${injBadge}
-            <div class="hero-lvl">ур. ${h.level}</div>
+            ${lvlEl}
           </div>
         </div>
         <div class="hero-bars">
@@ -273,6 +295,7 @@ export function createHud(ctx) {
           ${equipSlot("trinket", "💍", "Реликвия")}
         </div>
         <div class="hero-skills">${skillRow}</div>
+        ${perksHtml}
         ${down ? '<div class="downed-tag">без сознания</div>' : ""}
       </div>`;
       })

@@ -41,6 +41,9 @@ import {
   QUEST_GIVERS,
   CONTRACT_TEMPLATES,
   POI_META,
+  PERKS,
+  CLASS_PERKS,
+  PERK_TIERS,
 } from "./content/index.js";
 
 const STATS = ["str", "agi", "int", "vit"];
@@ -559,6 +562,40 @@ export function validateContent() {
     if (!isNum(ct.gold) || !isNum(ct.xp)) E(`${L}: gold/xp не числа`);
     if (ct.minRarity && !RARITY_IDS.includes(ct.minRarity))
       E(`${L}: неизвестная minRarity "${ct.minRarity}"`);
+  }
+
+  // --- 12. Таланты классов ---
+  for (const [pid, pk] of Object.entries(PERKS)) {
+    const L = `PERKS.${pid}`;
+    if (pk.id !== pid) E(`${L}: id "${pk.id}" не совпадает с ключом`);
+    if (!CLASSES[pk.classId]) E(`${L}: неизвестный classId "${pk.classId}"`);
+    if (!PERK_TIERS.includes(pk.level))
+      E(`${L}: level=${pk.level} не из PERK_TIERS`);
+    if (!pk.name || !pk.emoji || !pk.desc) E(`${L}: нет name/emoji/desc`);
+    if (!Array.isArray(pk.tags) || !pk.tags.length) E(`${L}: пустое поле tags`);
+  }
+  for (const cid of Object.keys(CLASSES)) {
+    const tiers = CLASS_PERKS[cid];
+    if (!tiers) {
+      E(`CLASS_PERKS.${cid}: отсутствует`);
+      continue;
+    }
+    for (const lv of PERK_TIERS) {
+      const pair = tiers[lv];
+      if (!Array.isArray(pair) || pair.length !== 2) {
+        E(`CLASS_PERKS.${cid}[${lv}]: должно быть 2 таланта`);
+        continue;
+      }
+      for (const pid of pair) {
+        const pk = PERKS[pid];
+        if (!pk) E(`CLASS_PERKS.${cid}[${lv}]: неизвестный талант "${pid}"`);
+        else if (pk.classId !== cid || pk.level !== lv) {
+          E(
+            `CLASS_PERKS.${cid}[${lv}]: талант "${pid}" не подходит по классу/уровню`,
+          );
+        }
+      }
+    }
   }
 
   return errs;

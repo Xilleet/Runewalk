@@ -3,7 +3,7 @@
 // ============================================================
 
 import { attackPipeline } from "./shared.js";
-import { heroHasUnique } from "../heroes.js";
+import { heroHasUnique, heroHasPerk } from "../heroes.js";
 import { clearDeadAt } from "../grid.js";
 import { enemyTier } from "../enemies.js";
 import { heroCombatStats } from "../stats.js";
@@ -12,11 +12,18 @@ import { pickSmokeStepCol } from "../attacks.js";
 
 export function performBackstab(ctx) {
   if (!ctx.targetEnemy) return { hit: false };
+  const t = ctx.targetEnemy;
+  const coldCond =
+    heroHasPerk(ctx.hero, "cold_blood") &&
+    (!!t.weakened || (t.chilled || 0) > 0 || !!t.frozen || !!t.stunned);
+  const backPierce =
+    heroHasPerk(ctx.hero, "crimson_shadow") && ctx.hero.grid?.row === 1 ? 2 : 0;
   return attackPipeline(
     ctx,
     {
-      dmgMult: ctx.targetEnemy.hp < ctx.targetEnemy.maxHp ? 1.35 : 1.0,
+      dmgMult: t.hp < t.maxHp || coldCond ? 1.35 : 1.0,
       critBonus: 0.2,
+      pierceBonus: backPierce,
       ignoreCover: true,
       noCleave: true,
     },
@@ -54,6 +61,14 @@ export function performSmokeStep(ctx) {
           c.log.push({
             text: `💨 ${hero.name} бросает дым в ${targetEnemy.name} (−40% на ${weakenCharges} ат.)!`,
             cls: "cl-hit",
+          });
+        }
+        if (heroHasPerk(hero, "smoke_dance")) {
+          hero.defending = true;
+          hero._smokeCrit = true;
+          c.log.push({
+            text: `💨 Танец дыма: ${hero.name} получает защиту и +15% крита на след. удар!`,
+            cls: "cl-heal",
           });
         }
         if (hero.grid?.row === 0) {

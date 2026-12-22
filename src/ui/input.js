@@ -535,6 +535,29 @@ export function bindInput(ctx) {
       }
       api.showModal(api.supportsModalHtml(game.state, el.dataset.hero));
     },
+    "open-levelup": (el, s) => {
+      if (!game.canLevelUp()) return;
+      const html = api.levelUpHtml(s, el.dataset.hero);
+      if (html) api.openLocal("levelup", html);
+    },
+    "pick-level-stat": (el, s) => {
+      const hid = uiState.lvlHeroId;
+      if (!hid) return;
+      const res = game.pickLevelStat(hid, el.dataset.stat);
+      if (!res) return;
+      const html = api.levelUpHtml(game.state, hid);
+      if (html) api.showModal(html);
+      else api.closeLocal();
+    },
+    "pick-level-perk": (el, s) => {
+      const hid = uiState.lvlHeroId;
+      if (!hid) return;
+      const res = game.pickLevelPerk(hid, el.dataset.perk);
+      if (!res) return;
+      const html = api.levelUpHtml(game.state, hid);
+      if (html) api.showModal(html);
+      else api.closeLocal();
+    },
     "combat-bomb": (el, s) => {
       uiState.moveMode = false;
       uiState.focusMode = false;

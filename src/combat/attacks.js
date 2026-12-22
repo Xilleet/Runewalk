@@ -6,7 +6,7 @@
 // ============================================================
 
 import { ENEMIES, SKILLS, CLASSES, BAL } from "../data.js";
-import { addLog } from "../state.js";
+import { addLog, isNight } from "../state.js";
 import {
   getTileMods,
   getTileAt,
@@ -16,10 +16,14 @@ import {
 } from "../battlefield.js";
 import {
   heroHasUnique,
+  heroHasPerk,
+  partyHasPerk,
   heroWeaponFamily,
   triggerSummonDeath,
   getSkillSupports,
 } from "./heroes.js";
+
+const HAWK_TILES = new Set(["highground", "bush", "snowdrift"]);
 import { enemyTier } from "./enemies.js";
 import {
   calcHitChance,
@@ -47,7 +51,11 @@ export function previewHeroAction(
     return { kind: "heal", heal };
   }
   if (skillId === "holy_mend") {
-    let heal = 5 + Math.floor(hero.stats.int / 2) + (focused ? 4 : 0);
+    let heal =
+      5 +
+      Math.floor(hero.stats.int / 2) +
+      (focused ? 4 : 0) +
+      (heroHasPerk(hero, "lightbearer") ? 2 : 0);
     if (sups.includes("overlord")) heal = Math.round(heal * 1.25);
     if (sups.includes("echo")) heal += Math.max(1, Math.round(heal * 0.45));
     return { kind: "heal", heal };
@@ -89,12 +97,24 @@ export function previewHeroAction(
     dmgMult = 0.8;
     accBonus = 0.1;
   } else if (skillId === "smite") {
-    dmgMult = ENEMIES[targetEnemy.id]?.undead === true ? 1.4 : 1.0;
+    const smiteBonus =
+      ENEMIES[targetEnemy.id]?.undead === true ||
+      (heroHasPerk(hero, "righteous_wrath") && !!targetEnemy.weakened);
+    dmgMult = smiteBonus ? 1.4 : 1.0;
     accBonus = 0.1;
     skillPierce = 2;
   } else if (skillId === "backstab") {
-    dmgMult = targetEnemy.hp < targetEnemy.maxHp ? 1.35 : 1.0;
+    const coldCond =
+      heroHasPerk(hero, "cold_blood") &&
+      (!!targetEnemy.weakened ||
+        (targetEnemy.chilled || 0) > 0 ||
+        !!targetEnemy.frozen ||
+        !!targetEnemy.stunned);
+    dmgMult = targetEnemy.hp < targetEnemy.maxHp || coldCond ? 1.35 : 1.0;
     critBonus = 0.2;
+    if (heroHasPerk(hero, "crimson_shadow") && hero.grid?.row === 1) {
+      skillPierce += 2;
+    }
     ignoreCover = true;
   } else if (skillId === "smoke_step") {
     dmgMult = 0.85;
@@ -142,6 +162,45 @@ export function previewHeroAction(
     dmgMult *= 1.4;
   if (skillId === "harpoon" && heroHasUnique(hero, "hawk_mark_bow"))
     dmgMult *= 1.25;
+  if (skillId === "shield_bash" && heroHasPerk(hero, "crushing_blow"))
+    skillPierce += 2;
+  if (skillId === "chain_bolt" && heroHasPerk(hero, "storm_resonance"))
+    skillPierce += 1;
+  if ((!skillId || skillId === "harpoon") && heroHasPerk(hero, "armor_tip")) {
+    skillPierce += 2;
+  }
+  const hTileObj = getTileAt(c, "hero", hero);
+  let perkDmgBonus = 0;
+  if (
+    hTileObj &&
+    HAWK_TILES.has(hTileObj.type) &&
+    heroHasPerk(hero, "hawk_eye")
+  ) {
+    critBonus += 0.15;
+    perkDmgBonus += 1;
+  }
+  if (
+    skillId &&
+    hTileObj?.type === "rune" &&
+    heroHasPerk(hero, "arcane_focus")
+  ) {
+    perkDmgBonus += 1;
+  }
+  if (isNight(state) && heroHasPerk(hero, "dark_gift")) perkDmgBonus += 1;
+  if (isNight(state) && partyHasPerk(state.party, "flame_of_faith")) {
+    accBonus += 0.05;
+  }
+  if (hero._smokeCrit) critBonus += 0.15;
+  if (
+    heroHasPerk(hero, "brittle_ice") &&
+    (!skillId || skillId === "frost_bolt") &&
+    ((targetEnemy.chilled || 0) > 0 || targetEnemy.frozen)
+  ) {
+    dmgMult *= (targetEnemy.chilled || 0) > 0 ? 1.2 : 1.15;
+  }
+  if (targetEnemy.stunned && partyHasPerk(state.party, "crushing_blow")) {
+    dmgMult *= 1.2;
+  }
   if (targetEnemy.marked) {
     accBonus += 0.15;
     critBonus += 0.25;
@@ -158,9 +217,16 @@ export function previewHeroAction(
     critBonus += 0.15;
   }
 
-  const targetChillEva = (targetEnemy.chilled || 0) > 0 ? -0.15 : 0;
+  const targetChillEva =
+    (targetEnemy.chilled || 0) > 0
+      ? heroHasPerk(hero, "biting_wind")
+        ? -0.2
+        : -0.15
+      : 0;
   const fogEva =
-    targetEnemy.grid?.row === 1 ? c.weather?.backlineEvaBonus || 0 : 0;
+    targetEnemy.grid?.row === 1 && !heroHasPerk(hero, "armor_tip")
+      ? c.weather?.backlineEvaBonus || 0
+      : 0;
   const hitChance = calcHitChance(
     a.acc + aTile.acc + accBonus,
     targetEnemy.eva + dTile.eva + targetChillEva + fogEva,
@@ -188,7 +254,7 @@ export function previewHeroAction(
     let dmg = Math.max(
       1,
       Math.round(
-        (baseVal + a.bonus + oathBonus + aTile.dmgBonus) *
+        (baseVal + a.bonus + oathBonus + aTile.dmgBonus + perkDmgBonus) *
           dmgMult *
           weakMult *
           frozenMult,
@@ -281,14 +347,80 @@ export function performAttack(state, attacker, target, opts = {}) {
     }
   }
 
+  let perkDmgBonus = 0;
+  let perkPierce = 0;
+  if (attacker.kind === "hero") {
+    const h = attacker.ref;
+    const hTileObj = getTileAt(c, "hero", h);
+    if (
+      hTileObj &&
+      HAWK_TILES.has(hTileObj.type) &&
+      heroHasPerk(h, "hawk_eye")
+    ) {
+      famCrit += 0.15;
+      perkDmgBonus += 1;
+    }
+    if (
+      opts.isSkill &&
+      hTileObj?.type === "rune" &&
+      heroHasPerk(h, "arcane_focus")
+    ) {
+      perkDmgBonus += 1;
+    }
+    if (opts.normalAttack && heroHasPerk(h, "armor_tip")) perkPierce += 2;
+    if (isNight(state) && heroHasPerk(h, "dark_gift")) perkDmgBonus += 1;
+    if (isNight(state) && partyHasPerk(state.party, "flame_of_faith")) {
+      famAcc += 0.05;
+    }
+    if (h._smokeCrit) {
+      famCrit += 0.15;
+      h._smokeCrit = false;
+    }
+    if (
+      target.kind === "enemy" &&
+      heroHasPerk(h, "brittle_ice") &&
+      (opts.normalAttack || opts.isFrostBolt) &&
+      ((target.ref.chilled || 0) > 0 || target.ref.frozen)
+    ) {
+      famDmgMult *= (target.ref.chilled || 0) > 0 ? 1.2 : 1.15;
+    }
+  } else if (
+    attacker.kind === "ally" &&
+    isNight(state) &&
+    partyHasPerk(state.party, "dark_gift")
+  ) {
+    perkDmgBonus += 1;
+  }
+  if (
+    target.kind === "enemy" &&
+    target.ref.stunned &&
+    partyHasPerk(state.party, "crushing_blow")
+  ) {
+    famDmgMult *= 1.2;
+  }
+
   const aTile = getTileMods(c, attacker.kind, attacker.ref);
   const dTile = getTileMods(c, target.kind, target.ref);
-  const targetChillEva = (target.ref.chilled || 0) > 0 ? -0.15 : 0;
+  const targetPerkEva =
+    target.kind === "hero" &&
+    heroHasPerk(target.ref, "crimson_shadow") &&
+    target.ref.grid?.row === 1
+      ? 0.1
+      : 0;
+  const targetChillEva =
+    (target.ref.chilled || 0) > 0
+      ? attacker.kind === "hero" && heroHasPerk(attacker.ref, "biting_wind")
+        ? -0.2
+        : -0.15
+      : 0;
   const fogEva =
-    target.ref.grid?.row === 1 ? c.weather?.backlineEvaBonus || 0 : 0;
+    target.ref.grid?.row === 1 &&
+    !(attacker.kind === "hero" && heroHasPerk(attacker.ref, "armor_tip"))
+      ? c.weather?.backlineEvaBonus || 0
+      : 0;
   const hitChance = calcHitChance(
     a.acc + aTile.acc + famAcc,
-    d.eva + dTile.eva + targetChillEva + fogEva,
+    d.eva + dTile.eva + targetPerkEva + targetChillEva + fogEva,
   );
   const hit = rng.next() < hitChance;
   const cover = opts.ignoreCover
@@ -311,7 +443,11 @@ export function performAttack(state, attacker, target, opts = {}) {
   if (hit) {
     const cleaveOrigin = target.ref.grid ? { ...target.ref.grid } : null;
     let dmg = Math.round(
-      (rng.int(a.dmg[0], a.dmg[1]) + a.bonus + oathBonus + aTile.dmgBonus) *
+      (rng.int(a.dmg[0], a.dmg[1]) +
+        a.bonus +
+        oathBonus +
+        aTile.dmgBonus +
+        perkDmgBonus) *
         famDmgMult,
     );
     if (attacker.ref.weakened) {
@@ -332,7 +468,9 @@ export function performAttack(state, attacker, target, opts = {}) {
       ? 0
       : Math.max(
           0,
-          d.def + dTile.def - ((a.pierce || 0) + (opts.pierceBonus || 0)),
+          d.def +
+            dTile.def -
+            ((a.pierce || 0) + (opts.pierceBonus || 0) + perkPierce),
         );
     dmg = Math.max(1, dmg - effDef);
     if (target.ref.defending) dmg = Math.ceil(dmg / 2);
@@ -446,6 +584,24 @@ export function performAttack(state, attacker, target, opts = {}) {
         c.log.push({
           text: `💥 Крит сталкивает ${target.ref.name} с ${back.name} (−${colDmg} ОЗ обоим)!`,
           cls: "cl-hit",
+        });
+      }
+    }
+
+    // Первое убийство Плута с перком «Охотник за головами» даёт +1 ⚡
+    if (
+      result.killed &&
+      attacker.kind === "hero" &&
+      heroHasPerk(attacker.ref, "bounty_hunter") &&
+      !attacker.ref._bountyUsed
+    ) {
+      attacker.ref._bountyUsed = true;
+      if ((attacker.ref.focus ?? 0) < (attacker.ref.maxFocus ?? 3)) {
+        attacker.ref.focus = (attacker.ref.focus ?? 0) + 1;
+        result.focusGained = (result.focusGained || 0) + 1;
+        c.log.push({
+          text: `🪙 Охотник за головами: ${attacker.ref.name} получает +1 ⚡ за первое убийство!`,
+          cls: "cl-heal",
         });
       }
     }
@@ -582,6 +738,21 @@ export function performAttack(state, attacker, target, opts = {}) {
         charger._oathCharge = Math.min(12, (charger._oathCharge || 0) + 3);
         c.log.push({
           text: `☀️ ${charger.name} копит заряд Обетa (теперь +${charger._oathCharge})!`,
+          cls: "cl-heal",
+        });
+      }
+      if (
+        cover.covered &&
+        cover.guardian &&
+        !cover.guardian.summon &&
+        cover.guardian.hp > 0 &&
+        heroHasPerk(cover.guardian, "unbreakable_bulwark") &&
+        cover.guardian.hp < cover.guardian.maxHp
+      ) {
+        const gh = Math.min(cover.guardian.maxHp - cover.guardian.hp, 2);
+        cover.guardian.hp += gh;
+        c.log.push({
+          text: `🏰 Несокрушимый оплот: ${cover.guardian.name} восстанавливает +${gh} ОЗ при прикрытии!`,
           cls: "cl-heal",
         });
       }

@@ -120,11 +120,18 @@ export function getWeatherMovementModifier(state, cell) {
 }
 
 // Единая стоимость перехода для getReachable() и tryMoveTo().
+const SWAMP_TERRAINS = new Set(["swamp", "autumn_swamp", "blight"]);
+
 export function getMovementCost(state, cell) {
   if (!cell) return Infinity;
-  const base = TERRAINS[cell.terrain]?.cost;
+  let base = TERRAINS[cell.terrain]?.cost;
   if (base === undefined || base === Infinity) return Infinity;
-  return base + getWeatherMovementModifier(state, cell);
+  const hasPathfinder = (state?.party || []).some(
+    (h) => h.hp > 0 && Array.isArray(h.perks) && h.perks.includes("pathfinder"),
+  );
+  if (hasPathfinder && SWAMP_TERRAINS.has(cell.terrain)) base = 1;
+  const wMod = hasPathfinder ? 0 : getWeatherMovementModifier(state, cell);
+  return base + wMod;
 }
 
 // Подписанная поправка к радиусу обзора (например, −1 в туман).

@@ -27,6 +27,7 @@ export function createUiState() {
     potionItem: null,
     supHeroId: null,
     supGemIdx: null,
+    lvlHeroId: null,
     pickedClasses: ["warrior", "ranger", "mage"],
     newGameSeed: randomSeed(),
     newGameInitial: false,

@@ -4,7 +4,8 @@
 // ============================================================
 
 import { attackPipeline } from "./shared.js";
-import { heroHasUnique } from "../heroes.js";
+import { heroHasUnique, heroHasPerk } from "../heroes.js";
+import { isNight } from "../../state.js";
 import { clearDeadAt } from "../grid.js";
 import { enemyTier } from "../enemies.js";
 import { getTileAt, onUnitEnterTile } from "../../battlefield.js";
@@ -16,13 +17,11 @@ export function performSoulHarvest(ctx) {
     { accBonus: 0.1, ignoreCover: true, noCleave: true },
     {
       post(ctx, res, origGrid, chillTurns, weakenCharges) {
-        const { hero, c, targetEnemy, focused } = ctx;
+        const { state, hero, c, focused } = ctx;
         if (res.dmg > 0 && hero.hp > 0) {
           const ratio = focused ? 1.0 : 0.5;
-          const drain = Math.min(
-            hero.maxHp - hero.hp,
-            Math.max(1, Math.round(res.dmg * ratio)),
-          );
+          const rawDrain = Math.max(1, Math.round(res.dmg * ratio));
+          const drain = Math.min(hero.maxHp - hero.hp, rawDrain);
           if (drain > 0) {
             hero.hp += drain;
             res.healed = (res.healed || 0) + drain;
@@ -31,6 +30,39 @@ export function performSoulHarvest(ctx) {
               cls: "cl-heal",
             });
           }
+          if (heroHasPerk(hero, "life_siphon")) {
+            const ally = state.party
+              .filter((h) => h !== hero && h.hp > 0 && h.hp < h.maxHp)
+              .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+            if (ally) {
+              const share = Math.max(
+                1,
+                Math.round(
+                  (drain === 0 ? rawDrain : drain) * (drain === 0 ? 1.0 : 0.5),
+                ),
+              );
+              const ah = Math.min(ally.maxHp - ally.hp, share);
+              if (ah > 0) {
+                ally.hp += ah;
+                c.log.push({
+                  text: `🩸 Переливание жизни: ${ally.name} получает +${ah} ОЗ!`,
+                  cls: "cl-heal",
+                });
+              }
+            }
+          }
+        }
+        if (
+          res.killed &&
+          heroHasPerk(hero, "soul_reaper") &&
+          (hero.focus ?? 0) < (hero.maxFocus ?? 3)
+        ) {
+          hero.focus = (hero.focus ?? 0) + 1;
+          res.focusGained = (res.focusGained || 0) + 1;
+          c.log.push({
+            text: `👁️ Жатва душ возвращает +1 ⚡ ${hero.name}!`,
+            cls: "cl-heal",
+          });
         }
       },
     },
@@ -91,6 +123,7 @@ export function performRaiseDead(ctx) {
     const cleanName = corpse.name.replace(/\s+#\d+$/, "");
     let hp = Math.max(8, Math.round(corpse.maxHp * (focused ? 0.85 : 0.65)));
     if (sups.includes("overlord")) hp = Math.round(hp * 1.4);
+    if (heroHasPerk(hero, "bone_shield")) hp = Math.round(hp * 1.3);
     if (heroHasUnique(hero, "bone_lord_staff")) hp = Math.round(hp * 1.5);
     ally = {
       uid: nextUid("a"),
@@ -100,18 +133,25 @@ export function performRaiseDead(ctx) {
       hp,
       maxHp: hp,
       dmg: [...corpse.dmg],
-      bonus: Math.max(1, corpse.bonus + (focused ? 1 : 0)),
-      def: corpse.def + (focused ? 1 : 0) + (sups.includes("overlord") ? 1 : 0),
+      bonus:
+        Math.max(1, corpse.bonus + (focused ? 1 : 0)) +
+        (heroHasPerk(hero, "cursed_phalanx") ? 2 : 0),
+      def:
+        corpse.def +
+        (focused ? 1 : 0) +
+        (sups.includes("overlord") ? 1 : 0) +
+        (heroHasPerk(hero, "cursed_phalanx") ? 1 : 0),
       acc: corpse.acc,
       eva: corpse.eva,
       speed: Math.max(4, corpse.speed),
-      defending: false,
+      defending: heroHasPerk(hero, "bone_shield"),
       summon: true,
       grid: bestCell,
     };
   } else {
     let hp = (focused ? 18 : 13) + (tier - 1) * 3;
     if (sups.includes("overlord")) hp = Math.round(hp * 1.4);
+    if (heroHasPerk(hero, "bone_shield")) hp = Math.round(hp * 1.3);
     if (heroHasUnique(hero, "bone_lord_staff")) hp = Math.round(hp * 1.5);
     ally = {
       uid: nextUid("a"),
@@ -121,12 +161,20 @@ export function performRaiseDead(ctx) {
       hp,
       maxHp: hp,
       dmg: [2, 5],
-      bonus: 1 + (tier - 1) + (focused ? 1 : 0),
-      def: 1 + (focused ? 1 : 0) + (sups.includes("overlord") ? 1 : 0),
+      bonus:
+        1 +
+        (tier - 1) +
+        (focused ? 1 : 0) +
+        (heroHasPerk(hero, "cursed_phalanx") ? 2 : 0),
+      def:
+        1 +
+        (focused ? 1 : 0) +
+        (sups.includes("overlord") ? 1 : 0) +
+        (heroHasPerk(hero, "cursed_phalanx") ? 1 : 0),
       acc: 0.72,
       eva: 0.08,
       speed: 5,
-      defending: false,
+      defending: heroHasPerk(hero, "bone_shield"),
       summon: true,
       grid: bestCell,
     };
@@ -136,11 +184,15 @@ export function performRaiseDead(ctx) {
   c.allies.push(ally);
   c.order.push({ kind: "ally", ref: ally });
   c.log.push({
-    text: `🪦 ${hero.name} поднимает ${ally.emoji} ${ally.name} (${ally.hp} ОЗ) в ${bestCell.row === 0 ? "авангард" : "тыл"}!`,
+    text: `🪦 ${hero.name} поднимает ${ally.emoji} ${ally.name} (${ally.hp} ОЗ${ally.defending ? ", 🛡️ в защите" : ""}) в ${bestCell.row === 0 ? "авангард" : "тыл"}!`,
     cls: "cl-heal",
   });
-  // Часть врагов в этом раунде сразу переключается на нового стража (с «Повелителем» — 100%)
-  const aggroP = sups.includes("overlord") ? 1.0 : 0.65;
+  // Часть врагов сразу переключается на нового стража (с «Повелителем» — 100%, с «Проклятой фалангой» — 85%)
+  const aggroP = sups.includes("overlord")
+    ? 1.0
+    : heroHasPerk(hero, "cursed_phalanx")
+      ? 0.85
+      : 0.65;
   for (const e of c.enemies) {
     if (
       e.hp > 0 &&

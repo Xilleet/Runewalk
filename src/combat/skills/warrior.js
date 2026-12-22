@@ -3,7 +3,7 @@
 // ============================================================
 
 import { attackPipeline } from "./shared.js";
-import { heroHasUnique } from "../heroes.js";
+import { heroHasUnique, heroHasPerk } from "../heroes.js";
 import { moveUnitToCell } from "../grid.js";
 import { enemyTier } from "../enemies.js";
 import { heroCombatStats } from "../stats.js";
@@ -70,6 +70,9 @@ export function performShieldBash(ctx) {
         if (heroHasUnique(ctx.hero, "titan_ram")) {
           opts.dmgMult = (opts.dmgMult || 1) * 1.4;
         }
+        if (heroHasPerk(ctx.hero, "crushing_blow")) {
+          opts.pierceBonus = (opts.pierceBonus || 0) + 2;
+        }
       },
       post(ctx, res, origGrid, chillTurns, weakenCharges) {
         const { state, hero, c, targetEnemy } = ctx;
@@ -86,15 +89,23 @@ export function performShieldBash(ctx) {
             );
             if (!back) {
               moveUnitToCell(c.enemies, targetEnemy, 1, col);
+              if (heroHasPerk(hero, "steel_charge")) {
+                targetEnemy.weakened = Math.max(
+                  Number(targetEnemy.weakened) || 0,
+                  1,
+                );
+              }
               c.log.push({
-                text: `🔨 Таран отбрасывает ${targetEnemy.name} в тыл!`,
+                text: `🔨 Таран отбрасывает ${targetEnemy.name} в тыл${heroHasPerk(hero, "steel_charge") ? " и ослабляет (−40%)" : ""}!`,
                 cls: "cl-hit",
               });
               onUnitEnterTile(state, "enemy", targetEnemy, enemyTier(state));
               if (targetEnemy.hp <= 0) res.killed = true;
             } else {
               const colDmg =
-                (4 + enemyTier(state)) *
+                (4 +
+                  enemyTier(state) +
+                  (heroHasPerk(hero, "steel_charge") ? 3 : 0)) *
                 (heroHasUnique(hero, "titan_ram") ? 2 : 1);
               targetEnemy.hp = Math.max(0, targetEnemy.hp - colDmg);
               back.hp = Math.max(0, back.hp - colDmg);
@@ -111,6 +122,16 @@ export function performShieldBash(ctx) {
                 res.stunned = true;
               } else {
                 res.killed = true;
+              }
+              if (heroHasPerk(hero, "thunder_breach")) {
+                if (ctx.focused && back.hp > 0) {
+                  back.stunned = true;
+                  back.intent = { type: "stunned" };
+                }
+                if ((hero.focus ?? 0) < (hero.maxFocus ?? 3)) {
+                  hero.focus = (hero.focus ?? 0) + 1;
+                  res.focusGained = (res.focusGained || 0) + 1;
+                }
               }
               c.log.push({
                 text: `💥 Столкновение! ${targetEnemy.name} врезается в ${back.name} (−${colDmg} ОЗ обоим)!`,

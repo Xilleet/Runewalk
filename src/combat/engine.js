@@ -14,6 +14,7 @@ import { enemyTier, makeEnemy } from "./enemies.js";
 import { assignGridPositions } from "./grid.js";
 import { rollEnemyIntent } from "./intent.js";
 import { heroCombatStats } from "./stats.js";
+import { heroHasPerk, partyHasPerk } from "./heroes.js";
 
 export function startCombat(state, enemyIds, opts = {}) {
   const tier = enemyTier(state);
@@ -68,6 +69,8 @@ export function startCombat(state, enemyIds, opts = {}) {
     h.chilled = 0;
     h.frozen = false;
     h._oathCharge = 0;
+    h._smokeCrit = false;
+    h._bountyUsed = false;
   }
   state.combat = {
     enemies,
@@ -99,6 +102,14 @@ export function startCombat(state, enemyIds, opts = {}) {
     enemies,
     state.combat.weather,
   );
+  if (partyHasPerk(state.party, "permafrost") && enemies.length) {
+    const victim = state.rng.pick(enemies);
+    victim.chilled = Math.max(victim.chilled || 0, 2);
+    state.combat.log.push({
+      text: `🧊 Вечная мерзлота: ${victim.name} начинает бой с Ознобом!`,
+      cls: "cl-hit",
+    });
+  }
   buildOrder(state);
   state.phase = "combat";
   addLog(
@@ -114,13 +125,29 @@ export function startCombat(state, enemyIds, opts = {}) {
   }
   return state.combat;
 }
-function unitSpeed(u) {
+function unitSpeed(u, state) {
   const chillPen = (u.ref.chilled || 0) > 0 ? 2 : 0;
+  let bonus = 0;
+  if (u.kind === "hero") {
+    if (heroHasPerk(u.ref, "crimson_shadow") && u.ref.grid?.row === 1) {
+      bonus += 2;
+    }
+    if (state && isNight(state) && heroHasPerk(u.ref, "dark_gift")) {
+      bonus += 1;
+    }
+  } else if (
+    u.kind === "ally" &&
+    state &&
+    isNight(state) &&
+    partyHasPerk(state.party, "dark_gift")
+  ) {
+    bonus += 1;
+  }
   const base =
     u.kind === "hero"
       ? u.ref.stats.agi + heroCombatStats(u.ref).spdBonus
       : u.ref.speed;
-  return Math.max(1, base - chillPen);
+  return Math.max(1, base + bonus - chillPen);
 }
 
 function unitAlive(u) {
@@ -169,7 +196,7 @@ function buildOrder(state) {
   ];
   units.sort(
     (a, b) =>
-      unitSpeed(b) - unitSpeed(a) ||
+      unitSpeed(b, state) - unitSpeed(a, state) ||
       ((a.kind !== "enemy") === (b.kind !== "enemy")
         ? 0
         : a.kind !== "enemy"

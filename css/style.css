@@ -1725,3 +1725,139 @@ body.in-battle #weather-canvas {
   opacity: 0.45;
   filter: grayscale(0.65);
 }
+
+/* ---------- Прокачка уровней и таланты ---------- */
+.hero-lvl.levelup-ready {
+  cursor: pointer;
+  font-family: var(--sans);
+  font-weight: 700;
+  color: #241a06;
+  background: linear-gradient(180deg, #f5d27a, #c99636);
+  border-color: #ffe8a3;
+  animation: lvlPulse 1.4s ease-in-out infinite;
+}
+.hero-lvl.levelup-ready:disabled {
+  cursor: help;
+  opacity: 0.72;
+  animation: none;
+}
+@keyframes lvlPulse {
+  0%, 100% { box-shadow: 0 0 6px rgba(242, 201, 107, 0.45); }
+  50% { box-shadow: 0 0 15px rgba(242, 201, 107, 0.95); }
+}
+
+.hero-perks {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.perk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  color: var(--gold-bright);
+  background: rgba(212, 169, 78, 0.1);
+  border: 1px solid rgba(212, 169, 78, 0.42);
+  cursor: help;
+}
+.perk-chip .pk-short {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 82px;
+}
+
+.lu-queue {
+  margin: 4px 0 10px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--gold-bright);
+  background: rgba(212, 169, 78, 0.1);
+  border: 1px solid #6b5626;
+}
+.levelup-grid {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.levelup-grid.perks {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.levelup-grid.stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.levelup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 11px 12px;
+}
+.lu-card-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.lu-emoji {
+  font-size: 26px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.lu-branch {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+}
+.lu-star {
+  color: var(--gold-bright);
+  font-size: 12px;
+}
+.lu-tags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.lu-tag {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  color: #bcd3f0;
+  background: #121724;
+  border: 1px solid #354764;
+}
+.lu-desc {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.lu-deltas {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.lu-delta {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.lu-delta.break {
+  color: #9be07c;
+}
+.lu-owned {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+  .levelup-grid.perks,
+  .levelup-grid.stats {
+    grid-template-columns: 1fr;
+  }
+}

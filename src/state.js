@@ -15,6 +15,10 @@ import {
   MAP_RADIUS,
   AP_PER_TURN,
   VISION_RADIUS,
+  STAT_META,
+  PERKS,
+  CLASS_PERKS,
+  isPerkLevel,
 } from "./data.js";
 import { sfx } from "./sfx.js";
 import { syncLootUid } from "./loot.js";
@@ -51,7 +55,11 @@ export function bossWakeTurn(state) {
 }
 
 export function visionRadius(state) {
-  const base = isNight(state) ? 1 : VISION_RADIUS;
+  const hasLight = (state.party || []).some(
+    (h) =>
+      h.hp > 0 && Array.isArray(h.perks) && h.perks.includes("lightbearer"),
+  );
+  const base = isNight(state) && !hasLight ? 1 : VISION_RADIUS;
   return Math.max(1, base + getWeatherVisionModifier(state));
 }
 
@@ -73,17 +81,16 @@ export function makeHero(classId, rng, idx, level = 1, forcedName = null) {
     armor: cls.armor,
     trinket: null,
     supports: {},
+    perks: [],
+    pendingLevelUps: [],
     defending: false,
   };
   for (let lv = 1; lv < level; lv++) {
     hero.level++;
-    const primary = cls.primary;
-    hero.stats[primary]++;
-    const others = Object.keys(hero.stats).filter((s) => s !== primary);
-    hero.stats[rng.pick(others)]++;
     const hpGain = 4 + Math.floor(hero.stats.vit / 3);
     hero.maxHp += hpGain;
     hero.hp = hero.maxHp;
+    hero.pendingLevelUps.push(hero.level);
   }
   return hero;
 }
@@ -168,15 +175,13 @@ export function xpNext(level) {
 
 export function gainXp(state, hero, amount) {
   hero.xp += amount;
+  if (!Array.isArray(hero.pendingLevelUps)) hero.pendingLevelUps = [];
+  if (!Array.isArray(hero.perks)) hero.perks = [];
   let ups = 0;
   while (hero.xp >= xpNext(hero.level)) {
     hero.xp -= xpNext(hero.level);
     hero.level++;
     ups++;
-    const primary = CLASSES[hero.classId].primary;
-    hero.stats[primary]++;
-    const others = Object.keys(hero.stats).filter((s) => s !== primary);
-    hero.stats[state.rng.pick(others)]++;
     const wasDown = hero.hp <= 0;
     const hpGain = 4 + Math.floor(hero.stats.vit / 3);
     hero.maxHp += hpGain;
@@ -187,14 +192,72 @@ export function gainXp(state, hero, amount) {
     } else {
       hero.hp = Math.min(hero.maxHp, hero.hp + Math.floor(hero.maxHp * 0.25));
     }
+    hero.pendingLevelUps.push(hero.level);
+    const kindTxt = isPerkLevel(hero.level)
+      ? "доступен выбор таланта"
+      : "доступен выбор характеристики";
     addLog(
       state,
-      `⭐ ${hero.name} достигает уровня ${hero.level}! (+${hpGain} макс. ОЗ, характеристики выросли${wasDown ? ", второе дыхание — 1 ОЗ и 🩹 травма" : ""})`,
+      `⭐ ${hero.name} достигает уровня ${hero.level}! (+${hpGain} макс. ОЗ, ${kindTxt}${wasDown ? ", второе дыхание — 1 ОЗ и 🩹 травма" : ""})`,
       "epic",
     );
   }
   if (ups > 0) sfx.lvlup();
   return ups;
+}
+
+export function applyLevelStatPick(state, heroId, stat) {
+  const hero = state.party.find((h) => h.id === heroId);
+  if (!hero || !STAT_META[stat]) return null;
+  if (!Array.isArray(hero.pendingLevelUps) || !hero.pendingLevelUps.length) {
+    return null;
+  }
+  const lv = hero.pendingLevelUps[0];
+  if (isPerkLevel(lv)) return null;
+
+  hero.pendingLevelUps.shift();
+  hero.stats[stat]++;
+  if (stat === "vit") {
+    hero.maxHp += 2;
+    if (hero.hp > 0) hero.hp += 2;
+  }
+  addLog(
+    state,
+    `⬆️ ${hero.name} (ур. ${lv}): +1 ${STAT_META[stat].icon} ${STAT_META[stat].name}${stat === "vit" ? " (+2 макс. ОЗ)" : ""}.`,
+    "epic",
+  );
+  return { hero, level: lv, stat };
+}
+
+export function applyLevelPerkPick(state, heroId, perkId) {
+  const hero = state.party.find((h) => h.id === heroId);
+  if (!hero) return null;
+  if (!Array.isArray(hero.pendingLevelUps) || !hero.pendingLevelUps.length) {
+    return null;
+  }
+  const lv = hero.pendingLevelUps[0];
+  if (!isPerkLevel(lv)) return null;
+  const allowed = CLASS_PERKS[hero.classId]?.[lv] || [];
+  const perk = PERKS[perkId];
+  if (!perk || !allowed.includes(perkId)) return null;
+  if (!Array.isArray(hero.perks)) hero.perks = [];
+  if (hero.perks.includes(perkId)) return null;
+
+  hero.pendingLevelUps.shift();
+  hero.perks.push(perkId);
+  if (perk.maxFocusBonus) {
+    hero.maxFocus = (hero.maxFocus ?? BASE_MAX_FOCUS) + perk.maxFocusBonus;
+    hero.focus = Math.min(
+      hero.maxFocus,
+      (hero.focus ?? 0) + perk.maxFocusBonus,
+    );
+  }
+  addLog(
+    state,
+    `🌟 ${hero.name} (ур. ${lv}) изучает талант «${perk.emoji} ${perk.name}» (${perk.branch}).`,
+    "epic",
+  );
+  return { hero, level: lv, perk };
 }
 
 export function addLog(state, text, type = "info") {
@@ -277,6 +340,8 @@ export function deserializeState(json) {
   for (const h of state.party) {
     h.defending = false;
     if (!h.supports || typeof h.supports !== "object") h.supports = {};
+    if (!Array.isArray(h.perks)) h.perks = [];
+    if (!Array.isArray(h.pendingLevelUps)) h.pendingLevelUps = [];
     if (h.injured === undefined) h.injured = false;
     if (h.trinket === undefined) h.trinket = null;
     if (h.maxFocus === undefined) h.maxFocus = BASE_MAX_FOCUS;

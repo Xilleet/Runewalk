@@ -7,6 +7,7 @@
 import { ENEMIES, CLASSES, BAL } from "../data.js";
 import { getTileAt } from "../battlefield.js";
 import { heroCombatStats } from "./stats.js";
+import { heroHasPerk } from "./heroes.js";
 
 export function calcHitChance(acc, eva) {
   return Math.min(0.95, Math.max(0.25, acc - eva));
@@ -65,9 +66,11 @@ export function getCoverInfo(state, side, unit) {
     front.defending ||
     frontDef >= 2 ||
     (heroSide && !front.summon && CLASSES[front.classId]?.strongCover === true);
+  const shieldWall =
+    heroSide && !front.summon && heroHasPerk(front, "shield_wall");
   return {
     covered: true,
-    reduction: strong ? BAL.coverStrong : BAL.coverWeak,
+    reduction: shieldWall ? 0.6 : strong ? BAL.coverStrong : BAL.coverWeak,
     guardian: front,
   };
 }

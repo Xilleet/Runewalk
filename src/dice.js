@@ -33,4 +33,11 @@ export function rollSkillCheck(rng, stat, diceCount = 5, focusSpent = 0) {
   return { rolls, successes, threshold, stat, focusSpent: guaranteed };
 }
 
+export function eventDiceForHero(hero, stat, baseDice = 5) {
+  if (!hero || !Array.isArray(hero.perks)) return baseDice;
+  if (stat === "agi" && hero.perks.includes("quick_hands")) return baseDice + 1;
+  if (stat === "int" && hero.perks.includes("soul_reaper")) return baseDice + 1;
+  return baseDice;
+}
+
 export const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];

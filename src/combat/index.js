@@ -11,6 +11,8 @@ export {
   supportSlotsForHero,
   getSkillSupports,
   canSocketSupport,
+  heroHasPerk,
+  partyHasPerk,
 } from "./heroes.js";
 export {
   currentZone,

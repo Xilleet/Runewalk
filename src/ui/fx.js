@@ -33,6 +33,7 @@ export function createFx(ctx) {
     uiState.equipFor = null;
     uiState.townEquipIdx = null;
     uiState.claimContractId = null;
+    uiState.lvlHeroId = null;
     uiState.townTab = "shop";
     uiState.forgeTab = "upgrade";
     uiState.forgeHelpOpen = false;

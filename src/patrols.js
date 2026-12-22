@@ -19,7 +19,7 @@ import {
 } from "./data.js";
 import { hexKey, hexNeighbors, hexDist } from "./hex.js";
 import { isNight, addLog } from "./state.js";
-import { heroCombatStats } from "./combat.js";
+import { heroCombatStats, partyHasPerk } from "./combat.js";
 
 let patrolUid = 0;
 
@@ -239,9 +239,10 @@ export function stepPatrols(state) {
     const dist = hexDist(p.q, p.r, state.pos.q, state.pos.r);
     const { senseBonus } = threatPressure(state);
     const wSense = WEATHER[state.weather?.type]?.effects?.patrolSenseDelta || 0;
+    const perkSense = partyHasPerk(state.party, "huntsman") ? -1 : 0;
     const sense = Math.max(
       2,
-      (night && p.undead ? 5 : 4) + senseBonus + wSense,
+      (night && p.undead ? 5 : 4) + senseBonus + wSense + perkSense,
     );
 
     const neighbors = hexNeighbors(p.q, p.r)

@@ -96,7 +96,7 @@ export function createTown(ctx) {
           <div class="tp-head">
             <span class="tp-emoji">${h.emoji}</span>
             <div>
-              <div class="tp-name">${esc(h.name)} <span class="tp-lvl">ур. ${h.level}</span></div>
+              <div class="tp-name">${esc(h.name)} <span class="tp-lvl">ур. ${h.level}${h.pendingLevelUps?.length ? ` · ⬆️+${h.pendingLevelUps.length}` : ""}</span></div>
               <div class="tp-class">${cls.name} · ОЗ ${h.hp}/${h.maxHp} · ⚡ ${h.focus ?? 0}/${h.maxFocus ?? 3}</div>
             </div>
             <div class="tp-stats">${stats}</div>
@@ -701,7 +701,7 @@ export function createTown(ctx) {
           </div>`;
         })
         .join("");
-      body = `<div class="forge-guide">В таверне города можно нанять свободных спутников других классов (максимум 3 героя в отряде).</div>
+      body = `<div class="forge-guide">В таверне города можно нанять свободных спутников других классов (максимум 3 героя в отряде). Наёмники 2+ уровня приходят со свободными очками талантов и характеристик.</div>
         ${cards ? `<div class="shop-grid">${cards}</div>` : `<div class="bag-hint">Свободных наёмников в этом поселении больше нет — загляните в другой город.</div>`}`;
     } else {
       body = `${equipPick}<div class="shop-grid">${shopItems.join("")}</div>`;
