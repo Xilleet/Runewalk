@@ -90,7 +90,7 @@ export const ZONES = {
     tier: { min: 2, max: 3, bonus: 0 },
     ambush: { lateTier: 3, earlyCount: [2, 2], lateCount: [2, 2] },
     dungeonCount: [2, 3],
-    patrolLimit: 4,
+    patrolLimit: 5,
     towns: { count: 2 },
     patrols: [
       { name: "Гон вепрей", emoji: "🐗", enemies: ["boar", "boar", "crow"] },
@@ -176,7 +176,7 @@ export const ZONES = {
     tier: { min: 3, max: 4, bonus: 1 },
     ambush: { lateTier: 4, earlyCount: [2, 3], lateCount: [2, 3] },
     dungeonCount: [3, 3],
-    patrolLimit: 5,
+    patrolLimit: 6,
     towns: { count: 1 },
     patrols: [
       {
@@ -248,13 +248,22 @@ export const ZONES = {
         "draugr_archer",
         "blizzard_wraith",
         "frost_giant",
+        "frost_priest",
+        "frost_guard",
       ],
-      dungeon: ["frost_golem", "cryomancer", "draugr_archer", "frost_giant"],
+      dungeon: [
+        "frost_golem",
+        "cryomancer",
+        "draugr_archer",
+        "frost_giant",
+        "frost_priest",
+        "frost_guard",
+      ],
     },
     tier: { min: 4, max: 5, bonus: 1 },
     ambush: { lateTier: 5, earlyCount: [2, 3], lateCount: [3, 3] },
     dungeonCount: [3, 3],
-    patrolLimit: 6,
+    patrolLimit: 7,
     towns: { count: 1, awayFromBoss: 3 },
     patrols: [
       {
@@ -276,6 +285,16 @@ export const ZONES = {
         name: "Дружина стужи",
         emoji: "👹",
         enemies: ["frost_giant", "frost_golem", "blizzard_wraith"],
+      },
+      {
+        name: "Ледяной заслон",
+        emoji: "🛡️",
+        enemies: ["frost_guard", "frost_priest", "draugr_archer"],
+      },
+      {
+        name: "Хор вьюги",
+        emoji: "❄️",
+        enemies: ["frost_priest", "cryomancer", "frost_guard"],
       },
     ],
     loot: {

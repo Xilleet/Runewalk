@@ -15,6 +15,8 @@ import {
 } from "../../battlefield.js";
 import { addLog } from "../../state.js";
 
+const WET_BIOMES = new Set(["swamp", "autumn_swamp", "blight"]);
+
 export function performChainBolt(ctx) {
   const hasResonance = heroHasPerk(ctx.hero, "storm_resonance");
   return attackPipeline(
@@ -44,7 +46,7 @@ export function performChainBolt(ctx) {
         const a = heroCombatStats(hero);
         const baseArc =
           Math.max(
-            c.biome === "swamp" ? 0.85 : 0.65,
+            WET_BIOMES.has(c.biome) ? 0.85 : 0.65,
             c.weather?.lightningMult || 0,
           ) + (hasResonance ? 0.2 : 0);
 

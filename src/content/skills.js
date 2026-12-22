@@ -27,7 +27,7 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
-    tags: ["melee", "attack", "shift", "debuff"],
+    tags: ["melee", "attack", "shift"],
     desc: "Толкает врага в тыл; если тыл занят — сталкивает обоих с уроном и оглушением.",
   },
   bulwark: {
@@ -45,8 +45,8 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
-    tags: ["ranged", "attack", "shift"],
-    desc: "Вытягивает врага из тыла в авангард (меняя местами с прикрывающим), срывая укрытие.",
+    tags: ["ranged", "attack", "shift", "ignore_cover"],
+    desc: "Вытягивает врага из тыла в авангард (меняя местами с прикрывающим); по цели в авангарде +20% урона.",
   },
   snipe: {
     name: "Снайпер",
@@ -54,7 +54,7 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
-    tags: ["ranged", "attack", "ignore_def"],
+    tags: ["ranged", "attack", "ignore_def", "ignore_cover"],
     desc: "Точный выстрел (+20% крит), полностью игнорирует броню и прикрытие тыла.",
   },
   chain_bolt: {
@@ -63,7 +63,7 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
-    tags: ["magic", "attack", "lightning", "ranged"],
+    tags: ["magic", "attack", "lightning", "ranged", "ignore_cover"],
     desc: "Поражает цель и соседа по линии (Авангард и Тыл) сквозь прикрытие.",
   },
   frost_bolt: {
@@ -90,7 +90,7 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
-    tags: ["melee", "attack", "holy"],
+    tags: ["melee", "attack", "holy", "debuff"],
     desc: "Удар с пробитием брони (+2); +40% урона нежити и ослабление при крите или Фокусе.",
   },
   backstab: {
@@ -117,7 +117,7 @@ export const SKILLS = {
     cd: 2,
     needTarget: true,
     owner: "hero",
-    tags: ["magic", "attack", "necrotic", "heal", "ranged"],
+    tags: ["magic", "attack", "necrotic", "heal", "ranged", "ignore_cover"],
     desc: "Удар сквозь прикрытие: лечит Некроманта на 50% от урона (100% под ⚡ Фокусом).",
   },
   raise_dead: {
@@ -303,7 +303,7 @@ export const SUPPORT_GEMS = {
     minZone: 2,
     requireAny: ["magic", "debuff"],
     forbidAny: ["summon"],
-    desc: "Повторяет удар/эффект навыка на 45% силы, но перезарядка +1 ход.",
+    desc: "Повторяет удар/лечение навыка на 45% силы (без повторного сдвига), но перезарядка +1 ход.",
   },
   deep_chill: {
     id: "deep_chill",
@@ -321,7 +321,7 @@ export const SUPPORT_GEMS = {
     minZone: 1,
     requireAny: ["attack", "fire"],
     forbidAny: ["cold"],
-    desc: "Поджигает клетку под целью 🔥 (−10% урона; для огненных навыков без штрафа и поджигает кусты рядом).",
+    desc: "Поджигает клетку под целью 🔥 (−10% урона; с огненным навыком или оружием без штрафа).",
   },
   blood_pact: {
     id: "blood_pact",
@@ -349,5 +349,32 @@ export const SUPPORT_GEMS = {
     requireAny: ["summon", "holy", "guard"],
     forbidAny: [],
     desc: "Слуги +40% ОЗ и +1 защ.; Оплот +3 ОЗ; Свет/Кара +20% силы и +1 ⚡ при спасении (<40% ОЗ) или убийстве.",
+  },
+  momentum: {
+    id: "momentum",
+    name: "Импульс",
+    emoji: "💨",
+    minZone: 1,
+    requireAny: ["shift"],
+    forbidAny: [],
+    desc: "+1 пробитие (у Оплота +3 ОЗ); для Тарана +3 урона столкновения, для Гарпуна +3 на опасной клетке.",
+  },
+  haste: {
+    id: "haste",
+    name: "Спешка",
+    emoji: "⏱️",
+    minZone: 1,
+    requireAny: ["attack", "heal", "guard"],
+    forbidAny: [],
+    desc: "Перезарядка навыка −1 ход (мин. 1), но −15% урона/лечения.",
+  },
+  clarity: {
+    id: "clarity",
+    name: "Ясность",
+    emoji: "⚡",
+    minZone: 2,
+    requireAny: ["attack", "magic"],
+    forbidAny: [],
+    desc: "+1 ⚡ при убийстве или крите навыком, но перезарядка +1 ход.",
   },
 };

@@ -17,6 +17,8 @@ export function performBulwark(ctx) {
   let rawHeal = 3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0);
   if (sups.includes("extend")) rawHeal += 3;
   if (sups.includes("overlord")) rawHeal += 3;
+  if (sups.includes("momentum")) rawHeal += 3;
+  if (sups.includes("haste")) rawHeal = Math.max(1, Math.round(rawHeal * 0.85));
   const heal = Math.min(hero.maxHp - hero.hp, rawHeal);
   hero.hp += heal;
   const allHeroSide = [...state.party, ...(c.allies || [])];
@@ -105,7 +107,8 @@ export function performShieldBash(ctx) {
               const colDmg =
                 (4 +
                   enemyTier(state) +
-                  (heroHasPerk(hero, "steel_charge") ? 3 : 0)) *
+                  (heroHasPerk(hero, "steel_charge") ? 3 : 0) +
+                  (ctx.sups.includes("momentum") ? 3 : 0)) *
                 (heroHasUnique(hero, "titan_ram") ? 2 : 1);
               targetEnemy.hp = Math.max(0, targetEnemy.hp - colDmg);
               back.hp = Math.max(0, back.hp - colDmg);

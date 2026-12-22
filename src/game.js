@@ -108,6 +108,7 @@ import {
   inventorySocketGemToHero,
   inventoryUnsocketGemFromHero,
   inventorySmeltGems,
+  inventoryReforgeWeirdGems,
   inventoryUseExploreItem,
   inventorySpendFocusForAp,
   inventoryUsePotion,
@@ -1291,6 +1292,10 @@ export class Game {
 
   smeltGems(indices) {
     return inventorySmeltGems(this, indices);
+  }
+
+  reforgeWeirdGems(indices) {
+    return inventoryReforgeWeirdGems(this, indices);
   }
 
   useExploreItem(itemId) {

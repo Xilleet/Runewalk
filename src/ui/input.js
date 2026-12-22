@@ -598,6 +598,7 @@ export function bindInput(ctx) {
       uiState.forgeAffixIdx = null;
       uiState.forgeGemIdx = null;
       uiState.forgeSmeltPicks = [];
+      uiState.forgeWeirdPicks = [];
       api.hideShopTip();
       api.refresh();
     },
@@ -625,6 +626,7 @@ export function bindInput(ctx) {
       uiState.forgeAffixIdx = null;
       uiState.forgeGemIdx = null;
       uiState.forgeSmeltPicks = [];
+      uiState.forgeWeirdPicks = [];
       api.refresh();
     },
     "forge-help-toggle": (el, s) => {
@@ -673,6 +675,23 @@ export function bindInput(ctx) {
       const picks = [...uiState.forgeSmeltPicks];
       uiState.forgeSmeltPicks = [];
       game.smeltGems(picks);
+    },
+    "forge-weird-toggle": (el, s) => {
+      const gi = Number(el.dataset.idx);
+      const pos = uiState.forgeWeirdPicks.indexOf(gi);
+      if (pos !== -1) {
+        uiState.forgeWeirdPicks.splice(pos, 1);
+      } else {
+        if (uiState.forgeWeirdPicks.length >= 2)
+          uiState.forgeWeirdPicks.shift();
+        uiState.forgeWeirdPicks.push(gi);
+      }
+      api.refresh();
+    },
+    "forge-weird-run": (el, s) => {
+      const picks = [...uiState.forgeWeirdPicks];
+      uiState.forgeWeirdPicks = [];
+      game.reforgeWeirdGems(picks);
     },
     "forge-unsocket-break": (el, s) => {
       game.unsocketGemFromHero(

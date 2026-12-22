@@ -42,6 +42,7 @@ export function createModal(ctx) {
       uiState.forgeAffixIdx = null;
       uiState.forgeGemIdx = null;
       uiState.forgeSmeltPicks = [];
+      uiState.forgeWeirdPicks = [];
     }
     switch (s.phase) {
       case "event":

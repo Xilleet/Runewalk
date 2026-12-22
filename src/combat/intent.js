@@ -370,11 +370,31 @@ export function getIntentPreview(state, enemy) {
       val = Math.max(1, Math.round(val * (1 - cover.reduction)));
     return val;
   };
+  let clashDmg = 0;
+  let clashTarget = null;
+  if (
+    (intent.type === "push" || intent.type === "chill_push") &&
+    target.grid?.row === 0
+  ) {
+    const heroSide = [
+      ...state.party,
+      ...(state.combat?.allies || []).filter((a) => a.hp > 0),
+    ];
+    const back = heroSide.find(
+      (u) => u.hp > 0 && u.grid?.row === 1 && u.grid?.col === target.grid.col,
+    );
+    if (back) {
+      clashDmg = 3 + enemyTier(state);
+      clashTarget = back;
+    }
+  }
   return {
     type: intent.type,
     min: calc(enemy.dmg[0] + enemy.bonus),
     max: calc(enemy.dmg[1] + enemy.bonus),
     target,
+    clashDmg,
+    clashTarget,
     willFreeze:
       intent.type === "freeze_cast" &&
       (target.chilled || 0) > 0 &&

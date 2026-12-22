@@ -48,6 +48,8 @@ export function previewHeroAction(
     let heal = 3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0);
     if (sups.includes("extend")) heal += 3;
     if (sups.includes("overlord")) heal += 3;
+    if (sups.includes("momentum")) heal += 3;
+    if (sups.includes("haste")) heal = Math.max(1, Math.round(heal * 0.85));
     return { kind: "heal", heal };
   }
   if (skillId === "holy_mend") {
@@ -55,8 +57,10 @@ export function previewHeroAction(
       5 +
       Math.floor(hero.stats.int / 2) +
       (focused ? 4 : 0) +
-      (heroHasPerk(hero, "lightbearer") ? 2 : 0);
+      (heroHasPerk(hero, "lightbearer") ? 2 : 0) +
+      (heroWeaponFamily(hero) === "staff" ? 2 : 0);
     if (sups.includes("overlord")) heal = Math.round(heal * 1.25);
+    if (sups.includes("haste")) heal = Math.max(1, Math.round(heal * 0.85));
     if (sups.includes("echo")) heal += Math.max(1, Math.round(heal * 0.45));
     return { kind: "heal", heal };
   }
@@ -81,7 +85,7 @@ export function previewHeroAction(
     dmgMult = 0.85;
     accBonus = 0.1;
   } else if (skillId === "harpoon") {
-    dmgMult = 0.85;
+    dmgMult = targetEnemy.grid?.row === 0 ? 0.85 * 1.2 : 0.85;
     accBonus = 0.1;
     ignoreCover = true;
   } else if (skillId === "snipe") {
@@ -135,7 +139,15 @@ export function previewHeroAction(
       ignoreCover = true;
     }
     if (sups.includes("split")) dmgMult *= 0.9;
-    if (sups.includes("ignite_sup") && !skTags.includes("fire")) dmgMult *= 0.9;
+    if (sups.includes("haste")) dmgMult *= 0.85;
+    if (sups.includes("momentum")) skillPierce += 1;
+    if (
+      sups.includes("ignite_sup") &&
+      !skTags.includes("fire") &&
+      !(a.ignite > 0)
+    ) {
+      dmgMult *= 0.9;
+    }
     if (sups.includes("blood_pact")) dmgMult *= 1.35;
     if (
       sups.includes("deep_chill") &&
@@ -260,7 +272,8 @@ export function previewHeroAction(
           frozenMult,
       ) - effDef,
     );
-    if (targetEnemy.defending) dmg = Math.ceil(dmg / 2);
+    const breaksBlock = skillId === "smite" && heroHasPerk(hero, "dawn_seal");
+    if (targetEnemy.defending && !breaksBlock) dmg = Math.ceil(dmg / 2);
     if (cover.covered) dmg = Math.max(1, Math.round(dmg * (1 - effCoverRed)));
     return dmg;
   };
@@ -473,7 +486,7 @@ export function performAttack(state, attacker, target, opts = {}) {
             ((a.pierce || 0) + (opts.pierceBonus || 0) + perkPierce),
         );
     dmg = Math.max(1, dmg - effDef);
-    if (target.ref.defending) dmg = Math.ceil(dmg / 2);
+    if (target.ref.defending && !opts.ignoreDefending) dmg = Math.ceil(dmg / 2);
     const effCoverRed =
       cover.covered && wFam === "axe"
         ? Math.max(0.1, cover.reduction - 0.15)
@@ -751,6 +764,12 @@ export function performAttack(state, attacker, target, opts = {}) {
       ) {
         const gh = Math.min(cover.guardian.maxHp - cover.guardian.hp, 2);
         cover.guardian.hp += gh;
+        c.pendingTileFx = c.pendingTileFx || [];
+        c.pendingTileFx.push({
+          uid: cover.guardian.id,
+          dmg: gh,
+          kind: "heal",
+        });
         c.log.push({
           text: `🏰 Несокрушимый оплот: ${cover.guardian.name} восстанавливает +${gh} ОЗ при прикрытии!`,
           cls: "cl-heal",

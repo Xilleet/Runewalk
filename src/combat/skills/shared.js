@@ -10,6 +10,7 @@
 
 import { SKILLS } from "../../data.js";
 import { heroWeaponFamily, getSkillSupports, heroHasPerk } from "../heroes.js";
+import { heroCombatStats } from "../stats.js";
 import { performAttack } from "../attacks.js";
 import { getCoverInfo } from "../grid.js";
 import { meltUnit, applyChill } from "../status.js";
@@ -33,10 +34,12 @@ export function makeSkillCtx(state, attacker, skillId, targetEnemy, optsIn) {
       ? 1
       : 0;
   const setCd = () => {
-    hero.cds[skillId] = Math.max(
-      1,
-      sk.cd - perkCdDrop + (sups.includes("echo") ? 1 : 0),
-    );
+    const cdDelta =
+      (sups.includes("echo") ? 1 : 0) +
+      (sups.includes("clarity") ? 1 : 0) -
+      (sups.includes("haste") ? 1 : 0) -
+      perkCdDrop;
+    hero.cds[skillId] = Math.max(1, sk.cd + cdDelta);
   };
   return {
     state,
@@ -72,8 +75,16 @@ export function applySupportMods(ctx, opts) {
     opts.ignoreCover = true;
   }
   if (sups.includes("split")) opts.dmgMult = (opts.dmgMult || 1) * 0.9;
-  if (sups.includes("ignite_sup") && !(sk.tags || []).includes("fire"))
+  if (sups.includes("haste")) opts.dmgMult = (opts.dmgMult || 1) * 0.85;
+  if (sups.includes("momentum")) opts.pierceBonus = (opts.pierceBonus || 0) + 1;
+  const hasFireWeapon = (heroCombatStats(hero).ignite || 0) > 0;
+  if (
+    sups.includes("ignite_sup") &&
+    !(sk.tags || []).includes("fire") &&
+    !hasFireWeapon
+  ) {
     opts.dmgMult = (opts.dmgMult || 1) * 0.9;
+  }
   if (sups.includes("blood_pact")) {
     opts.dmgMult = (opts.dmgMult || 1) * 1.35;
     const hpCost = Math.min(3, Math.max(0, hero.hp - 1));
@@ -191,6 +202,18 @@ export function applyHitSupportEffects(ctx, res, origGrid, chillTurns) {
     res.focusGained = (res.focusGained || 0) + 1;
     c.log.push({
       text: `👑 Повелитель: кара возвращает +1 ⚡ ${hero.name}!`,
+      cls: "cl-heal",
+    });
+  }
+  if (
+    sups.includes("clarity") &&
+    (res.crit || res.killed) &&
+    (hero.focus ?? 0) < (hero.maxFocus ?? 3)
+  ) {
+    hero.focus = (hero.focus ?? 0) + 1;
+    res.focusGained = (res.focusGained || 0) + 1;
+    c.log.push({
+      text: `⚡ Ясность возвращает +1 ⚡ ${hero.name}!`,
       cls: "cl-heal",
     });
   }

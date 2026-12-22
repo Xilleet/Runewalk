@@ -8,6 +8,7 @@ import { addLog } from "./state.js";
 import { GEMS, rollWeirdGem } from "./sockets.js";
 
 export const SMELT_COST = { shards: 4, gold: 20 };
+export const REFORGE_WEIRD_COST = { shards: 6, gold: 25 };
 
 export const MAX_UPGRADE = 3;
 export const MAX_AFFIXES = 3;
@@ -174,6 +175,48 @@ export function smeltSimpleGems(state, indices, zone = 2) {
   addLog(
     state,
     `⚗️ Переплавка: 3 простых камня сплавлены в ${ng.emoji} ${ng.name} (−${SMELT_COST.shards}🔩, −${SMELT_COST.gold}🪙).`,
+    "epic",
+  );
+  return newGemId;
+}
+
+// перековка 2 странных камней → 1 другой
+export function reforgeWeirdGems(state, indices, zone = 2) {
+  if (!Array.isArray(indices) || indices.length !== 2) return null;
+  const uniq = [...new Set(indices)];
+  if (uniq.length !== 2) return null;
+  const gems = state.gems || [];
+  const usedIds = new Set();
+  for (const idx of uniq) {
+    const gid = gems[idx];
+    const g = GEMS[gid];
+    if (!g || g.kind !== "weird") return null;
+    usedIds.add(gid);
+  }
+  if (
+    (state.shards || 0) < REFORGE_WEIRD_COST.shards ||
+    state.gold < REFORGE_WEIRD_COST.gold
+  ) {
+    return null;
+  }
+
+  state.shards -= REFORGE_WEIRD_COST.shards;
+  state.gold -= REFORGE_WEIRD_COST.gold;
+  for (const idx of uniq.sort((a, b) => b - a)) {
+    gems.splice(idx, 1);
+  }
+
+  const pool = Object.values(GEMS).filter(
+    (g) => g.kind === "weird" && g.minZone <= zone && !usedIds.has(g.id),
+  );
+  const newGemId = pool.length
+    ? state.rng.pick(pool).id
+    : rollWeirdGem(state.rng, zone);
+  gems.push(newGemId);
+  const ng = GEMS[newGemId];
+  addLog(
+    state,
+    `🔮 Перековка: 2 странных камня обращены в ${ng.emoji} ${ng.name} (−${REFORGE_WEIRD_COST.shards}🔩, −${REFORGE_WEIRD_COST.gold}🪙).`,
     "epic",
   );
   return newGemId;

@@ -184,4 +184,17 @@ export const CONTRACT_TEMPLATES = [
     minRarity: "rare",
     rareTool: true,
   },
+  {
+    id: "hunt_frost",
+    kind: "hunt",
+    minZone: 4,
+    maxZone: 4,
+    title: "Пробить морозную заставу",
+    desc: "Сразите стражей Морозного предела, чтобы расчистить подступы к Цитадели.",
+    need: 5,
+    gold: 115,
+    xp: 44,
+    minRarity: "epic",
+    rareTool: true,
+  },
 ];

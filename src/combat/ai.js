@@ -197,14 +197,15 @@ export function executeEnemyTurn(state, enemy) {
       if (freeCell) break;
     }
     if (aliveEnemies.length < 4 && freeCell) {
+      const minionId = c.boss ? "draugr_archer" : "skeleton";
       const minion = makeEnemy(
-        "skeleton",
+        minionId,
         state.rng,
         enemyTier(state),
         false,
         isNight(state),
       );
-      const sameCount = c.enemies.filter((e) => e.id === "skeleton").length;
+      const sameCount = c.enemies.filter((e) => e.id === minionId).length;
       if (sameCount > 0) {
         minion.num = sameCount + 1;
         minion.name = `${minion.name} #${minion.num}`;
@@ -224,6 +225,13 @@ export function executeEnemyTurn(state, enemy) {
       });
       return { action: "summon", summonedUid: minion.uid };
     }
+    enemy.defending = true;
+    enemy.intent = { type: "done" };
+    c.log.push({
+      text: `🛡️ ${enemy.name} не находит места для призыва и уходит в оборону.`,
+      cls: "cl-heal",
+    });
+    return { action: "guard", heal: 0 };
   }
 
   if (intent.type === "aoe" || intent.type === "blizzard_aoe") {

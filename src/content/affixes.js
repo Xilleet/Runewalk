@@ -191,6 +191,7 @@ export const AFFIXES = [
 export const UNIQUES = [
   {
     slot: "weapon",
+    family: "sword",
     rarity: "legendary",
     name: "Клинок Рассвета",
     emoji: "🌟",
@@ -203,6 +204,7 @@ export const UNIQUES = [
   },
   {
     slot: "weapon",
+    family: "bow",
     rarity: "legendary",
     name: "Лук Призрачной Луны",
     emoji: "🌙",
@@ -215,6 +217,7 @@ export const UNIQUES = [
   },
   {
     slot: "weapon",
+    family: "staff",
     rarity: "legendary",
     name: "Скипетр Архимага",
     emoji: "🔮",
@@ -271,6 +274,7 @@ export const UNIQUES = [
   },
   {
     slot: "weapon",
+    family: "axe",
     rarity: "legendary",
     minZone: 2,
     name: "Топор Осеннего Гнева",
@@ -284,6 +288,7 @@ export const UNIQUES = [
   },
   {
     slot: "weapon",
+    family: "sword",
     rarity: "legendary",
     minZone: 3,
     name: "Пепельный Пожиратель",
@@ -309,6 +314,7 @@ export const UNIQUES = [
   },
   {
     slot: "weapon",
+    family: "mace",
     rarity: "legendary",
     minZone: 2,
     name: "Молот Праведника",
@@ -322,6 +328,7 @@ export const UNIQUES = [
   },
   {
     slot: "weapon",
+    family: "dagger",
     rarity: "legendary",
     minZone: 2,
     name: "Парные жало-клинки",
@@ -335,6 +342,7 @@ export const UNIQUES = [
   },
   {
     slot: "weapon",
+    family: "staff",
     rarity: "legendary",
     minZone: 3,
     name: "Коса Пожинателя",

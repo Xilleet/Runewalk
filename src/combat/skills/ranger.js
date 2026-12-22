@@ -14,6 +14,9 @@ export function performHarpoon(ctx) {
     { dmgMult: 0.85, accBonus: 0.1, ignoreCover: true, noCleave: true },
     {
       tune(ctx, opts) {
+        if (ctx.targetEnemy?.grid?.row === 0) {
+          opts.dmgMult = (opts.dmgMult || 1) * 1.2;
+        }
         if (heroHasUnique(ctx.hero, "hawk_mark_bow")) {
           opts.dmgMult = (opts.dmgMult || 1) * 1.25;
         }
@@ -43,23 +46,26 @@ export function performHarpoon(ctx) {
             cls: "cl-hit",
           });
           const tier = enemyTier(state);
+          const dt = getTileAt(c, "enemy", targetEnemy);
+          const isHazardTile =
+            !!dt &&
+            (dt.type === "shards" || dt.type === "fire" || dt.type === "ice");
+          let pullBonus = 0;
           if (heroHasPerk(hero, "trapper_hook")) {
             targetEnemy.weakened = Math.max(
               Number(targetEnemy.weakened) || 0,
               1,
             );
-            const dt = getTileAt(c, "enemy", targetEnemy);
-            if (
-              dt &&
-              (dt.type === "shards" || dt.type === "fire" || dt.type === "ice")
-            ) {
-              targetEnemy.hp = Math.max(0, targetEnemy.hp - 3);
-              res.dmg += 3;
-              c.log.push({
-                text: `🪝 Капканный крюк: +3 доп. урона на «${dt.meta.name}»!`,
-                cls: "cl-hit",
-              });
-            }
+            if (isHazardTile) pullBonus += 3;
+          }
+          if (isHazardTile && ctx.sups.includes("momentum")) pullBonus += 3;
+          if (pullBonus > 0) {
+            targetEnemy.hp = Math.max(0, targetEnemy.hp - pullBonus);
+            res.dmg += pullBonus;
+            c.log.push({
+              text: `🪝 +${pullBonus} доп. урона на «${dt.meta.name}»!`,
+              cls: "cl-hit",
+            });
           }
           if (front && heroHasPerk(hero, "huntsman")) {
             front.weakened = Math.max(Number(front.weakened) || 0, 1);

@@ -7,7 +7,7 @@ import { heroHasUnique, heroHasPerk } from "../heroes.js";
 import { clearDeadAt } from "../grid.js";
 import { enemyTier } from "../enemies.js";
 import { heroCombatStats } from "../stats.js";
-import { onUnitEnterTile } from "../../battlefield.js";
+import { getTileAt, onUnitEnterTile } from "../../battlefield.js";
 import { pickSmokeStepCol } from "../attacks.js";
 
 export function performBackstab(ctx) {
@@ -71,8 +71,8 @@ export function performSmokeStep(ctx) {
             cls: "cl-heal",
           });
         }
+        const allHeroSide = [...state.party, ...(c.allies || [])];
         if (hero.grid?.row === 0) {
-          const allHeroSide = [...state.party, ...(c.allies || [])];
           const freeBackCol = pickSmokeStepCol(state, hero, allHeroSide);
           if (freeBackCol !== undefined) {
             clearDeadAt(allHeroSide, 1, freeBackCol, hero);
@@ -88,6 +88,48 @@ export function performSmokeStep(ctx) {
               enemyTier(state),
               heroCombatStats(hero).hazardResist || 0,
             );
+          }
+        } else if (hero.grid?.row === 1) {
+          const curTile = getTileAt(c, "hero", hero);
+          const badHere =
+            !!curTile &&
+            (curTile.type === "fire" ||
+              curTile.type === "shards" ||
+              curTile.type === "mire" ||
+              curTile.type === "ice");
+          const hasCover = allHeroSide.some(
+            (u) =>
+              u !== hero &&
+              u.hp > 0 &&
+              u.grid?.row === 0 &&
+              u.grid?.col === hero.grid.col,
+          );
+          if (badHere || !hasCover) {
+            const bestCol = pickSmokeStepCol(state, hero, allHeroSide);
+            if (bestCol !== undefined && bestCol !== hero.grid.col) {
+              const destHasCover = allHeroSide.some(
+                (u) =>
+                  u !== hero &&
+                  u.hp > 0 &&
+                  u.grid?.row === 0 &&
+                  u.grid?.col === bestCol,
+              );
+              if (badHere || destHasCover) {
+                clearDeadAt(allHeroSide, 1, bestCol, hero);
+                hero.grid = { row: 1, col: bestCol };
+                c.log.push({
+                  text: `💨 ${hero.name} смещается в безопасный тыл!`,
+                  cls: "cl-heal",
+                });
+                onUnitEnterTile(
+                  state,
+                  "hero",
+                  hero,
+                  enemyTier(state),
+                  heroCombatStats(hero).hazardResist || 0,
+                );
+              }
+            }
           }
         }
       },

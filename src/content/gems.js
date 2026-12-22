@@ -129,6 +129,15 @@ export const GEMS = {
     weapon: { knockback: 0.65, dmgBonus: 1 },
     other: { def: 1, thorns: 2 },
   },
+  glacier_diamond: {
+    id: "glacier_diamond",
+    name: "Ледниковый алмаз",
+    emoji: "💎",
+    kind: "simple",
+    minZone: 4,
+    weapon: { dmgBonus: 3, chill: 0.4 },
+    other: { def: 2, hpBonus: 8 },
+  },
 
   // --- «Странные» камни (сильный плюс + цена, меняют билд) ---
   glass_eye: {
@@ -226,6 +235,14 @@ export const GEMS = {
     kind: "weird",
     minZone: 2,
     all: { chill: 1, crit: 0.1, spdBonus: -2, dmgBonus: -1 },
+  },
+  crown_shard: {
+    id: "crown_shard",
+    name: "Осколок короны Лича",
+    emoji: "👑",
+    kind: "weird",
+    minZone: 4,
+    all: { dmgBonus: 4, pierce: 3, chill: 0.45, hpBonus: -10 },
   },
 };
 

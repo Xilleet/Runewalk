@@ -583,8 +583,12 @@ export function createBattleView(ctx) {
           intentEl.title = `Снежная буря по всему отряду (~${prev.min}–${prev.max} ОЗ и 🥶 Озноб)`;
         } else if (prev.type === "chill_push") {
           intentEl.className = "bu-intent frost";
-          intentEl.textContent = `🐺 ${prev.min}–${prev.max} 🥶 → ${prev.target.emoji}`;
-          intentEl.title = `Морозный натиск по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): толкнёт и наложит 🥶 Озноб`;
+          const clashTag = prev.clashDmg > 0 ? ` +💥${prev.clashDmg}` : "";
+          const clashNote = prev.clashTarget
+            ? ` · столкновение с ${prev.clashTarget.name} (−${prev.clashDmg} ОЗ обоим)`
+            : "";
+          intentEl.textContent = `🐺 ${prev.min}–${prev.max}${clashTag} 🥶 → ${prev.target.emoji}`;
+          intentEl.title = `Морозный натиск по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): толкнёт и наложит 🥶 Озноб${clashNote}`;
         } else if (prev.type === "freeze_cast") {
           intentEl.className = prev.willFreeze
             ? "bu-intent frozen"
@@ -611,8 +615,12 @@ export function createBattleView(ctx) {
           intentEl.title = `Мощный удар по ${prev.target.name}: ${prev.min}–${prev.max} ОЗ`;
         } else if (prev.type === "push") {
           intentEl.className = "bu-intent heavy";
-          intentEl.textContent = `🔨 ${prev.min}–${prev.max} → ${prev.target.emoji}`;
-          intentEl.title = `Таран по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): отбросит в тыл или столкнёт с союзником сзади`;
+          const clashTag = prev.clashDmg > 0 ? ` +💥${prev.clashDmg}` : "";
+          const clashNote = prev.clashTarget
+            ? ` — столкновение с ${prev.clashTarget.name} (−${prev.clashDmg} ОЗ обоим)`
+            : "";
+          intentEl.textContent = `🔨 ${prev.min}–${prev.max}${clashTag} → ${prev.target.emoji}`;
+          intentEl.title = `Таран по ${prev.target.name} (${prev.min}–${prev.max} ОЗ): отбросит в тыл${clashNote}`;
         } else if (prev.type === "pull") {
           intentEl.className = "bu-intent move";
           intentEl.textContent = `🪝 ${prev.min}–${prev.max} → ${prev.target.emoji}`;

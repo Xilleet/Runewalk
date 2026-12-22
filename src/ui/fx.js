@@ -41,6 +41,7 @@ export function createFx(ctx) {
     uiState.forgeAffixIdx = null;
     uiState.forgeGemIdx = null;
     uiState.forgeSmeltPicks = [];
+    uiState.forgeWeirdPicks = [];
     uiState.lastEventRef = null;
     uiState.lastCombatRef = null;
     uiState.lastGridSig = "";

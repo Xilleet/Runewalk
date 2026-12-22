@@ -44,6 +44,8 @@ export function performSoulHarvest(ctx) {
               const ah = Math.min(ally.maxHp - ally.hp, share);
               if (ah > 0) {
                 ally.hp += ah;
+                c.pendingTileFx = c.pendingTileFx || [];
+                c.pendingTileFx.push({ uid: ally.id, dmg: ah, kind: "heal" });
                 c.log.push({
                   text: `🩸 Переливание жизни: ${ally.name} получает +${ah} ОЗ!`,
                   cls: "cl-heal",

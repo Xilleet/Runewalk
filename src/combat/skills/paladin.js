@@ -22,6 +22,8 @@ export function performHolyMend(ctx) {
     (heroHasPerk(hero, "lightbearer") ? 2 : 0);
   if (heroWeaponFamily(hero) === "staff") baseHeal += 2;
   if (sups.includes("overlord")) baseHeal = Math.round(baseHeal * 1.25);
+  if (sups.includes("haste"))
+    baseHeal = Math.max(1, Math.round(baseHeal * 0.85));
   if (sups.includes("echo"))
     baseHeal += Math.max(1, Math.round(baseHeal * 0.45));
   const healed = Math.min(patient.maxHp - patient.hp, baseHeal);
@@ -65,6 +67,7 @@ export function performSmite(ctx) {
     {
       tune(ctx, opts) {
         if (heroHasUnique(ctx.hero, "oath_defender")) opts.useOath = true;
+        if (heroHasPerk(ctx.hero, "dawn_seal")) opts.ignoreDefending = true;
       },
       onHit(ctx, res, origGrid) {
         const { state, hero, targetEnemy } = ctx;
@@ -107,6 +110,8 @@ export function performSmite(ctx) {
           if (patient) {
             const gh = Math.min(patient.maxHp - patient.hp, 4);
             patient.hp += gh;
+            c.pendingTileFx = c.pendingTileFx || [];
+            c.pendingTileFx.push({ uid: patient.id, dmg: gh, kind: "heal" });
             c.log.push({
               text: `⚖️ Праведный гнев лечит ${patient.name}: +${gh} ОЗ!`,
               cls: "cl-heal",

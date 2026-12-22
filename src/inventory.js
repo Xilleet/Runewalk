@@ -21,6 +21,7 @@ import {
   upgradeItem,
   transferAffix,
   smeltSimpleGems,
+  reforgeWeirdGems,
 } from "./forge.js";
 import { sfx } from "./sfx.js";
 import { hexDist } from "./hex.js";
@@ -264,6 +265,17 @@ export function inventorySmeltGems(game, indices) {
   const g = GEMS[res];
   sfx.lvlup();
   game.toast(`⚗️ Получен странный камень: ${g.emoji} ${g.name}!`);
+  game.refresh();
+}
+
+export function inventoryReforgeWeirdGems(game, indices) {
+  if (!game.hasForge()) return;
+  const cell = game.state.map.cells.get(game.state.townKey);
+  const res = reforgeWeirdGems(game.state, indices, cell?.zone || 2);
+  if (!res) return;
+  const g = GEMS[res];
+  sfx.lvlup();
+  game.toast(`🔮 Выкован новый странный камень: ${g.emoji} ${g.name}!`);
   game.refresh();
 }
 

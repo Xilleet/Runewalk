@@ -50,6 +50,15 @@ export function applyGemsToItem(item) {
   return out;
 }
 
+function pickWeightedGem(rng, pool, zone) {
+  const weighted = [];
+  for (const g of pool) {
+    const w = g.minZone === zone && zone >= 2 ? 3 : g.minZone >= 2 ? 2 : 1;
+    for (let i = 0; i < w; i++) weighted.push(g);
+  }
+  return rng.pick(weighted).id;
+}
+
 export function rollGem(rng, zone = 1, boostWeird = false) {
   const all = Object.values(GEMS).filter((g) => g.minZone <= zone);
   const simple = all.filter((g) => g.kind === "simple");
@@ -57,9 +66,9 @@ export function rollGem(rng, zone = 1, boostWeird = false) {
   const wc = WEIRD_GEM_CHANCE[zone] || WEIRD_GEM_CHANCE[1];
   const weirdChance = boostWeird ? wc.boosted : wc.base;
   if (weird.length && weirdChance > 0 && rng.chance(weirdChance)) {
-    return rng.pick(weird).id;
+    return pickWeightedGem(rng, weird, zone);
   }
-  return rng.pick(simple).id;
+  return pickWeightedGem(rng, simple, zone);
 }
 
 export function rollWeirdGem(rng, zone = 1) {

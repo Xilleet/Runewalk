@@ -119,4 +119,20 @@ export const TRINKETS = {
     price: 125,
     bonus: { focusGain: 0.35, stats: { int: 2 }, lifesteal: 0.12 },
   },
+  frost_signet: {
+    slot: "trinket",
+    minZone: 4,
+    name: "Перстень вечной зимы",
+    emoji: "❄️",
+    price: 145,
+    bonus: { chill: 0.45, crit: 0.12, pierce: 1 },
+  },
+  hearth_charm: {
+    slot: "trinket",
+    minZone: 4,
+    name: "Оберег очага",
+    emoji: "🪔",
+    price: 145,
+    bonus: { regen: 4, hazardResist: 0.5, hpBonus: 8, focusBonus: 1 },
+  },
 };

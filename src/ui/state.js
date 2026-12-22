@@ -22,6 +22,7 @@ export function createUiState() {
     forgeAffixIdx: null,
     forgeGemIdx: null,
     forgeSmeltPicks: [],
+    forgeWeirdPicks: [],
     localModal: null,
     helpTab: "explore",
     potionItem: null,

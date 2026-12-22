@@ -175,6 +175,12 @@ export function createBattleFx(ctx) {
       sfx.step();
       pulseClass(ev.t, "fx-move", 340);
     } else if (ev.type === "tile") {
+      if (ev.kind === "heal") {
+        sfx.heal();
+        pulseClass(ev.uid, "fx-heal", 420);
+        spawnFloat(ev.uid, `+${ev.dmg} ОЗ`, "heal");
+        return;
+      }
       if (ev.kind === "fire") sfx.hit();
       else sfx.crit();
       pulseClass(ev.uid, "fx-hit", 380);

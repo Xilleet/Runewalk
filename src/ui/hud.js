@@ -64,9 +64,20 @@ export function createHud(ctx) {
     if (s.phase === "combat") {
       const b = s.combat?.biome;
       if (b === "boss" || b === "dungeon") setParticleMode("sparks");
-      else if (b === "mountain") setParticleMode("snow");
-      else if (b === "forest" || b === "swamp") setParticleMode("spores");
-      else if (b && b.startsWith("autumn_")) setParticleMode("leaves");
+      else if (
+        b === "mountain" ||
+        b === "frozen_lake" ||
+        (b && b.startsWith("snow_"))
+      ) {
+        setParticleMode("snow");
+      } else if (
+        b === "forest" ||
+        b === "swamp" ||
+        b === "deadwood" ||
+        b === "blight"
+      ) {
+        setParticleMode("spores");
+      } else if (b && b.startsWith("autumn_")) setParticleMode("leaves");
       else setParticleMode("ash");
     } else {
       const cell = s.map.cells.get(`${s.pos.q},${s.pos.r}`);

@@ -15,6 +15,7 @@ import {
 } from "../data.js";
 import {
   MAX_AFFIXES,
+  REFORGE_WEIRD_COST,
   SMELT_COST,
   canTransferAffix,
   salvageValue,
@@ -352,6 +353,10 @@ export function createTown(ctx) {
       (idx, pos, arr) =>
         arr.indexOf(idx) === pos && GEMS[gems[idx]]?.kind === "simple",
     );
+    uiState.forgeWeirdPicks = (uiState.forgeWeirdPicks || []).filter(
+      (idx, pos, arr) =>
+        arr.indexOf(idx) === pos && GEMS[gems[idx]]?.kind === "weird",
+    );
 
     const subTabs = `<div class="forge-subtabs">
       <button class="btn small${uiState.forgeTab === "upgrade" ? " primary" : ""}" data-action="forge-tab" data-tab="upgrade">⚒️ Заточка</button>
@@ -567,9 +572,33 @@ export function createTown(ctx) {
         }
       }
 
+      const weirdIdxs = gems
+        .map((gid, i) => (GEMS[gid]?.kind === "weird" ? i : -1))
+        .filter((i) => i !== -1);
+      const canReforgeAfford =
+        shards >= REFORGE_WEIRD_COST.shards && gold >= REFORGE_WEIRD_COST.gold;
+      let reforgeBox = "";
+      if (uiState.forgeGemIdx === null && weirdIdxs.length >= 2) {
+        const wChips = weirdIdxs
+          .map((gi) => {
+            const g = GEMS[gems[gi]];
+            const picked = uiState.forgeWeirdPicks.includes(gi);
+            return `<button class="btn small${picked ? " primary" : ""}" data-action="forge-weird-toggle" data-idx="${gi}" title="Выбрать для перековки">${g.emoji} ${esc(g.name)}</button>`;
+          })
+          .join("");
+        reforgeBox = `<div class="forge-transfer-box" style="margin-top:10px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+            <b>🔮 Перековка: 2 странных → 1 другой случайный (${uiState.forgeWeirdPicks.length}/2)</b>
+            <button class="btn small primary" data-action="forge-weird-run" ${uiState.forgeWeirdPicks.length === 2 && canReforgeAfford ? "" : "disabled"}>🔮 ${REFORGE_WEIRD_COST.shards}🔩 ${REFORGE_WEIRD_COST.gold}🪙</button>
+          </div>
+          <div class="forge-af-row">${wChips}</div>
+        </div>`;
+      }
+
       body = `<div class="forge-guide">Инкрустация в экипировку героев (бесплатно). Извлечение: 💥 сломать или 🔧 вынуть целым (клещей: <b>${extractors}🔧</b>).</div>
         ${gemStep}
         ${smeltBox}
+        ${reforgeBox}
         ${socketedGearHtml.length ? `<div class="modal-section"><h3>Вставленные камни</h3><div class="shop-grid">${socketedGearHtml.join("")}</div></div>` : ""}`;
     }
 
