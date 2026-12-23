@@ -8,11 +8,65 @@ import {
   CONSUMABLES,
   CLASSES,
   MAX_ACTIVE_CONTRACTS,
+  MAX_ZONE,
   SUPPORT_GEMS,
+  zoneShop,
 } from "./data.js";
-import { getItem, canHeroEquip, swapEquip } from "./loot.js";
+import { getItem, canHeroEquip, swapEquip, rollLootItem } from "./loot.js";
+import { rollSupportGem } from "./sockets.js";
+import { makeRng } from "./rng.js";
 import { acceptContract, abandonContract, claimContract } from "./contracts.js";
 import { sfx } from "./sfx.js";
+
+export function shopRerollPrice(cell) {
+  const z = cell?.zone || 1;
+  const rerolls = cell?.rerolls || 0;
+  return 20 + z * 5 + rerolls * 15;
+}
+
+export function townRerollShop(game) {
+  const s = game.state;
+  if (s.phase !== "town" || !s.townKey) return;
+  const cell = s.map.cells.get(s.townKey);
+  if (!cell) return;
+  const price = shopRerollPrice(cell);
+  if (s.gold < price) return;
+
+  s.gold -= price;
+  const n = (cell.rerolls || 0) + 1;
+  cell.rerolls = n;
+
+  // Отдельный sub-rng — основной state.rng не сдвигается
+  const rrng = makeRng(`${s.seed}:reroll:${s.townKey}:${n}`);
+  const z = cell.zone || 1;
+  const zShop = zoneShop(z);
+  const tier = Math.min(
+    MAX_ZONE + 1,
+    1 + Math.floor((s.turn - 1) / 8) + zShop.tierBonus,
+  );
+  cell.shop = [
+    rollLootItem(rrng, tier, zShop.baseRarity, z, s.party, false),
+    rollLootItem(rrng, tier, zShop.topRarity, z, s.party, false),
+    rollLootItem(rrng, tier, zShop.baseRarity, z, s.party, false),
+    rollLootItem(rrng, tier + 1, zShop.baseRarity, z, s.party, false),
+  ];
+
+  const cnt = z >= 2 ? 2 : 1;
+  const list = [];
+  for (let i = 0; i < cnt; i++) {
+    const sgId = rollSupportGem(rrng, s.party, z, true, list);
+    if (sgId && !list.includes(sgId)) list.push(sgId);
+  }
+  cell.supportShop = list;
+
+  sfx.gold();
+  addLog(
+    s,
+    `🔄 Прилавок в ${cell.name || "городе"} обновлён (−${price} золота).`,
+    "gold",
+  );
+  game.refresh();
+}
 
 export function townBuyConsumable(game, itemId) {
   const s = game.state;

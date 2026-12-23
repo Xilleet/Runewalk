@@ -94,7 +94,7 @@ export function createHud(ctx) {
 
     if (els.boss) {
       const left = Math.max(0, bossWakeTurn(s) - s.turn);
-      const weakPct = Math.min(45, (s.lichWeakened || 0) * 15);
+      const weakPct = Math.min(30, (s.lichWeakened || 0) * 10);
       els.boss.className =
         "stat" +
         (s.bossEmpowered ? " boss-awake" : left <= 8 ? " boss-warn" : "");
@@ -366,10 +366,19 @@ export function createHud(ctx) {
         return `<button class="bag-item${n ? "" : " empty"}" data-action="bag-item" data-item="${id}" ${n ? "" : "disabled"}
           title="${item.name}: ${item.desc}">${item.emoji} ×${n}${tag ? ` <span class="bag-tag">${tag}</span>` : ""}</button>`;
       };
+      const combatBuffBtns = [
+        "warm_brew",
+        "salamander_salve",
+        "clarity_tea",
+        "holy_oil",
+      ]
+        .filter((id) => (s.bag[id] || 0) > 0)
+        .map((id) => btnFor(id, "бой"))
+        .join("");
       body = `<div class="bag-section-lbl">В пути</div>
         ${fieldIds.map((id) => btnFor(id)).join("")}
         <div class="bag-section-lbl">Бой и Кузница</div>
-        ${btnFor("bomb", "бой")}${btnFor("extractor", "кузница")}
+        ${btnFor("bomb", "бой")}${btnFor("extractor", "кузница")}${combatBuffBtns}
         <div class="bag-hint">Кликните по припасу, чтобы применить его.</div>`;
     } else if (uiState.bagTab === "stash") {
       body = s.stash.length

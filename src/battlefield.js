@@ -313,7 +313,7 @@ export function igniteAllBushes(state, side = "enemy", reason = "Взрыв бо
   return ignited || melted;
 }
 
-export function extinguishTileAt(state, side, unit) {
+export function extinguishTileAt(state, side, unit, reason = null) {
   const c = state.combat;
   const s = normSide(side);
   if (!c?.tiles?.[s] || !unit?.grid) return false;
@@ -321,7 +321,9 @@ export function extinguishTileAt(state, side, unit) {
   if (c.tiles[s][k]?.type === "fire") {
     delete c.tiles[s][k];
     c.log.push({
-      text: `❄️ Стужа гасит пламя под ${unit.name}!`,
+      text: reason
+        ? `🧴 ${reason} гасит пламя под ${unit.name}!`
+        : `❄️ Стужа гасит пламя под ${unit.name}!`,
       cls: "cl-heal",
     });
     return true;

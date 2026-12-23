@@ -3,11 +3,28 @@
 // Профили игры: optimizer | explorer | speedrunner | all
 //
 // Запуск:
-//   node sim.mjs                          (3 профиля × 20 составов × 4 сида = 240 походов)
-//   node sim.mjs --seeds 10               (3 профиля × 20 составов × 10 сидов = 600 походов)
-//   node sim.mjs --profile optimizer      (только 1 профиль, по умолч. 10 сидов)
-//   node sim.mjs --max-turns 75 --seed v2
+//   node sim.mjs                          (240 походов + сохранение в sim/N.json и diff с прошлым)
+//   node sim.mjs --seeds 10 --tag "patch" (600 походов с пометкой)
+//   node sim.mjs --compare 1,3,5          (динамика по прогонам 1, 3, 5 и текущему)
+//   node sim.mjs --compare all            (динамика по всем сохранённым в sim/)
+//   node sim.mjs --diff 1,2               (сравнить сохранённые прогоны без симуляции)
+//   node sim.mjs --no-save                (без сохранения в sim/)
+//   node sim.mjs --tag "до правок"        можно называть снимки
 // ============================================================
+
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SIM_DIR = join(dirname(fileURLToPath(import.meta.url)), "sim");
+const MAX_SIM_FILES = 10;
 
 if (typeof globalThis.AudioContext === "undefined") {
   globalThis.AudioContext = class {
@@ -110,7 +127,8 @@ const [
   },
   { salvageItem, upgradeCost, upgradeItem },
   { rollSupportGem, socketsForItem },
-  { igniteAllBushes },
+  { extinguishTileAt, getTileAt, igniteAllBushes },
+  { shopRerollPrice },
   { eventDiceForHero, rollSkillCheck },
   { hexKey, hexNeighbors },
   { makeRng },
@@ -128,6 +146,7 @@ const [
   import("./src/forge.js"),
   import("./src/sockets.js"),
   import("./src/battlefield.js"),
+  import("./src/town.js"),
   import("./src/dice.js"),
   import("./src/hex.js"),
   import("./src/rng.js"),
@@ -146,6 +165,10 @@ function parseArgs(argv) {
     seedPrefix: "sim",
     maxTurns: 75,
     profile: "all",
+    compare: "prev",
+    diff: null,
+    noSave: false,
+    tag: "",
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -160,6 +183,14 @@ function parseArgs(argv) {
     else if (a === "--profile" && argv[i + 1]) {
       const p = String(argv[++i]).toLowerCase();
       if (p === "all" || PROFILES.includes(p)) opts.profile = p;
+    } else if (a === "--compare" && argv[i + 1]) {
+      opts.compare = String(argv[++i]);
+    } else if (a === "--diff" && argv[i + 1]) {
+      opts.diff = String(argv[++i]);
+    } else if (a === "--no-save") {
+      opts.noSave = true;
+    } else if (a === "--tag" && argv[i + 1]) {
+      opts.tag = String(argv[++i]);
     }
   }
   if (opts.seeds === null) opts.seeds = opts.profile === "all" ? 4 : 10;
@@ -617,10 +648,49 @@ function runCombat(
         const lowAlly = state.party.some(
           (h) => h.hp > 0 && h.hp < h.maxHp * 0.58,
         );
+        const livingHeroes = state.party.filter((h) => h.hp > 0);
+        const chilledCount = livingHeroes.filter(
+          (h) => (h.chilled || 0) > 0,
+        ).length;
+        const hasFrozen = livingHeroes.some((h) => h.frozen);
+        const hasStunned = livingHeroes.some((h) => h.stunned);
+        const weakCount = livingHeroes.filter((h) => h.weakened).length;
+        const onFireHero = livingHeroes.some(
+          (h) => getTileAt(c, "hero", h)?.type === "fire",
+        );
+        const hasUndead = aliveEnemies.some(
+          (e) => ENEMIES[e.id]?.undead === true,
+        );
 
         let chosenAction = null;
 
         if (
+          (state.bag.warm_brew || 0) > 0 &&
+          (hasFrozen ||
+            chilledCount >= 2 ||
+            (chilledCount >= 1 && (opts.boss || zone >= 4)))
+        ) {
+          state.bag.warm_brew--;
+          runState.buffsUsed++;
+          for (const h of livingHeroes) {
+            h.chilled = 0;
+            h.frozen = false;
+          }
+          chosenAction = { kind: "item" };
+        } else if (
+          (state.bag.clarity_tea || 0) > 0 &&
+          (hasStunned ||
+            weakCount >= 2 ||
+            (weakCount >= 1 && (opts.boss || opts.dungeonGuardian)))
+        ) {
+          state.bag.clarity_tea--;
+          runState.buffsUsed++;
+          for (const h of livingHeroes) {
+            h.weakened = false;
+            h.stunned = false;
+          }
+          chosenAction = { kind: "item" };
+        } else if (
           heroSkills.includes("holy_mend") &&
           canCast("holy_mend") &&
           lowAlly
@@ -687,6 +757,28 @@ function runCombat(
             }
           }
           igniteAllBushes(state, "enemy", "Бомба");
+          chosenAction = { kind: "item" };
+        } else if (
+          (state.bag.holy_oil || 0) > 0 &&
+          c.round <= 2 &&
+          livingHeroes.some((h) => !h._oilBuff) &&
+          (opts.boss || opts.dungeonGuardian || hasUndead)
+        ) {
+          state.bag.holy_oil--;
+          runState.buffsUsed++;
+          for (const h of livingHeroes) h._oilBuff = true;
+          chosenAction = { kind: "item" };
+        } else if (
+          (state.bag.salamander_salve || 0) > 0 &&
+          livingHeroes.some((h) => !h._salveBuff) &&
+          (onFireHero || ((opts.boss || opts.dungeonGuardian) && c.round <= 2))
+        ) {
+          state.bag.salamander_salve--;
+          runState.buffsUsed++;
+          for (const h of livingHeroes) {
+            extinguishTileAt(state, "hero", h, "Мазь саламандры");
+            h._salveBuff = true;
+          }
           chosenAction = { kind: "item" };
         } else {
           let bestAct = {
@@ -841,6 +933,8 @@ function runCombat(
       h.chilled = 0;
       h.frozen = false;
       h._oathCharge = 0;
+      h._salveBuff = false;
+      h._oilBuff = false;
       delete h.cds;
     }
   } else if (end === "defeat") {
@@ -943,18 +1037,8 @@ function visitTown(state, cell, key, botRng, metrics, runState, profile) {
   const hasForge = ZONES[z]?.hasForge === true;
   manageParty(state, botRng, metrics, runState, profile);
 
-  for (let i = state.stash.length - 1; i >= 0; i--) {
-    const it = getItem(state.stash[i]);
-    if (!it || it.locked) continue;
-    if (hasForge && i > 0) {
-      salvageItem(state, i);
-    } else if (itemValue(it) > 0) {
-      state.gold += itemValue(it);
-      state.stash.splice(i, 1);
-    }
-  }
-
-  if (profile !== "speedrunner") {
+  const buyBestShopGear = () => {
+    let bought = 0;
     for (let i = (cell.shop || []).length - 1; i >= 0; i--) {
       const ref = cell.shop[i];
       const it = getItem(ref);
@@ -977,7 +1061,60 @@ function visitTown(state, cell, key, botRng, metrics, runState, profile) {
         cell.shop.splice(i, 1);
         const old = swapEquip(bestH, ref);
         if (old) state.stash.push(old);
+        bought++;
       }
+    }
+    return bought;
+  };
+
+  if (profile !== "speedrunner") {
+    let bought = buyBestShopGear();
+    let rerollsHere = 0;
+    while (rerollsHere < 2 && (cell.rerolls || 0) < 3) {
+      const rPrice = shopRerollPrice(cell);
+      const hasWeakSlot = state.party.some(
+        (h) =>
+          itemScore(getItem(h.weapon)) < 16 || itemScore(getItem(h.armor)) < 10,
+      );
+      if (state.gold < rPrice + 140 || (bought > 0 && !hasWeakSlot)) break;
+
+      state.gold -= rPrice;
+      runState.shopRerolls++;
+      runState.goldSpentReroll += rPrice;
+      const n = (cell.rerolls || 0) + 1;
+      cell.rerolls = n;
+      const rrng = makeRng(`${state.seed}:reroll:${key}:${n}`);
+      const zShop = zoneShop(z);
+      const tier = Math.min(
+        MAX_ZONE + 1,
+        1 + Math.floor((state.turn - 1) / 8) + zShop.tierBonus,
+      );
+      cell.shop = [
+        rollLootItem(rrng, tier, zShop.baseRarity, z, state.party, false),
+        rollLootItem(rrng, tier, zShop.topRarity, z, state.party, false),
+        rollLootItem(rrng, tier, zShop.baseRarity, z, state.party, false),
+        rollLootItem(rrng, tier + 1, zShop.baseRarity, z, state.party, false),
+      ];
+      const cnt = z >= 2 ? 2 : 1;
+      const list = [];
+      for (let i = 0; i < cnt; i++) {
+        const sgId = rollSupportGem(rrng, state.party, z, true, list);
+        if (sgId && !list.includes(sgId)) list.push(sgId);
+      }
+      cell.supportShop = list;
+      rerollsHere++;
+      bought = buyBestShopGear();
+    }
+  }
+
+  for (let i = state.stash.length - 1; i >= 0; i--) {
+    const it = getItem(state.stash[i]);
+    if (!it || it.locked) continue;
+    if (hasForge && i > 0) {
+      salvageItem(state, i);
+    } else if (itemValue(it) > 0) {
+      state.gold += itemValue(it);
+      state.stash.splice(i, 1);
     }
   }
 
@@ -998,6 +1135,23 @@ function visitTown(state, cell, key, botRng, metrics, runState, profile) {
     state.gold -= CONSUMABLES.bomb.price;
     runState.goldSpentShop += CONSUMABLES.bomb.price;
     state.bag.bomb = (state.bag.bomb || 0) + 1;
+  }
+
+  if (profile !== "speedrunner") {
+    const avgLvl =
+      state.party.reduce((sum, h) => sum + h.level, 0) / state.party.length;
+    const buyBuffStock = (id, target, reserve) => {
+      const price = CONSUMABLES[id].price;
+      while ((state.bag[id] || 0) < target && state.gold >= price + reserve) {
+        state.gold -= price;
+        runState.goldSpentShop += price;
+        state.bag[id] = (state.bag[id] || 0) + 1;
+      }
+    };
+    if (z >= 3 || avgLvl >= 4) buyBuffStock("warm_brew", 2, 60);
+    if (z >= 2 || avgLvl >= 3) buyBuffStock("holy_oil", 2, 60);
+    if (z >= 2) buyBuffStock("clarity_tea", 1, 70);
+    if (z >= 3) buyBuffStock("salamander_salve", 1, 70);
   }
 
   if (hasForge && profile !== "speedrunner") {
@@ -1407,6 +1561,7 @@ function simulateRun(
     potionsUsed: 0,
     elixirsUsed: 0,
     bombsUsed: 0,
+    buffsUsed: 0,
     dungeonsCleared: 0,
     patrolsFought: 0,
     townVisits: 0,
@@ -1414,6 +1569,8 @@ function simulateRun(
     _detourGoal: null,
     shopBuys: 0,
     shopScoreGain: 0,
+    shopRerolls: 0,
+    goldSpentReroll: 0,
     goldSpentShop: 0,
     goldSpentRest: 0,
     goldSpentForge: 0,
@@ -1564,12 +1721,15 @@ function simulateRun(
     kills: state.stats.kills,
     potionsUsed: runState.potionsUsed + runState.elixirsUsed,
     bombsUsed: runState.bombsUsed,
+    buffsUsed: runState.buffsUsed,
     dungeonsCleared: runState.dungeonsCleared,
     patrolsFought: runState.patrolsFought,
     townVisits: runState.townVisits,
     townDetours: runState.townDetours,
     shopBuys: runState.shopBuys,
     shopScoreGain: runState.shopScoreGain,
+    shopRerolls: runState.shopRerolls,
+    goldSpentReroll: runState.goldSpentReroll,
     goldSpentShop: runState.goldSpentShop,
     goldSpentRest: runState.goldSpentRest,
     goldSpentForge: runState.goldSpentForge,
@@ -1640,6 +1800,7 @@ function runExperiment({
       dungeons: 0,
       potions: 0,
       bombs: 0,
+      buffs: 0,
       bossReached: 0,
       awakeBoss: 0,
       patrolsFought: 0,
@@ -1647,6 +1808,8 @@ function runExperiment({
       townDetours: 0,
       shopBuys: 0,
       shopScoreGain: 0,
+      shopRerolls: 0,
+      goldSpentReroll: 0,
       goldSpentShop: 0,
       goldSpentRest: 0,
       goldSpentForge: 0,
@@ -1670,6 +1833,7 @@ function runExperiment({
   let allLvlSum = 0;
   let totalPotions = 0;
   let totalBombs = 0;
+  let totalBuffs = 0;
 
   console.log(
     `\n▶ ${title}: ${totalRuns} походов (${activeProfiles.join("/")} × ${combos.length} сост. × ${seeds} сидов, лимит ${maxTurns} х.${forceAwake ? ", ЛИЧ ПРИНУД. ПРОБУЖДЁН" : ""})...`,
@@ -1716,11 +1880,14 @@ function runExperiment({
         ps.dungeons += res.dungeonsCleared;
         ps.potions += res.potionsUsed;
         ps.bombs += res.bombsUsed;
+        ps.buffs += res.buffsUsed;
         ps.patrolsFought += res.patrolsFought;
         ps.townVisits += res.townVisits;
         ps.townDetours += res.townDetours;
         ps.shopBuys += res.shopBuys;
         ps.shopScoreGain += res.shopScoreGain;
+        ps.shopRerolls += res.shopRerolls;
+        ps.goldSpentReroll += res.goldSpentReroll;
         ps.goldSpentShop += res.goldSpentShop;
         ps.goldSpentRest += res.goldSpentRest;
         ps.goldSpentForge += res.goldSpentForge;
@@ -1738,6 +1905,7 @@ function runExperiment({
         allLvlSum += res.avgLvl;
         totalPotions += res.potionsUsed;
         totalBombs += res.bombsUsed;
+        totalBuffs += res.buffsUsed;
 
         if (res.won) {
           totalWins++;
@@ -1806,7 +1974,7 @@ function runExperiment({
     `Ср. уровень финала:        ${totalWins ? fmt(winLvlSum / totalWins) : "—"} (по всем: ${fmt(allLvlSum / totalRuns)})`,
   );
   console.log(
-    `Ср. расход / данжей:       зелий ${fmt(totalPotions / totalRuns)}, бомб ${fmt(totalBombs / totalRuns)}, очищ. данжей ${fmt(metrics.dungeonClears / totalRuns)}`,
+    `Ср. расход / данжей:       зелий ${fmt(totalPotions / totalRuns)}, бомб ${fmt(totalBombs / totalRuns)}, настоев ${fmt(totalBuffs / totalRuns)}, очищ. данжей ${fmt(metrics.dungeonClears / totalRuns)}`,
   );
   console.log(
     `Боёв / нокаутов:           ${metrics.totalFights} боёв, ${metrics.totalKOs} нокаутов (${koPerFight} / бой; ${fmt((metrics.totalKOs / Math.max(1, metrics.totalFights)) * 100)} / 100 боёв)`,
@@ -1841,6 +2009,8 @@ function runExperiment({
       Патрули: fmt(ps.patrolsFought / ps.runs),
       "Города (крюки)": `${fmt(ps.townVisits / ps.runs)} (${fmt(ps.townDetours / ps.runs)})`,
       "Покуп./заб.": fmt(ps.shopBuys / ps.runs),
+      "Рероллы (🪙)": `${fmt(ps.shopRerolls / ps.runs)} (${fmt(ps.goldSpentReroll / ps.runs)})`,
+      Настоев: fmt(ps.buffs / ps.runs),
       "Ср. +рейтинг": ps.shopBuys ? fmt(ps.shopScoreGain / ps.shopBuys) : "—",
       "Лавка/Кузн/Отд 🪙": `${fmt(ps.goldSpentShop / ps.runs)}/${fmt(ps.goldSpentForge / ps.runs)}/${fmt(ps.goldSpentRest / ps.runs)}`,
       "Золото у Лича": ps.bossReached
@@ -1941,123 +2111,549 @@ function runExperiment({
       })),
   );
 
-  if (!fullReport) return;
+  if (fullReport) {
+    console.log("--- Бои и нокауты по зонам (1–4) ---");
+    console.table(
+      [1, 2, 3, 4].map((z) => {
+        const f = metrics.fightsByZone[z] || 0;
+        const ko = metrics.koByZone[z] || 0;
+        return {
+          Зона: `Зона ${z} (${ZONES[z]?.name || ""})`,
+          Боёв: f,
+          Нокаутов: ko,
+          "КО / бой": f ? (ko / f).toFixed(3) : "0.000",
+          "КО / 100 боёв": f ? ((ko / f) * 100).toFixed(1) : "0.0",
+        };
+      }),
+    );
 
-  console.log("--- Бои и нокауты по зонам (1–4) ---");
+    console.log("--- Классы (включая смертность в Зонах 3–4) ---");
+    console.table(
+      [...classStats.entries()]
+        .map(([cid, st]) => {
+          const f34 = metrics.classFightsZ34[cid] || 0;
+          const ko34 = metrics.koClassZ34[cid] || 0;
+          return {
+            Класс: `${CLASSES[cid].emoji} ${CLASSES[cid].name}`,
+            Winrate: pct(st.wins, st.runs),
+            "Ср. ур.": fmt(st.lvlSum / st.runs),
+            "КО/забег": fmt((metrics.classKOs[cid] || 0) / st.runs),
+            "КО в З3–4": ko34,
+            "КО/100 боёв З3–4": f34 ? ((ko34 / f34) * 100).toFixed(1) : "0.0",
+            _wr: st.wins / st.runs,
+          };
+        })
+        .sort((a, b) => b._wr - a._wr)
+        .map(({ _wr, ...rest }) => rest),
+    );
+
+    console.log("--- Самые опасные враги (топ-12 по нокаутам) ---");
+    console.table(
+      Object.entries(metrics.enemyKOs)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 12)
+        .map(([eid, ko]) => {
+          const enc = metrics.enemyEncounters[eid] || 0;
+          const e = ENEMIES[eid];
+          return {
+            Враг:
+              eid === "hazard"
+                ? "🔥 Огонь / Шипы / Камни"
+                : `${e?.emoji || ""} ${e?.name || eid}`,
+            "Боёв с ним": enc || "—",
+            Нокаутов: ko,
+            "КО / 100 боёв": enc ? ((ko / enc) * 100).toFixed(1) : "—",
+          };
+        }),
+    );
+
+    console.log("--- Эффективность навыков ---");
+    console.table(
+      Object.entries(metrics.skillStats)
+        .sort((a, b) => b[1].uses - a[1].uses)
+        .map(([sid, st]) => ({
+          Навык: `${SKILLS[sid]?.emoji || ""} ${SKILLS[sid]?.name || sid}`,
+          Доступен: st.available,
+          Применён: st.uses,
+          "Pick%": pct(st.uses, st.available),
+          "Пропуск→Атака": st.skippedForAttack,
+          "Ср. урон": st.uses ? fmt(st.dmgTotal / st.uses) : "0.0",
+          "Хил сумм.": st.healTotal,
+          "Предотвр. урон": st.dmgPrevented,
+          "Впустую %": pct(st.wasted, st.uses),
+        })),
+    );
+
+    console.log("--- Таланты (доступность и Winrate по профилям) ---");
+    console.table(
+      Object.entries(metrics.perkStats)
+        .map(([pid, st]) => ({
+          Талант: `${PERKS[pid]?.emoji || ""} ${PERKS[pid]?.name || pid}`,
+          Класс: CLASSES[PERKS[pid]?.classId]?.name || "",
+          Предл: st.offered,
+          Выбр: st.picked,
+          "Pick%": pct(st.picked, st.offered),
+          "WR общ": pct(st.wins, st.picked),
+          "WR Opt": pct(
+            st.byProfile.optimizer.wins,
+            st.byProfile.optimizer.picked,
+          ),
+          "WR Exp": pct(
+            st.byProfile.explorer.wins,
+            st.byProfile.explorer.picked,
+          ),
+          "WR Spd": pct(
+            st.byProfile.speedrunner.wins,
+            st.byProfile.speedrunner.picked,
+          ),
+          _wr: st.picked ? st.wins / st.picked : 0,
+        }))
+        .sort((a, b) => b._wr - a._wr)
+        .map(({ _wr, ...rest }) => rest),
+    );
+
+    console.log("--- Топ экипировки на финише (топ-15) ---");
+    console.table(
+      Object.entries(metrics.items)
+        .sort((a, b) => b[1].uses - a[1].uses)
+        .slice(0, 15)
+        .map(([name, rec]) => ({
+          Предмет: name,
+          Встретился: rec.uses,
+          "Winrate с ним": pct(rec.wins, rec.uses),
+        })),
+    );
+  }
+
+  const r1 = (v) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : 0);
+  const r2 = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : 0);
+  const pctNum = (a, b) => (b > 0 ? r1((a / b) * 100) : 0);
+
+  return {
+    summary: {
+      totalRuns,
+      wins: totalWins,
+      losses: totalLosses,
+      timeouts: totalTimeouts,
+      winratePct: pctNum(totalWins, totalRuns),
+      avgWinTurns: totalWins ? r1(winTurnsSum / totalWins) : null,
+      avgAllTurns: r1(allTurnsSum / totalRuns),
+      avgWinLvl: totalWins ? r1(winLvlSum / totalWins) : null,
+      avgAllLvl: r1(allLvlSum / totalRuns),
+      avgPotions: r1(totalPotions / totalRuns),
+      avgBombs: r1(totalBombs / totalRuns),
+      avgBuffs: r1(totalBuffs / totalRuns),
+      avgDungeons: r1(metrics.dungeonClears / totalRuns),
+      totalFights: metrics.totalFights,
+      totalKOs: metrics.totalKOs,
+      koPer100Fights: pctNum(metrics.totalKOs, metrics.totalFights),
+      bossReached: metrics.bossReached,
+      bossReachedPct: pctNum(metrics.bossReached, totalRuns),
+      avgBossTurn: metrics.bossReached
+        ? r1(metrics.bossTurnSum / metrics.bossReached)
+        : null,
+      bossEntryHpPct: pctNum(metrics.bossEntryHpPctSum, metrics.bossReached),
+      bossFocusPct: pctNum(metrics.bossFocusSum, metrics.bossMaxFocusSum),
+      bossNormalWins: metrics.bossNormalWins,
+      bossNormalRuns: metrics.bossNormalRuns,
+      bossNormalWrPct: pctNum(metrics.bossNormalWins, metrics.bossNormalRuns),
+      bossEmpoweredWins: metrics.bossEmpoweredWins,
+      bossEmpoweredRuns: metrics.bossEmpoweredRuns,
+      bossEmpoweredWrPct: pctNum(
+        metrics.bossEmpoweredWins,
+        metrics.bossEmpoweredRuns,
+      ),
+      dungeonEntries: metrics.dungeonEntries,
+      dungeonClears: metrics.dungeonClears,
+      dungeonClearPct: pctNum(metrics.dungeonClears, metrics.dungeonEntries),
+      dungeonWipes: metrics.dungeonWipes,
+      wipeCauses: { ...metrics.wipeCauses },
+    },
+    profiles: Object.fromEntries(
+      [...profileStats.entries()].map(([name, ps]) => [
+        name,
+        {
+          runs: ps.runs,
+          wins: ps.wins,
+          winratePct: pctNum(ps.wins, ps.runs),
+          avgWinTurns: ps.wins ? r1(ps.winTurns / ps.wins) : null,
+          avgLvl: r1(ps.lvlSum / ps.runs),
+          patrols: r1(ps.patrolsFought / ps.runs),
+          townVisits: r1(ps.townVisits / ps.runs),
+          shopBuys: r1(ps.shopBuys / ps.runs),
+          shopRerolls: r1(ps.shopRerolls / ps.runs),
+          goldSpentReroll: r1(ps.goldSpentReroll / ps.runs),
+          buffs: r1(ps.buffs / ps.runs),
+          goldSpentShop: r1(ps.goldSpentShop / ps.runs),
+          goldSpentForge: r1(ps.goldSpentForge / ps.runs),
+          goldSpentRest: r1(ps.goldSpentRest / ps.runs),
+          bossGoldLeft: ps.bossReached
+            ? r1(ps.bossGoldLeftSum / ps.bossReached)
+            : null,
+          bossGearScore: ps.bossReached
+            ? r1(ps.bossGearScoreSum / ps.bossReached)
+            : null,
+          awakePct: pctNum(ps.awakeBoss, ps.bossReached),
+        },
+      ]),
+    ),
+    zones: Object.fromEntries(
+      [1, 2, 3, 4].map((z) => {
+        const f = metrics.fightsByZone[z] || 0;
+        const ko = metrics.koByZone[z] || 0;
+        return [z, { fights: f, kos: ko, koPer100: pctNum(ko, f) }];
+      }),
+    ),
+    classes: Object.fromEntries(
+      [...classStats.entries()].map(([cid, st]) => {
+        const f34 = metrics.classFightsZ34[cid] || 0;
+        const ko34 = metrics.koClassZ34[cid] || 0;
+        return [
+          cid,
+          {
+            name: CLASSES[cid].name,
+            runs: st.runs,
+            wins: st.wins,
+            winratePct: pctNum(st.wins, st.runs),
+            koPerRun: r2((metrics.classKOs[cid] || 0) / Math.max(1, st.runs)),
+            koPer100Z34: pctNum(ko34, f34),
+          },
+        ];
+      }),
+    ),
+    compositions: Object.fromEntries(
+      [...compStats.entries()].map(([key, st]) => [
+        key,
+        {
+          label: key
+            .split("+")
+            .map((c) => CLASSES[c].name)
+            .join(" + "),
+          runs: st.runs,
+          wins: st.wins,
+          winratePct: pctNum(st.wins, st.runs),
+        },
+      ]),
+    ),
+    skills: Object.fromEntries(
+      Object.entries(metrics.skillStats).map(([sid, st]) => [
+        sid,
+        {
+          name: SKILLS[sid]?.name || sid,
+          uses: st.uses,
+          pickPct: pctNum(st.uses, st.available),
+          avgDmg: st.uses ? r1(st.dmgTotal / st.uses) : 0,
+          healTotal: st.healTotal,
+          dmgPrevented: st.dmgPrevented,
+          wastedPct: pctNum(st.wasted, st.uses),
+        },
+      ]),
+    ),
+    perks: Object.fromEntries(
+      Object.entries(metrics.perkStats).map(([pid, st]) => [
+        pid,
+        {
+          name: PERKS[pid]?.name || pid,
+          pickPct: pctNum(st.picked, st.offered),
+          winratePct: pctNum(st.wins, st.picked),
+        },
+      ]),
+    ),
+  };
+}
+
+// ---------- Хранение и сравнение прогонов (sim/N.json, до 10 штук) ----------
+function listSimFiles() {
+  if (!existsSync(SIM_DIR)) return [];
+  return readdirSync(SIM_DIR)
+    .map((file) => {
+      const m = file.match(/^(\d+)\.json$/);
+      return m ? { id: Number(m[1]), file, path: join(SIM_DIR, file) } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.id - b.id);
+}
+
+function loadSimRun(entry) {
+  try {
+    return JSON.parse(readFileSync(entry.path, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function resolveCompareEntries(spec, allEntries) {
+  if (!spec || spec === "none" || !allEntries.length) return [];
+  if (spec === "prev" || spec === "last") {
+    return [allEntries[allEntries.length - 1]];
+  }
+  if (spec === "all") return [...allEntries];
+  const ids = spec
+    .split(",")
+    .map((x) => Number(x.trim()))
+    .filter((n) => Number.isInteger(n) && n > 0);
+  const picked = [];
+  for (const id of ids) {
+    const found = allEntries.find((e) => e.id === id);
+    if (found && !picked.includes(found)) picked.push(found);
+  }
+  return picked;
+}
+
+function saveSimRun(payload) {
+  mkdirSync(SIM_DIR, { recursive: true });
+  const existing = listSimFiles();
+  const nextId = existing.length ? existing[existing.length - 1].id + 1 : 1;
+  payload.meta.runId = nextId;
+  const outPath = join(SIM_DIR, `${nextId}.json`);
+  writeFileSync(outPath, JSON.stringify(payload, null, 2));
+
+  const updated = listSimFiles();
+  const removed = [];
+  while (updated.length > MAX_SIM_FILES) {
+    const oldest = updated.shift();
+    try {
+      unlinkSync(oldest.path);
+      removed.push(oldest.file);
+    } catch {
+      /* ignore */
+    }
+  }
+  return { runId: nextId, outPath, removed };
+}
+
+function deltaStr(cur, prev, suffix = "", invertGood = false) {
+  if (
+    cur === null ||
+    cur === undefined ||
+    prev === null ||
+    prev === undefined
+  ) {
+    return "—";
+  }
+  const d = Math.round((cur - prev) * 10) / 10;
+  if (d === 0) return "0" + suffix;
+  const sign = d > 0 ? "+" : "";
+  const good = invertGood ? d < 0 : d > 0;
+  return `${sign}${d}${suffix} ${good ? "▲" : "▼"}`;
+}
+
+function runTitle(run) {
+  const id = run.meta?.runId ? `#${run.meta.runId}` : "Текущий";
+  return run.meta?.tag ? `${id} (${run.meta.tag})` : id;
+}
+
+function printTwoRunDiff(prevRun, curRun, expKey = "main") {
+  const a = prevRun?.[expKey];
+  const b = curRun?.[expKey];
+  if (!a || !b) return;
+
+  const pLabel = runTitle(prevRun);
+  const cLabel = runTitle(curRun);
+  console.log(
+    `\n📊 СРАВНЕНИЕ [${expKey === "awake" ? "Пробуждённый Лич" : "Основной баланс"}]: ${pLabel} → ${cLabel}`,
+  );
+  if (a.summary.totalRuns !== b.summary.totalRuns) {
+    console.log(
+      `⚠️ Разный объём выборки: ${a.summary.totalRuns} vs ${b.summary.totalRuns} походов`,
+    );
+  }
+
+  const sRows = [
+    ["Winrate %", a.summary.winratePct, b.summary.winratePct, "%", false],
+    ["Ср. ход победы", a.summary.avgWinTurns, b.summary.avgWinTurns, "", true],
+    ["Ср. уровень финала", a.summary.avgWinLvl, b.summary.avgWinLvl, "", false],
+    [
+      "КО / 100 боёв",
+      a.summary.koPer100Fights,
+      b.summary.koPer100Fights,
+      "",
+      true,
+    ],
+    [
+      "Дошли до Лича %",
+      a.summary.bossReachedPct,
+      b.summary.bossReachedPct,
+      "%",
+      false,
+    ],
+    [
+      "Непробужд. Лич WR%",
+      a.summary.bossNormalWrPct,
+      b.summary.bossNormalWrPct,
+      "%",
+      false,
+    ],
+    [
+      "Пробужд. Лич WR%",
+      a.summary.bossEmpoweredWrPct,
+      b.summary.bossEmpoweredWrPct,
+      "%",
+      false,
+    ],
+    [
+      "Зачистка данжей %",
+      a.summary.dungeonClearPct,
+      b.summary.dungeonClearPct,
+      "%",
+      false,
+    ],
+    ["Настои / поход", a.summary.avgBuffs, b.summary.avgBuffs, "", false],
+  ];
+  console.table(
+    sRows.map(([Метрика, Было, Стало, sfxStr, inv]) => ({
+      Метрика,
+      [pLabel]: Было !== null ? `${Было}${sfxStr}` : "—",
+      [cLabel]: Стало !== null ? `${Стало}${sfxStr}` : "—",
+      Δ: deltaStr(Стало, Было, sfxStr, inv),
+    })),
+  );
+
+  const profNames = Object.keys(b.profiles || {}).filter(
+    (p) => a.profiles?.[p],
+  );
+  if (profNames.length) {
+    console.log(
+      "--- Динамика профилей (WR%, золото у Лича, шмот, рероллы) ---",
+    );
+    console.table(
+      profNames.map((p) => {
+        const pa = a.profiles[p];
+        const pb = b.profiles[p];
+        return {
+          Профиль: p,
+          "WR%": `${pa.winratePct}% → ${pb.winratePct}% (${deltaStr(pb.winratePct, pa.winratePct, "%")})`,
+          "Золото у Лича": `${pa.bossGoldLeft ?? "—"} → ${pb.bossGoldLeft ?? "—"} (${deltaStr(pb.bossGoldLeft, pa.bossGoldLeft, "🪙", true)})`,
+          "Шмот у Лича": `${pa.bossGearScore ?? "—"} → ${pb.bossGearScore ?? "—"} (${deltaStr(pb.bossGearScore, pa.bossGearScore)})`,
+          Рероллы: `${pa.shopRerolls ?? 0} → ${pb.shopRerolls ?? 0}`,
+          Настои: `${pa.buffs ?? 0} → ${pb.buffs ?? 0}`,
+        };
+      }),
+    );
+  }
+
+  console.log("--- Динамика зон (КО / 100 боёв) и классов (Winrate%) ---");
   console.table(
     [1, 2, 3, 4].map((z) => {
-      const f = metrics.fightsByZone[z] || 0;
-      const ko = metrics.koByZone[z] || 0;
+      const za = a.zones?.[z]?.koPer100 ?? 0;
+      const zb = b.zones?.[z]?.koPer100 ?? 0;
       return {
         Зона: `Зона ${z} (${ZONES[z]?.name || ""})`,
-        Боёв: f,
-        Нокаутов: ko,
-        "КО / бой": f ? (ko / f).toFixed(3) : "0.000",
-        "КО / 100 боёв": f ? ((ko / f) * 100).toFixed(1) : "0.0",
+        Было: za,
+        Стало: zb,
+        "Δ КО/100": deltaStr(zb, za, "", true),
       };
     }),
   );
 
-  console.log("--- Классы (включая смертность в Зонах 3–4) ---");
   console.table(
-    [...classStats.entries()]
-      .map(([cid, st]) => {
-        const f34 = metrics.classFightsZ34[cid] || 0;
-        const ko34 = metrics.koClassZ34[cid] || 0;
+    Object.keys(b.classes || {})
+      .filter((cid) => a.classes?.[cid])
+      .map((cid) => {
+        const ca = a.classes[cid];
+        const cb = b.classes[cid];
         return {
-          Класс: `${CLASSES[cid].emoji} ${CLASSES[cid].name}`,
-          Winrate: pct(st.wins, st.runs),
-          "Ср. ур.": fmt(st.lvlSum / st.runs),
-          "КО/забег": fmt((metrics.classKOs[cid] || 0) / st.runs),
-          "КО в З3–4": ko34,
-          "КО/100 боёв З3–4": f34 ? ((ko34 / f34) * 100).toFixed(1) : "0.0",
-          _wr: st.wins / st.runs,
-        };
-      })
-      .sort((a, b) => b._wr - a._wr)
-      .map(({ _wr, ...rest }) => rest),
-  );
-
-  console.log("--- Самые опасные враги (топ-12 по нокаутам) ---");
-  console.table(
-    Object.entries(metrics.enemyKOs)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 12)
-      .map(([eid, ko]) => {
-        const enc = metrics.enemyEncounters[eid] || 0;
-        const e = ENEMIES[eid];
-        return {
-          Враг:
-            eid === "hazard"
-              ? "🔥 Огонь / Шипы / Камни"
-              : `${e?.emoji || ""} ${e?.name || eid}`,
-          "Боёв с ним": enc || "—",
-          Нокаутов: ko,
-          "КО / 100 боёв": enc ? ((ko / enc) * 100).toFixed(1) : "—",
+          Класс: cb.name,
+          "WR%": `${ca.winratePct}% → ${cb.winratePct}% (${deltaStr(cb.winratePct, ca.winratePct, "%")})`,
+          "КО/100 З3–4": `${ca.koPer100Z34} → ${cb.koPer100Z34} (${deltaStr(cb.koPer100Z34, ca.koPer100Z34, "", true)})`,
         };
       }),
   );
 
-  console.log("--- Эффективность навыков ---");
+  const skillDiffs = Object.keys(b.skills || {})
+    .filter((sid) => a.skills?.[sid])
+    .map((sid) => {
+      const sa = a.skills[sid];
+      const sb = b.skills[sid];
+      return {
+        Навык: sb.name,
+        "Pick%": `${sa.pickPct}% → ${sb.pickPct}%`,
+        "Δ Pick": deltaStr(sb.pickPct, sa.pickPct, "%"),
+        "Ср. урон": `${sa.avgDmg} → ${sb.avgDmg}`,
+        _abs: Math.abs(sb.pickPct - sa.pickPct),
+      };
+    })
+    .filter((r) => r._abs >= 1)
+    .sort((x, y) => y._abs - x._abs)
+    .slice(0, 6)
+    .map(({ _abs, ...rest }) => rest);
+
+  if (skillDiffs.length) {
+    console.log("--- Заметные сдвиги навыков (топ-6 по Δ Pick%) ---");
+    console.table(skillDiffs);
+  }
+}
+
+function printMultiRunTrend(runs, expKey = "main") {
+  const valid = runs.filter((r) => r?.[expKey]);
+  if (valid.length < 2) return;
+
+  console.log(
+    `\n📈 ДИНАМИКА ПРОГОНОВ [${expKey === "awake" ? "Пробуждённый Лич" : "Основной баланс"}] (${valid.map(runTitle).join(" → ")})`,
+  );
   console.table(
-    Object.entries(metrics.skillStats)
-      .sort((a, b) => b[1].uses - a[1].uses)
-      .map(([sid, st]) => ({
-        Навык: `${SKILLS[sid]?.emoji || ""} ${SKILLS[sid]?.name || sid}`,
-        Доступен: st.available,
-        Применён: st.uses,
-        "Pick%": pct(st.uses, st.available),
-        "Пропуск→Атака": st.skippedForAttack,
-        "Ср. урон": st.uses ? fmt(st.dmgTotal / st.uses) : "0.0",
-        "Хил сумм.": st.healTotal,
-        "Предотвр. урон": st.dmgPrevented,
-        "Впустую %": pct(st.wasted, st.uses),
-      })),
+    valid.map((r) => {
+      const d = r[expKey];
+      const opt = d.profiles?.optimizer;
+      const exp = d.profiles?.explorer;
+      const spd = d.profiles?.speedrunner;
+      return {
+        Прогон: runTitle(r),
+        Походов: d.summary.totalRuns,
+        "WR%": d.summary.winratePct + "%",
+        "Opt%": opt ? opt.winratePct + "%" : "—",
+        "Exp%": exp ? exp.winratePct + "%" : "—",
+        "Spd%": spd ? spd.winratePct + "%" : "—",
+        "КО/100": d.summary.koPer100Fights,
+        "З4 КО/100": d.zones?.[4]?.koPer100 ?? "—",
+        "Золото у Лича": opt?.bossGoldLeft ?? exp?.bossGoldLeft ?? "—",
+        "Шмот (Opt)": opt?.bossGearScore ?? "—",
+        Рероллы: opt?.shopRerolls ?? 0,
+        Настои: d.summary.avgBuffs ?? 0,
+      };
+    }),
   );
 
-  console.log("--- Таланты (доступность и Winrate по профилям) ---");
-  console.table(
-    Object.entries(metrics.perkStats)
-      .map(([pid, st]) => ({
-        Талант: `${PERKS[pid]?.emoji || ""} ${PERKS[pid]?.name || pid}`,
-        Класс: CLASSES[PERKS[pid]?.classId]?.name || "",
-        Предл: st.offered,
-        Выбр: st.picked,
-        "Pick%": pct(st.picked, st.offered),
-        "WR общ": pct(st.wins, st.picked),
-        "WR Opt": pct(
-          st.byProfile.optimizer.wins,
-          st.byProfile.optimizer.picked,
-        ),
-        "WR Exp": pct(st.byProfile.explorer.wins, st.byProfile.explorer.picked),
-        "WR Spd": pct(
-          st.byProfile.speedrunner.wins,
-          st.byProfile.speedrunner.picked,
-        ),
-        _wr: st.picked ? st.wins / st.picked : 0,
-      }))
-      .sort((a, b) => b._wr - a._wr)
-      .map(({ _wr, ...rest }) => rest),
+  const classIds = Object.keys(CLASSES).filter((cid) =>
+    valid.every((r) => r[expKey].classes?.[cid]),
   );
-
-  console.log("--- Топ экипировки на финише (топ-15) ---");
-  console.table(
-    Object.entries(metrics.items)
-      .sort((a, b) => b[1].uses - a[1].uses)
-      .slice(0, 15)
-      .map(([name, rec]) => ({
-        Предмет: name,
-        Встретился: rec.uses,
-        "Winrate с ним": pct(rec.wins, rec.uses),
-      })),
-  );
+  if (classIds.length) {
+    console.log("--- Динамика Winrate% по классам ---");
+    console.table(
+      classIds.map((cid) => {
+        const row = { Класс: `${CLASSES[cid].emoji} ${CLASSES[cid].name}` };
+        for (const r of valid) {
+          row[runTitle(r)] = r[expKey].classes[cid].winratePct + "%";
+        }
+        return row;
+      }),
+    );
+  }
 }
 
 const opts = parseArgs(process.argv.slice(2));
+
+if (opts.diff) {
+  const allEntries = listSimFiles();
+  const picked = resolveCompareEntries(opts.diff, allEntries)
+    .map(loadSimRun)
+    .filter(Boolean);
+  if (picked.length < 2) {
+    console.error(
+      `❌ Для --diff нужно минимум 2 валидных файла в sim/ (найдено: ${picked.length}).`,
+    );
+    process.exit(1);
+  }
+  printMultiRunTrend(picked, "main");
+  printTwoRunDiff(picked[picked.length - 2], picked[picked.length - 1], "main");
+  if (picked.some((r) => r.awake)) printMultiRunTrend(picked, "awake");
+  process.exit(0);
+}
+
 const activeProfiles = opts.profile === "all" ? PROFILES : [opts.profile];
 const combos = allTrios();
 
-runExperiment({
+const mainSnap = runExperiment({
   activeProfiles,
   combos,
   seeds: opts.seeds,
@@ -2070,8 +2666,9 @@ runExperiment({
   fullReport: true,
 });
 
+let awakeSnap = null;
 if (opts.awakeSeeds > 0) {
-  runExperiment({
+  awakeSnap = runExperiment({
     activeProfiles,
     combos,
     seeds: opts.awakeSeeds,
@@ -2081,4 +2678,46 @@ if (opts.awakeSeeds > 0) {
     title: "ЭКСПЕРИМЕНТ: ПРОБУЖДЁННЫЙ ЛИЧ (forced bossEmpowered)",
     fullReport: false,
   });
+}
+
+const existingBeforeSave = listSimFiles();
+const compareEntries = resolveCompareEntries(opts.compare, existingBeforeSave);
+const prevRuns = compareEntries.map(loadSimRun).filter(Boolean);
+
+const currentRunPayload = {
+  meta: {
+    runId: null,
+    timestamp: new Date().toISOString(),
+    tag: opts.tag || "",
+    args: {
+      profile: opts.profile,
+      seeds: opts.seeds,
+      awakeSeeds: opts.awakeSeeds,
+      maxTurns: opts.maxTurns,
+      seedPrefix: opts.seedPrefix,
+      forceAwake: opts.forceAwake,
+    },
+  },
+  main: mainSnap,
+  awake: awakeSnap,
+};
+
+if (!opts.noSave) {
+  const saved = saveSimRun(currentRunPayload);
+  console.log(
+    `\n💾 Снимок сохранён: sim/${saved.runId}.json` +
+      (saved.removed.length
+        ? ` (удалены старые: ${saved.removed.join(", ")})`
+        : ""),
+  );
+}
+
+if (prevRuns.length === 1) {
+  printTwoRunDiff(prevRuns[0], currentRunPayload, "main");
+  if (prevRuns[0].awake && currentRunPayload.awake) {
+    printTwoRunDiff(prevRuns[0], currentRunPayload, "awake");
+  }
+} else if (prevRuns.length >= 2) {
+  printMultiRunTrend([...prevRuns, currentRunPayload], "main");
+  printTwoRunDiff(prevRuns[prevRuns.length - 1], currentRunPayload, "main");
 }

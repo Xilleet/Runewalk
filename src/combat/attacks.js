@@ -54,7 +54,7 @@ export function previewHeroAction(
   if (!c || !hero) return null;
   const sups = skillId ? getSkillSupports(hero, skillId) : [];
   if (skillId === "bulwark") {
-    let heal = 3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0);
+    let heal = 5 + Math.floor(hero.stats.vit / 2) + (focused ? 4 : 0);
     if (sups.includes("extend")) heal += 3;
     if (sups.includes("overlord")) heal += 3;
     if (sups.includes("momentum")) heal += 3;
@@ -62,9 +62,13 @@ export function previewHeroAction(
     return { kind: "heal", heal };
   }
   if (skillId === "holy_mend") {
+    const living = state.party.filter((h) => h.hp > 0);
+    const patient =
+      living.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] || hero;
     let heal =
       5 +
       Math.floor(hero.stats.int / 2) +
+      Math.round(patient.maxHp * 0.1) +
       (focused ? 4 : 0) +
       (heroHasPerk(hero, "lightbearer") ? 2 : 0) +
       (heroWeaponFamily(hero) === "staff" ? 2 : 0);
@@ -100,8 +104,9 @@ export function previewHeroAction(
   let ignoreDef = false;
 
   if (skillId === "shield_bash") {
-    dmgMult = 0.85;
-    accBonus = 0.1;
+    dmgMult = 1.0;
+    accBonus = 0.15;
+    skillPierce = 1;
   } else if (skillId === "harpoon") {
     dmgMult = targetEnemy.grid?.row === 0 ? 0.85 * 1.2 : 0.85;
     accBonus = 0.1;
@@ -267,6 +272,10 @@ export function previewHeroAction(
       (!skillId && !CLASSES[hero.classId]?.skills?.includes("smite")));
   const oathBonus = useOath ? hero._oathCharge : 0;
 
+  if (hero._oilBuff && ENEMIES[targetEnemy.id]?.undead === true) {
+    critBonus += 0.1;
+  }
+
   const pierceBonus = skillPierce + (focused ? 2 : 0);
   if (focused) {
     accBonus += 0.25;
@@ -393,6 +402,9 @@ export function performAttack(state, attacker, target, opts = {}) {
     }
     if (opts.normalAttack && heroHasUnique(attacker.ref, "whisper_dagger")) {
       famDmgMult *= 0.75;
+    }
+    if (attacker.ref._oilBuff && dMeta?.undead === true) {
+      famCrit += 0.1;
     }
     if (target.ref.marked) {
       famAcc += 0.15;
@@ -574,11 +586,15 @@ export function performAttack(state, attacker, target, opts = {}) {
         );
     dmg = Math.max(1, dmg - effDef);
     if (target.ref.defending && !opts.ignoreDefending) dmg = Math.ceil(dmg / 2);
-    const effCoverRed =
-      cover.covered && wFam === "axe"
-        ? Math.max(0.1, cover.reduction - 0.15)
-        : cover.reduction;
-    if (cover.covered) dmg = Math.max(1, Math.round(dmg * (1 - effCoverRed)));
+    const effCoverRed = cover.covered
+      ? Math.max(
+          wFam === "axe" ? 0.1 : 0,
+          cover.reduction -
+            (wFam === "axe" ? 0.15 : 0) -
+            (opts.coverPierce || 0),
+        )
+      : 0;
+    if (effCoverRed > 0) dmg = Math.max(1, Math.round(dmg * (1 - effCoverRed)));
     const cShield =
       target.kind === "enemy" ? lichCrystalShield(c, target.ref) : 0;
     if (cShield > 0) dmg = Math.max(1, Math.round(dmg * (1 - cShield)));

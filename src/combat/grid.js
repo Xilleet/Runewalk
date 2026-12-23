@@ -184,7 +184,7 @@ export const ENEMY_INTENT_MODS = {
   chill_push: { mult: 0.8, ignoreCover: false },
   blizzard_aoe: { mult: 0.55, ignoreCover: true },
   freeze_cast: { mult: 0.7, ignoreCover: true },
-  ice_lance: { mult: 0.9, ignoreCover: true },
+  ice_lance: { mult: 0.85, ignoreCover: false, coverPierce: 0.2 },
   frost_drain: { mult: 0.7, ignoreCover: true },
   bomb_lob: { mult: 0.75, ignoreCover: true },
 };

@@ -16,7 +16,9 @@ export function performBulwark(ctx) {
   hero.defending = true;
   hero.bulwarkAll = true;
   hero._bulwarkFocusReady = true;
-  let rawHeal = 3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0);
+  hero.weakened = false;
+  hero.chilled = 0;
+  let rawHeal = 5 + Math.floor(hero.stats.vit / 2) + (focused ? 4 : 0);
   if (sups.includes("extend")) rawHeal += 3;
   if (sups.includes("overlord")) rawHeal += 3;
   if (sups.includes("momentum")) rawHeal += 3;
@@ -68,7 +70,13 @@ export function performBulwark(ctx) {
 export function performShieldBash(ctx) {
   return attackPipeline(
     ctx,
-    { dmgMult: 0.85, accBonus: 0.1, noCleave: true, noKnockback: true },
+    {
+      dmgMult: 1.0,
+      accBonus: 0.15,
+      pierceBonus: 1,
+      noCleave: true,
+      noKnockback: true,
+    },
     {
       tune(ctx, opts) {
         if (heroHasUnique(ctx.hero, "titan_ram")) {
@@ -76,6 +84,16 @@ export function performShieldBash(ctx) {
         }
         if (heroHasPerk(ctx.hero, "crushing_blow")) {
           opts.pierceBonus = (opts.pierceBonus || 0) + 2;
+        }
+      },
+      onHit(ctx, res) {
+        const { c, targetEnemy } = ctx;
+        if (targetEnemy.hp > 0 && targetEnemy.defending) {
+          targetEnemy.defending = false;
+          c.log.push({
+            text: `💥 Таран сбивает блок с ${targetEnemy.name}!`,
+            cls: "cl-hit",
+          });
         }
       },
       post(ctx, res, origGrid, chillTurns, weakenCharges) {
@@ -157,7 +175,7 @@ export function performShieldBash(ctx) {
                 addLog(state, `☠️ ${back.name} повержен!`, "good");
               }
             }
-          } else if (state.rng.chance(0.45)) {
+          } else if (state.rng.chance(0.65)) {
             targetEnemy.stunned = true;
             targetEnemy.intent = { type: "stunned" };
             res.stunned = true;

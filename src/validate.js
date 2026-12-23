@@ -87,6 +87,7 @@ const CONSUMABLE_KINDS = new Set([
   "vision",
   "focus",
   "camp",
+  "combat_buff",
   "tool",
 ]);
 

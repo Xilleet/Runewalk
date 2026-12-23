@@ -280,7 +280,7 @@ export function createScenes(ctx) {
 
       const bombs = s.bag.bomb || 0;
       const delayTxt = s.bossEmpowered
-        ? "ослабит Лича на −15% ОЗ"
+        ? "ослабит Лича на −10% ОЗ"
         : `отсрочит усиление Лича на +${run.zone >= 2 ? 5 : 4} х.`;
       const threatDrop = 5 + Math.min(2, (run.zone || 1) - 1);
 

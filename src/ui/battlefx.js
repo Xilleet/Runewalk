@@ -134,6 +134,12 @@ export function createBattleFx(ctx) {
       sfx.defend();
       pulseClass(ev.t, "fx-heal", 450);
       spawnFloat(ev.t, `+${ev.amount} ⚡`, "crit");
+    } else if (ev.type === "buff") {
+      sfx.heal();
+      for (const tid of ev.targets || []) {
+        pulseClass(tid, "fx-heal", 450);
+        spawnFloat(tid, ev.label, "heal");
+      }
     } else if (ev.type === "enemy_aoe") {
       pulseClass(ev.a, "fx-lunge-left", 380);
       setTimeout(() => {

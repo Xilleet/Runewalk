@@ -34,10 +34,14 @@ export function startCombat(state, enemyIds, opts = {}) {
       const pMult = opts.lichHpMult || 1;
       const wMult =
         (state.lichWeakened || 0) > 0
-          ? Math.max(0.55, 1 - 0.15 * state.lichWeakened)
+          ? Math.max(0.7, 1 - 0.1 * state.lichWeakened)
           : 1;
       e.maxHp = Math.max(20, Math.round(e.maxHp * pMult * wMult));
       e.hp = e.maxHp;
+    } else if (opts.boss && state.bossEmpowered && id === "ice_crystal") {
+      e.maxHp = Math.round(e.maxHp * 1.2);
+      e.hp = e.maxHp;
+      e.bonus += 1;
     } else if (opts.bossGuard && id !== "lich" && id !== "ice_crystal") {
       e.maxHp = Math.round(e.maxHp * 1.2);
       e.hp = e.maxHp;
@@ -62,9 +66,9 @@ export function startCombat(state, enemyIds, opts = {}) {
     const guard = enemies[enemies.length - 1];
     guard.elite = true;
     guard.name = `Хранитель (${guard.name})`;
-    guard.maxHp = Math.round(guard.maxHp * 1.35);
+    guard.maxHp = Math.round(guard.maxHp * 1.5);
     guard.hp = guard.maxHp;
-    guard.bonus += 2;
+    guard.bonus += 3;
     guard.def += 1;
     guard.xp = Math.round(guard.xp * 1.5);
     guard.gold = Math.round(guard.gold * 1.6);
@@ -82,6 +86,8 @@ export function startCombat(state, enemyIds, opts = {}) {
     h._bountyUsed = false;
     h.bulwarkAll = false;
     h._bulwarkFocusReady = false;
+    h._salveBuff = false;
+    h._oilBuff = false;
   }
   state.combat = {
     enemies,
@@ -248,13 +254,13 @@ export function advanceCombat(state) {
         let healedAny = false;
         for (const e of c.enemies) {
           if (e.hp > 0 && e.hp < e.maxHp) {
-            e.hp = Math.min(e.maxHp, e.hp + 2);
+            e.hp = Math.min(e.maxHp, e.hp + 3);
             healedAny = true;
           }
         }
         if (healedAny) {
           c.log.push({
-            text: "💀 Аура Хранителя подземелья лечит стражей (+2 ОЗ)!",
+            text: "💀 Аура Хранителя подземелья лечит стражей (+3 ОЗ)!",
             cls: "cl-hit",
           });
         }

@@ -93,7 +93,7 @@ export function createLoot(ctx) {
       lines.push(
         db.lichDelayGain > 0
           ? `🕯️ Ритуал сорван: −${db.threatDrop} 💀 Угрозы, призыв Лича отложен на +${db.lichDelayGain} х., +1 ⚡ живым.`
-          : `🕯️ Маяк разрушен: −${db.threatDrop} 💀 Угрозы, Лич ослаблен (−15% ОЗ в Цитадели), +1 ⚡ живым.`,
+          : `🕯️ Маяк разрушен: −${db.threatDrop} 💀 Угрозы, Лич ослаблен (−10% ОЗ в Цитадели), +1 ⚡ живым.`,
       );
     }
 

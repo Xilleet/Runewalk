@@ -81,7 +81,7 @@ import {
   createBossRun,
   getBossCombatSetup,
 } from "./dungeon.js";
-import { igniteAllBushes } from "./battlefield.js";
+import { igniteAllBushes, extinguishTileAt } from "./battlefield.js";
 import {
   spawnInitialPatrols,
   maybeRespawnPatrol,
@@ -122,6 +122,7 @@ import {
   townBuyConsumable,
   townBuyEquip,
   townBuySupportGem,
+  townRerollShop,
   townRest,
   townHealerRevive,
   townHealerMend,
@@ -777,6 +778,75 @@ export class Game {
         c.busy = false;
         this.postAction();
       }, 550);
+    } else if (action === "combat_buff") {
+      const itemId = payload;
+      const item = CONSUMABLES[itemId];
+      if (!item || item.kind !== "combat_buff" || !(s.bag[itemId] > 0)) return;
+      const living = s.party.filter((h) => h.hp > 0);
+      if (!living.length) return;
+
+      let floatLabel = "";
+      let logText = "";
+      if (itemId === "warm_brew") {
+        const affected = living.filter((h) => (h.chilled || 0) > 0 || h.frozen);
+        if (!affected.length) {
+          this.toast("Никто из героев не охвачен холодом.");
+          return;
+        }
+        for (const h of living) {
+          h.chilled = 0;
+          h.frozen = false;
+        }
+        floatLabel = "🫖 Согрет!";
+        logText = `🫖 ${hero.name} разливает согревающий отвар: холод снят со всего отряда!`;
+      } else if (itemId === "salamander_salve") {
+        if (living.every((h) => h._salveBuff)) {
+          this.toast("Мазь саламандры уже действует на весь отряд.");
+          return;
+        }
+        for (const h of living) {
+          extinguishTileAt(s, "hero", h, "Мазь саламандры");
+          h._salveBuff = true;
+        }
+        floatLabel = "🧴 Иммунитет 🔥/🪨";
+        logText = `🧴 ${hero.name} применяет мазь саламандры: огонь погашен, отряд защищён от 🔥/🪨 и получает +1 защиты!`;
+      } else if (itemId === "clarity_tea") {
+        const affected = living.filter((h) => h.weakened || h.stunned);
+        if (!affected.length) {
+          this.toast("В отряде нет ослабленных или оглушённых героев.");
+          return;
+        }
+        for (const h of living) {
+          h.weakened = false;
+          h.stunned = false;
+        }
+        floatLabel = "🍵 Ясность!";
+        logText = `🍵 ${hero.name} подаёт настой ясной воли: ослабление и оглушение сняты!`;
+      } else if (itemId === "holy_oil") {
+        if (living.every((h) => h._oilBuff)) {
+          this.toast("Освящённое масло уже нанесено на оружие отряда.");
+          return;
+        }
+        for (const h of living) h._oilBuff = true;
+        floatLabel = "🕯️ +2⚔️ +2🗡️";
+        logText = `🕯️ ${hero.name} освящает оружие отряда: +2 урона, +2 пробития (+10% крита по нежити)!`;
+      } else {
+        return;
+      }
+
+      s.bag[itemId]--;
+      c.log.push({ text: logText, cls: "cl-heal" });
+      c.busy = true;
+      this.refresh();
+      this.fx({
+        type: "buff",
+        targets: living.map((h) => h.id),
+        label: floatLabel,
+      });
+      this.bDelay(() => {
+        c.busy = false;
+        this.postAction();
+      }, 450);
     } else if (action === "flee") {
       if (attemptFlee(s)) {
         addLog(s, "🏃 Отряд отрывается от погони и уходит.", "system");
@@ -1087,6 +1157,8 @@ export class Game {
         h._oathCharge = 0;
         h.bulwarkAll = false;
         h._bulwarkFocusReady = false;
+        h._salveBuff = false;
+        h._oilBuff = false;
         delete h.cds;
       }
       s.phase = "explore"; // fled
@@ -1274,6 +1346,10 @@ export class Game {
 
   buySupportGem(shopIdx) {
     return townBuySupportGem(this, shopIdx);
+  }
+
+  rerollShop() {
+    return townRerollShop(this);
   }
 
   canManageSupports() {

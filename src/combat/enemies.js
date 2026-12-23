@@ -38,7 +38,7 @@ export function makeEnemy(id, rng, tier, empowered = false, night = false) {
     bonus:
       t.bonus +
       (tier - 1) +
-      (empowered ? 2 : 0) +
+      (empowered ? 3 : 0) +
       (nightBuff ? NIGHT_UNDEAD_BONUS : 0),
     def: t.def + (empowered ? 1 : 0),
     acc: Math.min(0.95, t.acc + (tier - 1) * BAL.enemyAccPerTier),

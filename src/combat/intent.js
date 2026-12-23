@@ -222,7 +222,7 @@ export function rollEnemyIntent(state, enemy) {
       (u) => getTileAt(c, "hero", u)?.type !== "fire",
     );
     target = notBurning.length ? rng.pick(notBurning) : rng.pick(allHeroSide);
-  } else if (aliveAllies.length && rng.chance(0.7)) {
+  } else if (aliveAllies.length && rng.chance(0.38)) {
     target = rng.pick(aliveAllies);
   } else if (rng.chance(0.6)) {
     target = alive.reduce((a, b) => (a.hp <= b.hp ? a : b));
@@ -258,8 +258,8 @@ export function getIntentPreview(state, enemy) {
     const heal =
       enemy.id === "ice_crystal"
         ? state.bossEmpowered
-          ? 3
-          : 2
+          ? 4
+          : 3
         : 5 + enemyTier(state);
     return patient
       ? { type: "heal_ally", heal, target: patient }
@@ -364,8 +364,11 @@ export function getIntentPreview(state, enemy) {
   const cover = mod.ignoreCover
     ? { covered: false, reduction: 0 }
     : getCoverInfo(state, "hero", target);
+  const effCoverRed = cover.covered
+    ? Math.max(0, cover.reduction - (mod.coverPierce || 0))
+    : 0;
   const isCold = (target.chilled || 0) > 0 || !!target.frozen;
-  const lanceBonus = intent.type === "ice_lance" && isCold ? 1.4 : 1.0;
+  const lanceBonus = intent.type === "ice_lance" && isCold ? 1.25 : 1.0;
   const frozenMult = target.frozen ? BAL.frozenDmgMult : 1.0;
   const calc = (raw) => {
     let val = Math.max(
@@ -375,8 +378,7 @@ export function getIntentPreview(state, enemy) {
       ) - effDef,
     );
     if (target.defending) val = Math.ceil(val / 2);
-    if (cover.covered)
-      val = Math.max(1, Math.round(val * (1 - cover.reduction)));
+    if (effCoverRed > 0) val = Math.max(1, Math.round(val * (1 - effCoverRed)));
     return val;
   };
   let clashDmg = 0;

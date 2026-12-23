@@ -499,6 +499,10 @@ export function bindInput(ctx) {
     "buy-support": (el, s) => {
       game.buySupportGem(Number(el.dataset.idx));
     },
+    "reroll-shop": (el, s) => {
+      uiState.equipFor = null;
+      game.rerollShop();
+    },
     "open-supports": (el, s) => {
       uiState.supGemIdx = s.supportGems?.length === 1 ? 0 : null;
       api.openLocal("supports", api.supportsModalHtml(s, el.dataset.hero));
@@ -573,6 +577,11 @@ export function bindInput(ctx) {
       uiState.moveMode = false;
       uiState.focusMode = false;
       game.combatAction("bomb");
+    },
+    "combat-buff": (el, s) => {
+      uiState.moveMode = false;
+      uiState.focusMode = false;
+      game.combatAction("combat_buff", el.dataset.item);
     },
     "equip-hero": (el, s) => {
       const idx = uiState.equipFor;
@@ -822,6 +831,9 @@ export function bindInput(ctx) {
       if (item.kind === "bomb") {
         if (s.phase === "combat") game.combatAction("bomb");
         else api.toast("Бомбу можно бросить только в бою!");
+      } else if (item.kind === "combat_buff") {
+        if (s.phase === "combat") game.combatAction("combat_buff", id);
+        else api.toast("Этот настой применяется только в бою!");
       } else if (item.kind === "tool") {
         api.toast(
           "Клещи ювелира используются в Кузнице, чтобы достать камень целым.",

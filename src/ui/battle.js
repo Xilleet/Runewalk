@@ -341,7 +341,10 @@ export function createBattleView(ctx) {
     const heroSideUnits = [...s.party, ...(c.allies || [])];
     const gridSig =
       heroSideUnits
-        .map((h) => `${h.uid || h.id}:${h.grid?.row},${h.grid?.col}`)
+        .map(
+          (h) =>
+            `${h.uid || h.id}:${h.grid?.row},${h.grid?.col}:${h._salveBuff ? 1 : 0}`,
+        )
         .join("|") +
       "::" +
       c.enemies.map((e) => `${e.uid}:${e.grid?.row},${e.grid?.col}`).join("|") +
@@ -418,6 +421,14 @@ export function createBattleView(ctx) {
       if (h.stunned)
         badges.push(
           '<span class="bu-badge stun" title="Оглушён: пропустит следующий ход">💫</span>',
+        );
+      if (h._salveBuff)
+        badges.push(
+          '<span class="bu-badge" title="Мазь саламандры: иммунитет к 🔥/🪨 и +1 к защите до конца боя">🧴</span>',
+        );
+      if (h._oilBuff)
+        badges.push(
+          '<span class="bu-badge stun" title="Освящённое масло: +2 урона, +2 пробития (+10% крита по нежити)">🕯️</span>',
         );
       if (cover.covered) {
         const pct = Math.round(cover.reduction * 100);
@@ -622,7 +633,7 @@ export function createBattleView(ctx) {
             ? "bu-intent frozen"
             : "bu-intent frost";
           intentEl.textContent = `${prev.lanceBoosted ? "💎" : "🏹"} ${prev.min}–${prev.max} → ${prev.target.emoji}`;
-          intentEl.title = `Ледяное копьё по ${prev.target.name} (${prev.min}–${prev.max} ОЗ, сквозь прикрытие)${prev.lanceBoosted ? " — +40% по озябшему!" : ""}`;
+          intentEl.title = `Ледяное копьё по ${prev.target.name} (${prev.min}–${prev.max} ОЗ, −20% прикрытия)${prev.lanceBoosted ? " — +25% по озябшему!" : ""}`;
         } else if (prev.type === "frost_drain") {
           intentEl.className = "bu-intent frost";
           intentEl.textContent = `🌬️ ${prev.min}–${prev.max} −⚡🥶 → ${prev.target.emoji}`;
@@ -804,6 +815,50 @@ export function createBattleView(ctx) {
     const canCrystal =
       heroTurn && (act.ref.focus ?? 0) < (act.ref.maxFocus ?? 3);
     const bombs = s.bag.bomb || 0;
+    const livingHeroes = s.party.filter((h) => h.hp > 0);
+    const hasCold = livingHeroes.some((h) => (h.chilled || 0) > 0 || h.frozen);
+    const hasMental = livingHeroes.some((h) => h.weakened || h.stunned);
+    const needSalve = livingHeroes.some((h) => !h._salveBuff);
+    const needOil = livingHeroes.some((h) => !h._oilBuff);
+    const buffBtn = (id, label, hint, enabled) => {
+      const cnt = s.bag[id] || 0;
+      if (!cnt) return "";
+      const ico =
+        id === "warm_brew"
+          ? "🫖"
+          : id === "salamander_salve"
+            ? "🧴"
+            : id === "clarity_tea"
+              ? "🍵"
+              : "🕯️";
+      return `<button class="btn small" data-action="combat-buff" data-item="${id}" data-hint="${esc(hint)}" ${heroTurn && enabled ? "" : "disabled"}>${ico} ${label} (${cnt})</button>`;
+    };
+    const combatBuffBtns = [
+      buffBtn(
+        "warm_brew",
+        "Отвар",
+        "Снять 🥶 Озноб и 🧊 Заморозку со всех героев",
+        hasCold,
+      ),
+      buffBtn(
+        "salamander_salve",
+        "Саламандра",
+        "Погасить 🔥 под отрядом; иммунитет к 🔥/🪨 и +1 защ. до конца боя",
+        needSalve,
+      ),
+      buffBtn(
+        "clarity_tea",
+        "Ясная воля",
+        "Снять ❄️ Ослабление (−40%) и 💫 Оглушение с отряда",
+        hasMental,
+      ),
+      buffBtn(
+        "holy_oil",
+        "Масло",
+        "+2 урона и +2 пробития отряду до конца боя (+10% крита по нежити)",
+        needOil,
+      ),
+    ].join("");
 
     const tileShiftNote = (t) => {
       if (!t) return "";
@@ -978,6 +1033,7 @@ export function createBattleView(ctx) {
       ${elixirCount > 0 ? `<button class="btn small" data-action="combat-potion" data-item="elixir" data-hint="Выпить большое зелье (+35 ОЗ)" ${canHeal ? "" : "disabled"}>⚗️ Большое (${elixirCount})</button>` : ""}
       ${crystalCount > 0 ? `<button class="btn small" data-action="combat-crystal" data-hint="Кристалл фокуса (+2 ⚡ текущему герою)" ${canCrystal ? "" : "disabled"}>💠 Кристалл (${crystalCount})</button>` : ""}
       <button class="btn small" data-action="combat-bomb" data-hint="Бросить алхимическую бомбу (9–14 урона всем врагам, поджигает заросли)" ${heroTurn && bombs > 0 ? "" : "disabled"}>💣 Бомба (${bombs})</button>
+      ${combatBuffBtns}
       <button class="btn small danger" data-action="combat-flee" data-hint="Попытаться сбежать с поля боя" ${heroTurn && !c.boss ? "" : "disabled"}>🏃 Побег</button>
     </div>
   `;

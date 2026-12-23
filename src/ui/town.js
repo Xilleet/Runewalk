@@ -34,6 +34,7 @@ import {
   slotLabel,
 } from "../loot.js";
 import { GEMS, gemBonusForSlot, socketsForItem } from "../sockets.js";
+import { shopRerollPrice } from "../town.js";
 import { esc } from "./util.js";
 
 export function createTown(ctx) {
@@ -735,7 +736,12 @@ export function createTown(ctx) {
       body = `<div class="forge-guide">В таверне города можно нанять свободных спутников других классов (максимум 3 героя в отряде). Наёмники 2+ уровня приходят со свободными очками талантов и характеристик.</div>
         ${cards ? `<div class="shop-grid">${cards}</div>` : `<div class="bag-hint">Свободных наёмников в этом поселении больше нет — загляните в другой город.</div>`}`;
     } else {
-      body = `${equipPick}<div class="shop-grid">${shopItems.join("")}</div>`;
+      const rerollPrice = shopRerollPrice(cell);
+      const rerollBar = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+        <span class="bag-hint" style="margin:0">Снаряжение и камни поддержки можно обновить за золото</span>
+        <button class="btn small" data-action="reroll-shop" ${gold >= rerollPrice ? "" : "disabled"} title="Обновляет 4 слота экипировки и камни поддержки (цена растёт с каждым обновлением)">🔄 Обновить прилавок · <span class="price">${rerollPrice}🪙</span></button>
+      </div>`;
+      body = `${rerollBar}${equipPick}<div class="shop-grid">${shopItems.join("")}</div>`;
     }
 
     const needRest = s.party.some(

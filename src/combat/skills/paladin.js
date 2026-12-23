@@ -18,6 +18,7 @@ export function performHolyMend(ctx) {
   let baseHeal =
     5 +
     Math.floor(hero.stats.int / 2) +
+    Math.round(patient.maxHp * 0.1) +
     (focused ? 4 : 0) +
     (heroHasPerk(hero, "lightbearer") ? 2 : 0);
   if (heroWeaponFamily(hero) === "staff") baseHeal += 2;
@@ -30,6 +31,8 @@ export function performHolyMend(ctx) {
   patient.hp += healed;
   const putOut = extinguishTileAt(state, "hero", patient);
   const thawed = meltUnit(state, patient, "Свет милости");
+  const calmed = !!patient.weakened;
+  patient.weakened = false;
   if (heroHasPerk(hero, "mercy_vow")) {
     patient.stunned = false;
     patient.defending = true;
@@ -44,7 +47,7 @@ export function performHolyMend(ctx) {
     focusBack = 1;
   }
   c.log.push({
-    text: `✨ ${hero.name} обращает Свет к ${patient.name}${healed > 0 ? `: +${healed} ОЗ` : ""}${putOut ? " (пламя погашено)" : ""}${thawed ? " (холод снят)" : ""}${focusBack ? " (+1 ⚡)" : ""}.`,
+    text: `✨ ${hero.name} обращает Свет к ${patient.name}${healed > 0 ? `: +${healed} ОЗ` : ""}${putOut ? " (пламя погашено)" : ""}${thawed ? " (холод снят)" : ""}${calmed ? " (ослабление снято)" : ""}${focusBack ? " (+1 ⚡)" : ""}.`,
     cls: "cl-heal",
   });
   if (sups.includes("ward") && hero.hp > 0) {

@@ -128,8 +128,8 @@ export function executeEnemyTurn(state, enemy) {
       const rawHeal =
         enemy.id === "ice_crystal"
           ? state.bossEmpowered
-            ? 3
-            : 2
+            ? 4
+            : 3
           : 5 + enemyTier(state);
       const amount = Math.min(patient.maxHp - patient.hp, rawHeal);
       patient.hp += amount;
@@ -203,7 +203,10 @@ export function executeEnemyTurn(state, enemy) {
       if (freeCell) break;
     }
     if (aliveEnemies.length < 4 && freeCell) {
-      const minionId = c.boss ? "draugr_archer" : "skeleton";
+      const hasArcher = c.enemies.some(
+        (e) => e.id === "draugr_archer" && e.hp > 0,
+      );
+      const minionId = c.boss && !hasArcher ? "draugr_archer" : "skeleton";
       const minion = makeEnemy(
         minionId,
         state.rng,
@@ -374,12 +377,16 @@ export function executeEnemyTurn(state, enemy) {
   const mod = ENEMY_INTENT_MODS[intent.type] || ENEMY_INTENT_MODS.attack;
   const targetKind = target.summon ? "ally" : "hero";
   const isColdTarget = (target.chilled || 0) > 0 || !!target.frozen;
-  const lanceBonus = intent.type === "ice_lance" && isColdTarget ? 1.4 : 1.0;
+  const lanceBonus = intent.type === "ice_lance" && isColdTarget ? 1.25 : 1.0;
   const res = performAttack(
     state,
     { kind: "enemy", ref: enemy },
     { kind: targetKind, ref: target },
-    { dmgMult: mod.mult * lanceBonus, ignoreCover: mod.ignoreCover },
+    {
+      dmgMult: mod.mult * lanceBonus,
+      ignoreCover: mod.ignoreCover,
+      coverPierce: mod.coverPierce || 0,
+    },
   );
 
   const heroSide = [

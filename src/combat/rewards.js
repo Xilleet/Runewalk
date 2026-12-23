@@ -172,6 +172,8 @@ export function reviveDowned(state) {
     h._bountyUsed = false;
     h.bulwarkAll = false;
     h._bulwarkFocusReady = false;
+    h._salveBuff = false;
+    h._oilBuff = false;
     delete h.cds;
   }
 }

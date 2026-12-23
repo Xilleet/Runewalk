@@ -45,9 +45,18 @@ export function heroCombatStats(h) {
     (heroHasTrait(h, "herbalist") ? 1 : 0);
   const trSpd = heroHasTrait(h, "cautious") ? -1 : 0;
 
+  const salveDef = h._salveBuff ? 1 : 0;
+  const salveResist = h._salveBuff ? 1 : 0;
+  const oilBonus = h._oilBuff ? 2 : 0;
+
   return {
     dmg: w.dmg,
-    bonus: Math.floor(h.stats[w.stat] / 3) + sum("dmgBonus") + injDmg + trBonus,
+    bonus:
+      Math.floor(h.stats[w.stat] / 3) +
+      sum("dmgBonus") +
+      injDmg +
+      trBonus +
+      oilBonus,
     acc:
       0.7 +
       h.stats.agi * 0.015 +
@@ -56,9 +65,9 @@ export function heroCombatStats(h) {
       trAcc +
       (w.family === "wand" ? 0.08 : 0),
     eva: h.stats.agi * 0.015 + sum("eva") + trEva,
-    def: Math.max(0, sum("def") + frontDef + trDef),
+    def: Math.max(0, sum("def") + frontDef + trDef + salveDef),
     crit: Math.max(0, 0.08 + h.stats.agi * 0.005 + sum("crit") + trCrit),
-    pierce: sum("pierce"),
+    pierce: sum("pierce") + oilBonus,
     lifesteal: sum("lifesteal") + trLifesteal,
     stun: sum("stun"),
     chill: sum("chill"),
@@ -68,7 +77,7 @@ export function heroCombatStats(h) {
     regen: sum("regen") + trRegen,
     ignite: sum("ignite"),
     knockback: sum("knockback"),
-    hazardResist: sum("hazardResist"),
+    hazardResist: sum("hazardResist") + salveResist,
     focusGain: sum("focusGain"),
     focusBonus: sum("focusBonus"),
     spdBonus: sum("spdBonus") + trSpd,

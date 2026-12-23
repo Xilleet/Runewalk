@@ -223,7 +223,7 @@ export function performRaiseDead(ctx) {
     ? 1.0
     : heroHasPerk(hero, "cursed_phalanx")
       ? 0.85
-      : 0.65;
+      : 0.4;
   for (const e of c.enemies) {
     if (
       e.hp > 0 &&
