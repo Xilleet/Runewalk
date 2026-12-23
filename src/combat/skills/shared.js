@@ -36,7 +36,8 @@ export function makeSkillCtx(state, attacker, skillId, targetEnemy, optsIn) {
   const setCd = () => {
     const cdDelta =
       (sups.includes("echo") ? 1 : 0) +
-      (sups.includes("clarity") ? 1 : 0) -
+      (sups.includes("clarity") ? 1 : 0) +
+      (sups.includes("ward") ? 1 : 0) -
       (sups.includes("haste") ? 1 : 0) -
       perkCdDrop;
     hero.cds[skillId] = Math.max(1, sk.cd + cdDelta);
@@ -267,6 +268,13 @@ export function attackPipeline(ctx, base, hooks = {}) {
     applyHitSupportEffects(ctx, res, origGrid, chillTurns);
   }
   applyEcho(ctx, opts, res);
+  if (ctx.sups.includes("ward") && ctx.hero.hp > 0) {
+    ctx.hero.defending = true;
+    ctx.c.log.push({
+      text: `🛡️ Магический барьер укрывает ${ctx.hero.name} до след. хода!`,
+      cls: "cl-heal",
+    });
+  }
   if (!res.hit) return res;
   if (hooks.post) hooks.post(ctx, res, origGrid, chillTurns, weakenCharges);
   return res;

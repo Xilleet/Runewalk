@@ -138,6 +138,15 @@ export const GEMS = {
     weapon: { dmgBonus: 3, chill: 0.4 },
     other: { def: 2, hpBonus: 8 },
   },
+  amethyst: {
+    id: "amethyst",
+    name: "Аметист заслона",
+    emoji: "💜",
+    kind: "simple",
+    minZone: 1,
+    weapon: { acc: 0.08, focusGain: 0.18 },
+    other: { hpBonus: 5, def: 1 },
+  },
 
   // --- «Странные» камни (сильный плюс + цена, меняют билд) ---
   glass_eye: {

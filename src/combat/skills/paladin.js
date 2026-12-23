@@ -47,6 +47,13 @@ export function performHolyMend(ctx) {
     text: `✨ ${hero.name} обращает Свет к ${patient.name}${healed > 0 ? `: +${healed} ОЗ` : ""}${putOut ? " (пламя погашено)" : ""}${thawed ? " (холод снят)" : ""}${focusBack ? " (+1 ⚡)" : ""}.`,
     cls: "cl-heal",
   });
+  if (sups.includes("ward") && hero.hp > 0) {
+    hero.defending = true;
+    c.log.push({
+      text: `🛡️ Магический барьер укрывает ${hero.name} до след. хода!`,
+      cls: "cl-heal",
+    });
+  }
   return { hit: true, healed, healedTargetId: patient.id };
 }
 

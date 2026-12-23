@@ -181,6 +181,12 @@ export function createBattleFx(ctx) {
         spawnFloat(ev.uid, `+${ev.dmg} ОЗ`, "heal");
         return;
       }
+      if (ev.kind === "focus") {
+        sfx.defend();
+        pulseClass(ev.uid, "fx-heal", 420);
+        spawnFloat(ev.uid, `+${ev.dmg} ⚡`, "crit");
+        return;
+      }
       if (ev.kind === "fire") sfx.hit();
       else sfx.crit();
       pulseClass(ev.uid, "fx-hit", 380);

@@ -14,6 +14,8 @@ export function performBulwark(ctx) {
   const { state, hero, c, sups, focused, setCd } = ctx;
   setCd();
   hero.defending = true;
+  hero.bulwarkAll = true;
+  hero._bulwarkFocusReady = true;
   let rawHeal = 3 + Math.floor(hero.stats.vit / 3) + (focused ? 4 : 0);
   if (sups.includes("extend")) rawHeal += 3;
   if (sups.includes("overlord")) rawHeal += 3;
@@ -50,7 +52,7 @@ export function performBulwark(ctx) {
     if (freeCol !== undefined) moveUnitToCell(allHeroSide, hero, 0, freeCol);
   }
   c.log.push({
-    text: `🧱 ${hero.name} занимает Оплот${movedTo ? ` перед ${movedTo.name}` : ""}: защита ×2${heal > 0 ? `, +${heal} ОЗ` : ""}.`,
+    text: `🧱 ${hero.name} встаёт в Оплот${movedTo ? ` перед ${movedTo.name}` : ""}: защита ×2 и прикрытие всего тыла${heal > 0 ? `, +${heal} ОЗ` : ""}.`,
     cls: "cl-heal",
   });
   onUnitEnterTile(

@@ -78,6 +78,8 @@ import {
   gameContinueDungeonRoom,
   gameRetreatDungeon,
   gameUseDungeonSupply,
+  createBossRun,
+  getBossCombatSetup,
 } from "./dungeon.js";
 import { igniteAllBushes } from "./battlefield.js";
 import {
@@ -303,10 +305,10 @@ export class Game {
             1 + Math.floor((s.turn - 1) / 8) + zShop.tierBonus,
           );
           cell.shop = [
-            rollLootItem(s.rng, tier, zShop.baseRarity, z, s.party),
-            rollLootItem(s.rng, tier, zShop.topRarity, z, s.party),
-            rollLootItem(s.rng, tier, zShop.baseRarity, z, s.party),
-            rollLootItem(s.rng, tier + 1, zShop.baseRarity, z, s.party),
+            rollLootItem(s.rng, tier, zShop.baseRarity, z, s.party, false),
+            rollLootItem(s.rng, tier, zShop.topRarity, z, s.party, false),
+            rollLootItem(s.rng, tier, zShop.baseRarity, z, s.party, false),
+            rollLootItem(s.rng, tier + 1, zShop.baseRarity, z, s.party, false),
           ];
         }
         if (!cell.supportShop) {
@@ -364,14 +366,17 @@ export class Game {
         };
         s.phase = "event";
         return;
-      case "boss":
+      case "boss": {
         addLog(
           s,
-          "👑 Врата Цитадели распахиваются. Лич-Король поднимается с трона…",
+          "👑 Врата Цитадели распахиваются. Лич-Король поднимается на защиту своих чертогов…",
           "epic",
         );
-        this.beginCombat(BAL.bossParty, { boss: true });
+        createBossRun(s);
+        const setup = getBossCombatSetup(s);
+        this.beginCombat(setup.enemyIds, setup.opts);
         return;
+      }
       case "shrine":
         if (cell.used) {
           this.toast("Святилище угасло — его сила уже дарована.");
@@ -735,9 +740,16 @@ export class Game {
       s.bag.bomb--;
       const [minD, maxD] = CONSUMABLES.bomb.dmg;
       const splash = [];
+      const crystals = c.enemies.filter(
+        (e) => e.id === "ice_crystal" && e.hp > 0,
+      ).length;
+      const lichShield = Math.min(0.9, crystals * 0.3);
       for (const e of c.enemies) {
         if (e.hp <= 0) continue;
-        const dmg = s.rng.int(minD, maxD);
+        let dmg = s.rng.int(minD, maxD);
+        if (e.id === "lich" && lichShield > 0) {
+          dmg = Math.max(1, Math.round(dmg * (1 - lichShield)));
+        }
         e.hp = Math.max(0, e.hp - dmg);
         splash.push({ uid: e.uid, dmg, killed: e.hp <= 0, name: e.name });
       }
@@ -1026,12 +1038,30 @@ export class Game {
       if (doneContracts.length && !c.boss) {
         this.toast(`📜 Поручение «${doneContracts[0].title}» выполнено!`);
       }
+      if (c.boss && s.bossRun && s.bossRun.phaseIdx < s.bossRun.total - 1) {
+        addLog(
+          s,
+          `👑 Фаза ${s.bossRun.phaseIdx + 1}/${s.bossRun.total} пройдена! Лич-Король отступает глубже в Цитадель…`,
+          "epic",
+        );
+        s.bossRun.phaseIdx++;
+        s.pendingEvent = {
+          kind: "boss_between",
+          clearedPhase: s.bossRun.phaseIdx,
+        };
+        s.phase = "event";
+        s.combat = null;
+        sfx.gold();
+        this.refresh();
+        return;
+      }
       if (c.boss) {
+        s.bossRun = null;
         s.phase = "won";
         sfx.win();
         addLog(
           s,
-          "👑 Лич-Король рассыпается прахом. Королевство спасено!",
+          "👑 Ледяная корона расколота, Лич-Король рассыпается прахом. Королевство спасено!",
           "epic",
         );
       } else {
@@ -1040,11 +1070,13 @@ export class Game {
       }
     } else if (result === "defeat") {
       s.dungeonRun = null;
+      s.bossRun = null;
       s.phase = "over";
       sfx.lose();
       addLog(s, "💀 Отряд пал. Тьма накрывает королевство…", "bad");
     } else {
       if (c.dungeonKey) s.dungeonRun = null;
+      if (c.boss) s.bossRun = null;
       if (c.patrolId) onPatrolFled(s, c.patrolId);
       for (const h of s.party) {
         h.defending = false;
@@ -1053,6 +1085,8 @@ export class Game {
         h.chilled = 0;
         h.frozen = false;
         h._oathCharge = 0;
+        h.bulwarkAll = false;
+        h._bulwarkFocusReady = false;
         delete h.cds;
       }
       s.phase = "explore"; // fled
@@ -1202,6 +1236,22 @@ export class Game {
 
   continueDungeonRoom() {
     return gameContinueDungeonRoom(this);
+  }
+
+  continueBossPhase() {
+    const s = this.state;
+    const pe = s.pendingEvent;
+    if (
+      s.phase !== "event" ||
+      !pe ||
+      pe.kind !== "boss_between" ||
+      !s.bossRun
+    ) {
+      return;
+    }
+    s.pendingEvent = null;
+    const setup = getBossCombatSetup(s);
+    this.beginCombat(setup.enemyIds, setup.opts);
   }
 
   retreatDungeon() {

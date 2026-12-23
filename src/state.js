@@ -158,6 +158,7 @@ export function newGameState(
     lichDelay: 0,
     lichWeakened: 0,
     dungeonRun: null,
+    bossRun: null,
     enteredZones: new Set(),
     log: [],
     stats: { kills: 0, steps: 0, events: 0 },
@@ -307,6 +308,7 @@ export function serializeState(state) {
     combat: null,
     pendingEvent: null,
     dungeonRun: null,
+    bossRun: null,
     townKey: null,
     phase: "explore",
   });
@@ -333,6 +335,7 @@ export function deserializeState(json) {
     combat: null,
     pendingEvent: null,
     dungeonRun: null,
+    bossRun: null,
     townKey: null,
     phase: "explore",
   };

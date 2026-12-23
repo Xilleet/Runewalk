@@ -58,20 +58,31 @@ export function getCoverInfo(state, side, unit) {
     (a) =>
       a.hp > 0 && a.grid && a.grid.row === 0 && a.grid.col === unit.grid.col,
   );
-  if (!front) return { covered: false, reduction: 0, guardian: null };
+  const bulwarkGuard = heroSide
+    ? allies.find((a) => a.hp > 0 && a.bulwarkAll && !a.summon)
+    : null;
+  if (!front && !bulwarkGuard) {
+    return { covered: false, reduction: 0, guardian: null };
+  }
 
-  const frontDef =
-    heroSide && !front.summon ? heroCombatStats(front).def : front.def;
-  const strong =
-    front.defending ||
-    frontDef >= 2 ||
-    (heroSide && !front.summon && CLASSES[front.classId]?.strongCover === true);
-  const shieldWall =
-    heroSide && !front.summon && heroHasPerk(front, "shield_wall");
+  const calcRed = (g) => {
+    if (!g) return 0;
+    const gDef = heroSide && !g.summon ? heroCombatStats(g).def : g.def;
+    const strong =
+      g.defending ||
+      gDef >= 2 ||
+      (heroSide && !g.summon && CLASSES[g.classId]?.strongCover === true);
+    const sw = heroSide && !g.summon && heroHasPerk(g, "shield_wall");
+    return sw ? 0.6 : strong ? BAL.coverStrong : BAL.coverWeak;
+  };
+
+  const fRed = calcRed(front);
+  const bRed = calcRed(bulwarkGuard);
+  const guardian = bRed >= fRed && bulwarkGuard ? bulwarkGuard : front;
   return {
     covered: true,
-    reduction: shieldWall ? 0.6 : strong ? BAL.coverStrong : BAL.coverWeak,
-    guardian: front,
+    reduction: Math.max(fRed, bRed),
+    guardian,
   };
 }
 export function clearDeadAt(allUnits, row, col, except = null) {

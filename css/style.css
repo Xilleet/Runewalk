@@ -38,8 +38,8 @@ kbd {
 
 /* ---------- Верхняя панель ---------- */
 #topbar {
-  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
-  padding: 8px 14px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 12px;
   background: linear-gradient(180deg, #1a2130, #131826);
   border-bottom: 1px solid var(--line);
   box-shadow: 0 2px 12px rgba(0,0,0,.45);
@@ -65,15 +65,21 @@ kbd {
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.75));
   user-select: none;
 }
-.top-stats { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.top-stats {
+  display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+  min-width: 0; flex: 1 1 auto;
+}
 .stat {
   background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
-  padding: 4px 10px; font-size: 13px; white-space: nowrap;
+  padding: 4px 7px; font-size: 12.5px; white-space: nowrap;
 }
-.stat-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .8px; margin-right: 4px; }
+.stat-label { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .5px; margin-right: 3px; }
 .stat .gold { color: var(--gold-bright); }
 .stat .threat { color: var(--red); }
-.stat.seed { font-size: 12px; color: var(--muted); }
+.stat.seed {
+  font-size: 11.5px; color: var(--muted);
+  max-width: 175px; overflow: hidden; text-overflow: ellipsis;
+}
 .stat.boss-warn { border-color: #8f6327; color: var(--gold-bright); }
 .stat.boss-awake { border-color: #8c3b35; color: #ff8e85; background: rgba(140, 59, 53, 0.16); }
 .stat.zone {
@@ -87,7 +93,7 @@ kbd {
 }
 #ap-pips { letter-spacing: 2px; color: var(--gold-bright); font-size: 14px; }
 #ap-pips .spent { color: #3a4155; }
-.top-actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.top-actions { margin-left: auto; display: flex; gap: 5px; flex-wrap: nowrap; flex-shrink: 0; }
 
 /* ---------- Кнопки ---------- */
 .btn {
@@ -506,8 +512,18 @@ kbd {
 ::-webkit-scrollbar-thumb:hover { background: #3a445c; }
 
 /* ---------- Адаптив ---------- */
+@media (max-width: 1580px) {
+  .stat.seed { display: none; }
+}
+@media (max-width: 1380px) {
+  .stat { padding: 3px 6px; font-size: 11.5px; }
+  .stat-label { font-size: 9.5px; letter-spacing: .3px; }
+  .top-actions .btn { padding: 5px 8px; font-size: 12px; }
+  .night-badge { font-size: 10px; padding: 0 4px; }
+}
 @media (max-width: 1180px) {
   #layout { grid-template-columns: 250px 1fr 220px; }
+  .brand-logo { --logo-h: 34px; }
 }
 @media (max-width: 960px) {
   body { overflow: auto; }

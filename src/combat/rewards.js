@@ -31,7 +31,7 @@ export function combatRewards(state) {
   );
   const gold = Math.max(
     1,
-    Math.round(baseEnemies.reduce((s, e) => s + e.gold, 0) * goldMult),
+    Math.round(baseEnemies.reduce((s, e) => s + e.gold, 0) * goldMult * 0.65),
   );
   const xpTotal = baseEnemies.reduce((s, e) => s + e.xp, 0);
   const share = Math.ceil(
@@ -170,6 +170,8 @@ export function reviveDowned(state) {
     h._oathCharge = 0;
     h._smokeCrit = false;
     h._bountyUsed = false;
+    h.bulwarkAll = false;
+    h._bulwarkFocusReady = false;
     delete h.cds;
   }
 }

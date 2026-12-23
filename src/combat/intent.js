@@ -91,7 +91,11 @@ export function rollEnemyIntent(state, enemy) {
     if (wounded.length) {
       return { type: "heal_ally", targetId: wounded[0].uid };
     }
-    type = enemySkills?.curse ? "curse" : "attack";
+    type = enemySkills?.curse
+      ? "curse"
+      : enemySkills?.blizzard_aoe
+        ? "blizzard_aoe"
+        : "attack";
   }
 
   if (type === "cover_ally") {
@@ -251,7 +255,12 @@ export function getIntentPreview(state, enemy) {
     const patient = state.combat.enemies.find(
       (e) => e.uid === intent.targetId && e.hp > 0,
     );
-    const heal = 5 + enemyTier(state);
+    const heal =
+      enemy.id === "ice_crystal"
+        ? state.bossEmpowered
+          ? 3
+          : 2
+        : 5 + enemyTier(state);
     return patient
       ? { type: "heal_ally", heal, target: patient }
       : { type: "guard" };

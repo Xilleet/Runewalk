@@ -77,7 +77,7 @@ export const CLASSES = {
   mage: {
     name: "Чародей",
     emoji: "🔮",
-    hp: 22,
+    hp: 25,
     primary: "int",
     weaponStats: ["int"],
     front: false,

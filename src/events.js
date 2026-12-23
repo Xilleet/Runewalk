@@ -238,7 +238,7 @@ export function shrineBless(state, hero, stat) {
 
 export function chestLoot(state) {
   const z = currentZone(state);
-  const gold = state.rng.int(28, 52) + z * 12;
+  const gold = state.rng.int(18, 34) + z * 8;
   const potions = state.rng.int(1, 2);
   const bonusDrop = state.rng.pick([
     "bomb",
@@ -252,7 +252,7 @@ export function chestLoot(state) {
   const xp = 15 + z * 5;
   const shards = 6 + z * 4;
   const minRarity = z >= 2 ? "epic" : "rare";
-  const uniqueChance = z >= 3 ? 0.35 : z === 2 ? 0.22 : 0;
+  const uniqueChance = z >= 3 ? 0.16 : z === 2 ? 0.08 : 0;
   const item =
     uniqueChance > 0 && state.rng.chance(uniqueChance)
       ? rollPartyUnique(state.rng, state.party, z)

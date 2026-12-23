@@ -243,7 +243,9 @@ export function createBattleView(ctx) {
       uiState.lastGridSig = "";
       const biome = c.biome || "plains";
       const title = c.boss
-        ? "👑 Финальная битва — Цитадель Лича"
+        ? c.bossPhase !== null
+          ? `👑 Цитадель Лича — Фаза ${c.bossPhase + 1}/3: ${esc(c.bossTitle || "")}`
+          : "👑 Финальная битва — Цитадель Лича"
         : c.dungeonKey && c.dungeonRoom !== null
           ? c.dungeonGuardian
             ? `💀 Подземелье — Чертог Хранителя (Зал ${c.dungeonRoom + 1}/${c.dungeonTotal || 3})`
@@ -391,7 +393,11 @@ export function createBattleView(ctx) {
         ),
       );
       const badges = [];
-      if (h.defending)
+      if (h.bulwarkAll)
+        badges.push(
+          '<span class="bu-badge cover" title="Оплот: защита ÷2 и прикрывает весь ряд тыла">🧱 Весь тыл</span>',
+        );
+      else if (h.defending)
         badges.push('<span class="bu-badge" title="Защита: урон ÷2">🛡️</span>');
       if (h.injured)
         badges.push(
@@ -456,6 +462,17 @@ export function createBattleView(ctx) {
         badges.push(
           '<span class="bu-badge stun" title="Хранитель подземелья: каждый раунд лечит стражей на +2 ОЗ, пока жив">👑 Страж</span>',
         );
+      }
+      if (e.id === "lich") {
+        const aliveCr = c.enemies.filter(
+          (x) => x.id === "ice_crystal" && x.hp > 0,
+        ).length;
+        if (aliveCr > 0) {
+          const shPct = Math.min(90, aliveCr * 30);
+          badges.push(
+            `<span class="bu-badge frozen" title="Ледяной барьер: каждый 💎 Кристалл снижает весь урон по Личу на −30% (сейчас −${shPct}%)">💎 −${shPct}%</span>`,
+          );
+        }
       }
       if (e.defending) badges.push('<span class="bu-badge">🛡️</span>');
       if (eMeta?.thorns) {
@@ -803,13 +820,9 @@ export function createBattleView(ctx) {
             .map((sid, idx) => {
               const sk = SKILLS[sid];
               const cd = (act.ref.cds && act.ref.cds[sid]) || 0;
-              const summonCap =
-                sid === "raise_dead" &&
-                (c.allies || []).filter((a) => a.hp > 0).length >= 2;
               const off =
                 !heroTurn ||
                 cd > 0 ||
-                summonCap ||
                 (sk.needTarget && !uiState.selectedTarget);
               const pv = heroTurn
                 ? previewHeroAction(
@@ -826,11 +839,12 @@ export function createBattleView(ctx) {
               if (pv?.kind === "heal") {
                 pvTag = ` +${pv.heal}`;
                 pvHint = ` (лечение +${pv.heal} ОЗ)`;
+              } else if (pv?.kind === "summon_buff") {
+                pvTag = ` +${pv.heal}`;
+                pvHint = ` (усилит ${pv.ally.name}: +${pv.heal} ОЗ, 🛡️ блок${pv.stacks < 3 ? " и +2 урона" : ""})`;
               } else if (pv?.kind === "summon") {
-                pvTag = ` (${pv.count}/${pv.max})`;
-                pvHint = summonCap
-                  ? " (максимум 2 призванных слуги уже в бою)"
-                  : "";
+                pvTag = ` (0/${pv.max})`;
+                pvHint = "";
               } else if (pv?.kind === "attack") {
                 const rngStr =
                   pv.minDmg === pv.maxDmg

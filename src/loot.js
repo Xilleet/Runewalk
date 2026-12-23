@@ -115,19 +115,32 @@ export function canHeroEquip(hero, ref) {
 
 export function itemValue(ref) {
   const item = getItem(ref);
-  return item ? Math.max(4, Math.round((item.price || 15) * 0.5)) : 0;
+  return item ? Math.max(3, Math.round((item.price || 15) * 0.25)) : 0;
 }
 
 const RARITY_ORDER = ["common", "uncommon", "rare", "epic", "legendary"];
 
-function rollRarity(rng, tier = 1, minRarity = "common") {
-  const minIdx = RARITY_ORDER.indexOf(minRarity);
+function rollRarity(
+  rng,
+  tier = 1,
+  minRarity = "common",
+  allowLegendary = true,
+) {
+  const safeMin =
+    !allowLegendary && minRarity === "legendary" ? "epic" : minRarity;
+  const minIdx = RARITY_ORDER.indexOf(safeMin);
   const w = {
     common: Math.max(10, 58 - tier * 14),
     uncommon: 28 + tier * 4,
     rare: 10 + tier * 7,
     epic: 2 + tier * 4,
-    legendary: tier >= 2 ? tier * 1.5 : 0.4,
+    legendary: !allowLegendary
+      ? 0
+      : tier >= 3
+        ? tier * 0.45
+        : tier >= 2
+          ? 0.4
+          : 0.1,
   };
   const pool = RARITY_ORDER.slice(minIdx).map((r) => [r, w[r]]);
   const total = pool.reduce((s, [, v]) => s + v, 0);
@@ -136,7 +149,7 @@ function rollRarity(rng, tier = 1, minRarity = "common") {
     roll -= v;
     if (roll <= 0) return r;
   }
-  return minRarity;
+  return safeMin;
 }
 
 export function mergeBonus(dst, src) {
@@ -158,8 +171,9 @@ export function rollLootItem(
   minRarity = "common",
   zone = 1,
   party = null,
+  allowLegendary = true,
 ) {
-  const rarity = rollRarity(rng, tier, minRarity);
+  const rarity = rollRarity(rng, tier, minRarity, allowLegendary);
   if (rarity === "legendary") {
     return rollPartyUnique(rng, party || [], zone);
   }

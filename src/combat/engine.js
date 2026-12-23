@@ -30,10 +30,18 @@ export function startCombat(state, enemyIds, opts = {}) {
       !!opts.boss && id === "lich" && state.bossEmpowered,
       night,
     );
-    if (opts.boss && id === "lich" && (state.lichWeakened || 0) > 0) {
-      const wMult = Math.max(0.55, 1 - 0.15 * state.lichWeakened);
-      e.maxHp = Math.max(20, Math.round(e.maxHp * wMult));
+    if (opts.boss && id === "lich") {
+      const pMult = opts.lichHpMult || 1;
+      const wMult =
+        (state.lichWeakened || 0) > 0
+          ? Math.max(0.55, 1 - 0.15 * state.lichWeakened)
+          : 1;
+      e.maxHp = Math.max(20, Math.round(e.maxHp * pMult * wMult));
       e.hp = e.maxHp;
+    } else if (opts.bossGuard && id !== "lich" && id !== "ice_crystal") {
+      e.maxHp = Math.round(e.maxHp * 1.2);
+      e.hp = e.maxHp;
+      e.def += 1;
     }
     if (idCounts[id] > 1) {
       idSeen[id] = (idSeen[id] || 0) + 1;
@@ -72,6 +80,8 @@ export function startCombat(state, enemyIds, opts = {}) {
     h._oathCharge = 0;
     h._smokeCrit = false;
     h._bountyUsed = false;
+    h.bulwarkAll = false;
+    h._bulwarkFocusReady = false;
   }
   state.combat = {
     enemies,
@@ -83,6 +93,8 @@ export function startCombat(state, enemyIds, opts = {}) {
     busy: false,
     biome: opts.biome || "plains",
     boss: !!opts.boss,
+    bossPhase: opts.bossPhase ?? null,
+    bossTitle: opts.bossTitle || null,
     dungeonKey: opts.dungeonKey || null,
     dungeonRoom: opts.dungeonRoom ?? null,
     dungeonTotal: opts.dungeonTotal ?? null,
@@ -160,6 +172,8 @@ function unitAlive(u) {
 function startUnitTurn(state, u) {
   if (!u) return;
   u.ref.defending = false;
+  u.ref.bulwarkAll = false;
+  u.ref._bulwarkFocusReady = false;
   if (u.kind === "hero" && u.ref.cds) {
     for (const k of Object.keys(u.ref.cds)) {
       if (u.ref.cds[k] > 0) u.ref.cds[k]--;

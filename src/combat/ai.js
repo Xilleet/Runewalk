@@ -125,7 +125,13 @@ export function executeEnemyTurn(state, enemy) {
         (e) => e.uid === intent.targetId && e.hp > 0 && e.hp < e.maxHp,
       ) || wounded[0];
     if (patient) {
-      const amount = Math.min(patient.maxHp - patient.hp, 5 + enemyTier(state));
+      const rawHeal =
+        enemy.id === "ice_crystal"
+          ? state.bossEmpowered
+            ? 3
+            : 2
+          : 5 + enemyTier(state);
+      const amount = Math.min(patient.maxHp - patient.hp, rawHeal);
       patient.hp += amount;
       patient.weakened = false;
       patient.chilled = 0;

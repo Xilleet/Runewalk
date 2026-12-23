@@ -74,7 +74,32 @@ export function performSoulHarvest(ctx) {
 export function performRaiseDead(ctx) {
   const { state, hero, c, sups, focused, setCd } = ctx;
   c.allies = (c.allies || []).filter((a) => a.hp > 0);
-  if (c.allies.length >= 2) return { hit: false };
+  if (c.allies.length >= 1) {
+    setCd();
+    const ally = c.allies[0];
+    const rawHeal = Math.max(2, Math.round(ally.maxHp * 0.3));
+    const healed = Math.min(ally.maxHp - ally.hp, rawHeal);
+    ally.hp += healed;
+    ally.defending = true;
+    let dmgBoost = 0;
+    if ((ally._buffStacks || 0) < 3) {
+      ally._buffStacks = (ally._buffStacks || 0) + 1;
+      ally.bonus += 2;
+      dmgBoost = 2;
+    }
+    c.log.push({
+      text: `🪦 ${hero.name} усиливает ${ally.name}:${healed > 0 ? ` +${healed} ОЗ,` : ""} 🛡️ защита${dmgBoost ? ` и +${dmgBoost} урона` : ""}!`,
+      cls: "cl-heal",
+    });
+    if (sups.includes("ward") && hero.hp > 0) {
+      hero.defending = true;
+      c.log.push({
+        text: `🛡️ Магический барьер укрывает ${hero.name} до след. хода!`,
+        cls: "cl-heal",
+      });
+    }
+    return { hit: true, healed, healedTargetId: ally.uid };
+  }
 
   const occupied = new Set(
     [...state.party, ...c.allies]
@@ -123,7 +148,11 @@ export function performRaiseDead(ctx) {
   if (corpse) {
     corpse.raised = true;
     const cleanName = corpse.name.replace(/\s+#\d+$/, "");
-    let hp = Math.max(8, Math.round(corpse.maxHp * (focused ? 0.85 : 0.65)));
+    const hpCap = 18 + tier * 5;
+    let hp = Math.min(
+      hpCap,
+      Math.max(8, Math.round(corpse.maxHp * (focused ? 0.55 : 0.45))),
+    );
     if (sups.includes("overlord")) hp = Math.round(hp * 1.4);
     if (heroHasPerk(hero, "bone_shield")) hp = Math.round(hp * 1.3);
     if (heroHasUnique(hero, "bone_lord_staff")) hp = Math.round(hp * 1.5);
@@ -206,5 +235,12 @@ export function performRaiseDead(ctx) {
     }
   }
   onUnitEnterTile(state, "ally", ally, tier, 0);
+  if (sups.includes("ward") && hero.hp > 0) {
+    hero.defending = true;
+    c.log.push({
+      text: `🛡️ Магический барьер укрывает ${hero.name} до след. хода!`,
+      cls: "cl-heal",
+    });
+  }
   return { hit: true, summonedUid: ally.uid };
 }

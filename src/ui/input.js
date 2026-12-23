@@ -481,6 +481,9 @@ export function bindInput(ctx) {
     "dungeon-next": (el, s) => {
       game.continueDungeonRoom();
     },
+    "boss-next": (el, s) => {
+      game.continueBossPhase();
+    },
     "dungeon-supply": (el, s) => {
       game.useDungeonSupply(el.dataset.hero, el.dataset.item);
     },
@@ -922,15 +925,7 @@ export function bindInput(ctx) {
         const sid = (CLASSES[act.ref.classId].skills || [])[idx];
         const sk = sid ? SKILLS[sid] : null;
         const cd = sid && act.ref.cds ? act.ref.cds[sid] || 0 : 0;
-        const summonCap =
-          sid === "raise_dead" &&
-          (c.allies || []).filter((a) => a.hp > 0).length >= 2;
-        if (
-          sk &&
-          cd <= 0 &&
-          !summonCap &&
-          (!sk.needTarget || uiState.selectedTarget)
-        ) {
+        if (sk && cd <= 0 && (!sk.needTarget || uiState.selectedTarget)) {
           const useFocus = uiState.focusMode;
           uiState.moveMode = false;
           uiState.focusMode = false;

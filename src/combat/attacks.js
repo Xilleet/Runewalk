@@ -25,6 +25,14 @@ import {
 } from "./heroes.js";
 
 const HAWK_TILES = new Set(["highground", "bush", "snowdrift"]);
+
+export function lichCrystalShield(combat, targetEnemy) {
+  if (!combat || targetEnemy?.id !== "lich") return 0;
+  const crystals = combat.enemies.filter(
+    (e) => e.id === "ice_crystal" && e.hp > 0,
+  ).length;
+  return Math.min(0.9, crystals * 0.3);
+}
 import { enemyTier } from "./enemies.js";
 import {
   calcHitChance,
@@ -66,8 +74,17 @@ export function previewHeroAction(
     return { kind: "heal", heal };
   }
   if (skillId === "raise_dead") {
-    const count = (c.allies || []).filter((a) => a.hp > 0).length;
-    return { kind: "summon", count, max: 2 };
+    const aliveAllies = (c.allies || []).filter((a) => a.hp > 0);
+    if (aliveAllies.length >= 1) {
+      const ally = aliveAllies[0];
+      return {
+        kind: "summon_buff",
+        ally,
+        heal: Math.max(2, Math.round(ally.maxHp * 0.3)),
+        stacks: ally._buffStacks || 0,
+      };
+    }
+    return { kind: "summon", count: 0, max: 1 };
   }
   if (!targetEnemy || targetEnemy.hp <= 0) return null;
 
@@ -96,11 +113,12 @@ export function previewHeroAction(
     ignoreCover = true;
     ignoreDef = true;
   } else if (skillId === "chain_bolt") {
-    dmgMult = 0.85;
+    dmgMult = 0.9;
+    accBonus = 0.1;
     ignoreCover = true;
   } else if (skillId === "frost_bolt") {
     dmgMult = 0.8;
-    accBonus = 0.1;
+    accBonus = 0.15;
   } else if (skillId === "smite") {
     const smiteBonus =
       ENEMIES[targetEnemy.id]?.undead === true ||
@@ -303,6 +321,8 @@ export function previewHeroAction(
     const breaksBlock = skillId === "smite" && heroHasPerk(hero, "dawn_seal");
     if (targetEnemy.defending && !breaksBlock) dmg = Math.ceil(dmg / 2);
     if (cover.covered) dmg = Math.max(1, Math.round(dmg * (1 - effCoverRed)));
+    const cShield = lichCrystalShield(c, targetEnemy);
+    if (cShield > 0) dmg = Math.max(1, Math.round(dmg * (1 - cShield)));
     return dmg;
   };
 
@@ -324,6 +344,7 @@ export function previewHeroAction(
     covered: cover.covered,
     coverPct: cover.covered ? Math.round(cover.reduction * 100) : 0,
     effDef,
+    crystalShieldPct: Math.round(lichCrystalShield(c, targetEnemy) * 100),
     lethal,
   };
 }
@@ -558,6 +579,9 @@ export function performAttack(state, attacker, target, opts = {}) {
         ? Math.max(0.1, cover.reduction - 0.15)
         : cover.reduction;
     if (cover.covered) dmg = Math.max(1, Math.round(dmg * (1 - effCoverRed)));
+    const cShield =
+      target.kind === "enemy" ? lichCrystalShield(c, target.ref) : 0;
+    if (cShield > 0) dmg = Math.max(1, Math.round(dmg * (1 - cShield)));
     result.dmg = dmg;
     target.ref.hp = Math.max(0, target.ref.hp - dmg);
     result.killed = target.ref.hp <= 0;
@@ -739,6 +763,9 @@ export function performAttack(state, attacker, target, opts = {}) {
         if (spCover.covered) {
           spDmg = Math.max(1, Math.round(spDmg * (1 - spCover.reduction)));
         }
+        const spShield = lichCrystalShield(c, other);
+        if (spShield > 0)
+          spDmg = Math.max(1, Math.round(spDmg * (1 - spShield)));
         other.hp = Math.max(0, other.hp - spDmg);
         const spKilled = other.hp <= 0;
         result.splash.push({
@@ -785,6 +812,9 @@ export function performAttack(state, attacker, target, opts = {}) {
       if (behind) {
         let boltDmg = Math.max(1, Math.round(dmg * 0.35) - behind.def);
         if (behind.defending) boltDmg = Math.ceil(boltDmg / 2);
+        const bShield = lichCrystalShield(c, behind);
+        if (bShield > 0)
+          boltDmg = Math.max(1, Math.round(boltDmg * (1 - bShield)));
         behind.hp = Math.max(0, behind.hp - boltDmg);
         result.splash.push({
           uid: behind.uid,
@@ -856,6 +886,24 @@ export function performAttack(state, attacker, target, opts = {}) {
           text: `🏰 Несокрушимый оплот: ${cover.guardian.name} восстанавливает +${gh} ОЗ при прикрытии!`,
           cls: "cl-heal",
         });
+      }
+      const bGuard =
+        target.kind === "hero" && target.ref.bulwarkAll
+          ? target.ref
+          : cover.covered && cover.guardian?.bulwarkAll
+            ? cover.guardian
+            : null;
+      if (bGuard && bGuard._bulwarkFocusReady && bGuard.hp > 0) {
+        bGuard._bulwarkFocusReady = false;
+        if ((bGuard.focus ?? 0) < (bGuard.maxFocus ?? 3)) {
+          bGuard.focus = (bGuard.focus ?? 0) + 1;
+          c.pendingTileFx = c.pendingTileFx || [];
+          c.pendingTileFx.push({ uid: bGuard.id, dmg: 1, kind: "focus" });
+          c.log.push({
+            text: `🧱 Оплот заряжает ${bGuard.name}: +1 ⚡ Фокуса!`,
+            cls: "cl-heal",
+          });
+        }
       }
     }
 

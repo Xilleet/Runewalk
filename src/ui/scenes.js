@@ -1,7 +1,7 @@
 import { CLASSES, CONSUMABLES, STAT_META, TRAITS } from "../data.js";
 import { DICE_FACES, eventDiceForHero, statThreshold } from "../dice.js";
 import { roll3dDice } from "../dice3d.js";
-import { summarizeEnemies } from "../dungeon.js";
+import { BOSS_PHASES, summarizeEnemies } from "../dungeon.js";
 import { checkEventChoice } from "../events.js";
 import { sfx } from "../sfx.js";
 import { esc } from "./util.js";
@@ -43,6 +43,7 @@ export function createScenes(ctx) {
     if (pe.kind === "shrine") return shrineHtml(s);
     if (pe.kind === "dungeon_entry") return dungeonEntryHtml(s);
     if (pe.kind === "dungeon_between") return dungeonBetweenHtml(s);
+    if (pe.kind === "boss_between") return bossBetweenHtml(s);
     if (pe.kind === "traits_reveal") return traitsRevealHtml(s);
     const def = pe.def;
     if (uiState.lastEventRef !== pe) {
@@ -555,11 +556,59 @@ export function createScenes(ctx) {
       </div>`;
   }
 
+  function bossBetweenHtml(s) {
+    const pe = s.pendingEvent;
+    const run = s.bossRun;
+    if (!run) return "";
+    const nextIdx = run.phaseIdx;
+    const ph = BOSS_PHASES[nextIdx];
+    const nextPreview = ph ? summarizeEnemies(ph.enemies) : "";
+    const potions = s.bag.potion || 0;
+    const elixirs = s.bag.elixir || 0;
+    const crystals = s.bag.focus_crystal || 0;
+
+    const partyHtml = s.party
+      .map((h) => {
+        const down = h.hp <= 0;
+        const canHeal = !down && h.hp < h.maxHp;
+        const canFocus = !down && (h.focus ?? 0) < (h.maxFocus ?? 3);
+        return `<div class="shop-item">
+          <span class="si-emoji">${h.emoji}</span>
+          <div style="min-width:0">
+            <div class="si-name">${esc(h.name)}${h.injured ? ` <span class="injury-tag">🩹</span>` : ""}</div>
+            <div class="si-sub">ОЗ: ${h.hp}/${h.maxHp} · ⚡ ${h.focus ?? 0}/${h.maxFocus ?? 3}</div>
+          </div>
+          <div style="margin-left:auto;display:flex;gap:4px">
+            ${potions > 0 ? `<button class="btn small" data-action="dungeon-supply" data-hero="${h.id}" data-item="potion" ${canHeal ? "" : "disabled"} title="Зелье лечения (+15 ОЗ)">🧪</button>` : ""}
+            ${elixirs > 0 ? `<button class="btn small" data-action="dungeon-supply" data-hero="${h.id}" data-item="elixir" ${canHeal ? "" : "disabled"} title="Большое зелье (+35 ОЗ)">⚗️</button>` : ""}
+            ${crystals > 0 ? `<button class="btn small" data-action="dungeon-supply" data-hero="${h.id}" data-item="focus_crystal" ${canFocus ? "" : "disabled"} title="Кристалл фокуса (+2 ⚡)">💠</button>` : ""}
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    const crystalNote =
+      nextIdx === 2
+        ? `<br><span style="color:#b8e3ff">💎 Каждый Ледяной кристалл снижает урон по Личу на −30% — разбейте их в первую очередь!</span>`
+        : "";
+
+    return `<div class="modal-title">👑 Цитадель Лича — Фаза ${pe.clearedPhase}/3 пройдена</div>
+      <div class="outcome-text">Лич-Король отступает вглубь твердыни!<br><b>Впереди Фаза ${nextIdx + 1}/3 — «${esc(ph?.title || "")}»:</b> ${esc(nextPreview)}${crystalNote}</div>
+      <div class="modal-section">
+        <h3>Припасы отряда (🧪 ${potions} · ⚗️ ${elixirs} · 💠 ${crystals})</h3>
+        <div class="shop-grid">${partyHtml}</div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn primary big" data-action="boss-next">⚔️ В Фазу ${nextIdx + 1}</button>
+      </div>`;
+  }
+
   return {
     choiceTagHtml,
     eventHtml,
     dungeonEntryHtml,
     dungeonBetweenHtml,
+    bossBetweenHtml,
     shrineHtml,
     traitsRevealHtml,
   };

@@ -240,7 +240,7 @@ export function calcDungeonRoomRewards(state, roomIdx, cell) {
   const c = state.combat;
   const gold = Math.max(
     1,
-    c.enemies.reduce((s, e) => s + e.gold, 0),
+    Math.round(c.enemies.reduce((s, e) => s + e.gold, 0) * 0.65),
   );
   const xpTotal = c.enemies.reduce((s, e) => s + e.xp, 0);
   const xp = Math.ceil(xpTotal / Math.max(1, state.party.length));
@@ -262,7 +262,7 @@ export function completeDungeonRun(state) {
   let lichDelayGain = 0;
   let lichWeakenedGain = 0;
   if (!state.bossEmpowered) {
-    lichDelayGain = z >= 2 ? 5 : 4;
+    lichDelayGain = z >= 2 ? 3 : 2;
     state.lichDelay = (state.lichDelay || 0) + lichDelayGain;
   } else {
     state.lichWeakened = Math.min(3, (state.lichWeakened || 0) + 1);
@@ -345,10 +345,63 @@ export function gameRetreatDungeon(game) {
   game.refresh();
 }
 
+export const BOSS_PHASES = [
+  {
+    title: "Врата Цитадели",
+    enemies: ["frost_golem", "cryomancer", "lich"],
+    lichHpMult: 0.65,
+    bossGuard: true,
+  },
+  {
+    title: "Зал Вечной Охоты",
+    enemies: ["draugr_warden", "draugr_warden", "lich"],
+    lichHpMult: 0.8,
+    bossGuard: false,
+  },
+  {
+    title: "Трон Ледяной Короны",
+    enemies: ["ice_crystal", "ice_crystal", "ice_crystal", "lich"],
+    lichHpMult: 1.0,
+    bossGuard: false,
+  },
+];
+
+export function createBossRun(state) {
+  const run = {
+    phaseIdx: 0,
+    total: BOSS_PHASES.length,
+  };
+  state.bossRun = run;
+  return run;
+}
+
+export function getBossCombatSetup(state) {
+  const run = state.bossRun;
+  if (!run) return null;
+  const idx = run.phaseIdx;
+  const ph = BOSS_PHASES[idx] || BOSS_PHASES[0];
+  return {
+    enemyIds: [...ph.enemies],
+    opts: {
+      boss: true,
+      bossPhase: idx,
+      bossTitle: ph.title,
+      lichHpMult: ph.lichHpMult,
+      bossGuard: ph.bossGuard,
+    },
+  };
+}
+
 export function gameUseDungeonSupply(game, heroId, itemId) {
   const s = game.state;
   const pe = s.pendingEvent;
-  if (s.phase !== "event" || !pe || pe.kind !== "dungeon_between") return;
+  if (
+    s.phase !== "event" ||
+    !pe ||
+    (pe.kind !== "dungeon_between" && pe.kind !== "boss_between")
+  ) {
+    return;
+  }
   const hero = s.party.find((h) => h.id === heroId && h.hp > 0);
   const item = CONSUMABLES[itemId];
   if (!hero || !item || !(s.bag[itemId] > 0)) return;

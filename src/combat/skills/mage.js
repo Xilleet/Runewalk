@@ -22,7 +22,8 @@ export function performChainBolt(ctx) {
   return attackPipeline(
     ctx,
     {
-      dmgMult: 0.85,
+      dmgMult: 0.9,
+      accBonus: 0.1,
       pierceBonus: hasResonance ? 1 : 0,
       ignoreCover: true,
       noCleave: true,
@@ -63,6 +64,13 @@ export function performChainBolt(ctx) {
               effDef,
           );
           if (secondary.defending) arcDmg = Math.max(1, Math.ceil(arcDmg / 2));
+          if (secondary.id === "lich") {
+            const crystals = c.enemies.filter(
+              (e) => e.id === "ice_crystal" && e.hp > 0,
+            ).length;
+            const sh = Math.min(0.9, crystals * 0.3);
+            if (sh > 0) arcDmg = Math.max(1, Math.round(arcDmg * (1 - sh)));
+          }
           secondary.hp = Math.max(0, secondary.hp - arcDmg);
           res.splash.push({
             uid: secondary.uid,
@@ -96,7 +104,7 @@ export function performChainBolt(ctx) {
 export function performFrostBolt(ctx) {
   return attackPipeline(
     ctx,
-    { dmgMult: 0.8, accBonus: 0.1, noCleave: true, isFrostBolt: true },
+    { dmgMult: 0.8, accBonus: 0.15, noCleave: true, isFrostBolt: true },
     {
       post(ctx, res, origGrid, chillTurns, weakenCharges) {
         const { state, hero, c, targetEnemy, sups, focused } = ctx;
