@@ -16,6 +16,15 @@ export const ARMORS = {
     def: 0,
     price: 0,
   },
+  apprentice_cloak: {
+    slot: "armor",
+    rarity: "common",
+    name: "Тканая накидка",
+    emoji: "🧣",
+    def: 0,
+    eva: 0.05,
+    price: 16,
+  },
   robe: {
     slot: "armor",
     rarity: "uncommon",

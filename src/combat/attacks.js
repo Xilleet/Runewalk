@@ -122,7 +122,8 @@ export function previewHeroAction(
     accBonus = 0.1;
     ignoreCover = true;
   } else if (skillId === "frost_bolt") {
-    dmgMult = 0.8;
+    const alreadyCold = (targetEnemy.chilled || 0) > 0 || !!targetEnemy.frozen;
+    dmgMult = alreadyCold ? 0.9 * 1.2 : 0.9;
     accBonus = 0.15;
   } else if (skillId === "smite") {
     const smiteBonus =

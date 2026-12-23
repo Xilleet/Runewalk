@@ -44,6 +44,7 @@ const [
     newGameState,
     partyAlive,
     revealAround,
+    visionRadius,
     applyLevelPerkPick,
     applyLevelStatPick,
   },
@@ -130,7 +131,7 @@ const [
   { extinguishTileAt, getTileAt, igniteAllBushes },
   { shopRerollPrice },
   { eventDiceForHero, rollSkillCheck },
-  { hexKey, hexNeighbors },
+  { hexDist, hexKey, hexNeighbors },
   { makeRng },
   { sfx },
 ] = await Promise.all([
@@ -275,8 +276,9 @@ function popHeap(heap) {
   return top;
 }
 
-function findNearestTargets(state, avoidPatrols = false) {
+function findNearestTargets(state, avoidPatrols = false, avoidChase = false) {
   const startKey = hexKey(state.pos.q, state.pos.r);
+  const vis = visionRadius(state);
   const dist = new Map([[startKey, 0]]);
   const prev = new Map();
   const queue = [[0, startKey]];
@@ -286,9 +288,16 @@ function findNearestTargets(state, avoidPatrols = false) {
     const [q, r] = k.split(",").map(Number);
     for (const [nq, nr] of hexNeighbors(q, r)) {
       const cell = cellAt(state, nq, nr);
+      if (!cell || !cell.seen) continue;
       let step = getMovementCost(state, cell);
       if (!Number.isFinite(step)) continue;
-      if (avoidPatrols && patrolAt(state, nq, nr)) step += 5;
+      if (hexDist(nq, nr, state.pos.q, state.pos.r) <= vis) {
+        const pat = patrolAt(state, nq, nr);
+        if (pat) {
+          if (avoidPatrols) step += 6;
+          else if (avoidChase && patrolMood(state, pat) === "chase") step += 8;
+        }
+      }
       const nd = d + step;
       const nk = hexKey(nq, nr);
       if (nd < (dist.get(nk) ?? Infinity)) {
@@ -1458,55 +1467,91 @@ function chooseGoal(state, dist, profile, runState) {
   const avgHp =
     state.party.reduce((s, h) => s + h.hp / h.maxHp, 0) / state.party.length;
   const hasDowned = state.party.some((h) => h.hp <= 0);
-  const bossKey = hexKey(state.map.boss.q, state.map.boss.r);
-  const bossDist = dist.get(bossKey) ?? Infinity;
+  const vis = visionRadius(state);
+  const bossPos = state.map.boss;
+  const bossKey = hexKey(bossPos.q, bossPos.r);
+  const bossCell = state.map.cells.get(bossKey);
+  const bossKnown = !!(bossCell?.seen && dist.has(bossKey));
+  const bossDist = bossKnown
+    ? dist.get(bossKey)
+    : Math.round(hexDist(state.pos.q, state.pos.r, bossPos.q, bossPos.r) * 1.4);
   const turnsLeftToWake = bossWakeTurn(state) - state.turn;
 
-  // Лечение в городе (Спидраннер терпит до павшего или < 40% ОЗ)
+  // Лечение только в уже открытых городах
   const healCut = profile === "speedrunner" ? 0.4 : 0.58;
   if (hasDowned || avgHp < healCut) {
     let bestTown = null;
     let bestD = Infinity;
     for (const [k, c] of state.map.cells.entries()) {
-      if (c.poi !== "town") continue;
+      if (!c.seen || c.poi !== "town") continue;
       const d = dist.get(k) ?? Infinity;
       if (d < bestD) {
         bestD = d;
         bestTown = k;
       }
     }
-    if (bestTown && bestD <= (profile === "speedrunner" ? 6 : 14)) {
+    if (bestTown && bestD <= (profile === "speedrunner" ? 6 : 16)) {
       runState._detourGoal = bestTown;
       return bestTown;
     }
   }
 
-  // Спидраннер идёт строго к Личу (заглядывая разве что на святилище прямо под носом)
+  // Граница тумана: открытые достижимые клетки рядом с неоткрытыми
+  const frontiers = [];
+  for (const [k, d] of dist.entries()) {
+    if (d === 0) continue;
+    const c = state.map.cells.get(k);
+    if (!c || !c.seen) continue;
+    const hasUnseenNb = hexNeighbors(c.q, c.r).some(([nq, nr]) => {
+      const nb = state.map.cells.get(hexKey(nq, nr));
+      return nb && !nb.seen;
+    });
+    if (hasUnseenNb) frontiers.push({ k, c, d });
+  }
+
+  const pickCompassFrontier = () => {
+    if (!frontiers.length) return bossKey;
+    let bestF = frontiers[0].k;
+    let bestScore = -Infinity;
+    for (const f of frontiers) {
+      const dBoss = hexDist(f.c.q, f.c.r, bossPos.q, bossPos.r);
+      const sc = -dBoss * 2.5 - f.d * 0.45;
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestF = f.k;
+      }
+    }
+    return bestF;
+  };
+
+  // Спидраннер идёт по компасу Лича (заглядывая лишь в открытое рядом)
   if (profile === "speedrunner") {
     for (const [k, c] of state.map.cells.entries()) {
-      if ((c.poi === "shrine" || c.poi === "lore") && !c.used) {
+      if (c.seen && (c.poi === "shrine" || c.poi === "lore") && !c.used) {
         const d = dist.get(k) ?? Infinity;
         if (d <= 2) return k;
       }
     }
-    return bossKey;
+    return bossKnown ? bossKey : pickCompassFrontier();
   }
 
-  // Исследователь собирает контент до 5+ данжей / высокого уровня, рискуя пробуждением Лича
   if (profile === "optimizer") {
     const ready =
       avgLvl >= 5.2 || turnsLeftToWake <= Math.ceil(bossDist / 3) + 4;
-    if (ready && Number.isFinite(bossDist)) return bossKey;
+    if (ready) return bossKnown ? bossKey : pickCompassFrontier();
   } else if (profile === "explorer") {
     const doneEnough =
       (runState.dungeonsCleared >= 4 && avgLvl >= 6) ||
       turnsLeftToWake <= Math.ceil(bossDist / 3) - 2;
-    if (doneEnough && Number.isFinite(bossDist)) return bossKey;
+    if (doneEnough) return bossKnown ? bossKey : pickCompassFrontier();
   }
 
-  let bestKey = bossKey;
+  let bestKey = bossKnown ? bossKey : pickCompassFrontier();
   let bestScore = -Infinity;
+
+  // 1. Только открытые точки интереса и видимые в радиусе обзора патрули
   for (const [k, c] of state.map.cells.entries()) {
+    if (!c.seen) continue;
     const d = dist.get(k);
     if (!Number.isFinite(d) || d === 0) continue;
     let val = 0;
@@ -1525,7 +1570,7 @@ function chooseGoal(state, dist, profile, runState) {
       (state.contracts || []).some((ct) => canTurnInContract(ct, k))
     ) {
       val = 65;
-    } else {
+    } else if (hexDist(c.q, c.r, state.pos.q, state.pos.r) <= vis) {
       const pat = patrolAt(state, c.q, c.r);
       if (pat && avgHp > 0.7) {
         const mood = patrolMood(state, pat);
@@ -1542,6 +1587,22 @@ function chooseGoal(state, dist, profile, runState) {
       bestKey = k;
     }
   }
+
+  // 2. Разведка границы тумана (когда ближайшие открытые POI уже пройдены)
+  for (const f of frontiers) {
+    const zDiff = (f.c.zone || 1) - avgLvl;
+    const zonePenalty = zDiff > 1.2 ? (zDiff - 1.2) * 18 : 0;
+    const dBoss = hexDist(f.c.q, f.c.r, bossPos.q, bossPos.r);
+    const compassNudge = avgLvl >= 2.2 ? Math.max(0, 18 - dBoss) * 0.45 : 0;
+    const baseExpVal = profile === "explorer" ? 36 : 28;
+    const distWeight = profile === "explorer" ? 2.2 : 3.0;
+    const sc = baseExpVal + compassNudge - zonePenalty - f.d * distWeight;
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestKey = f.k;
+    }
+  }
+
   return bestKey;
 }
 
@@ -1611,17 +1672,22 @@ function simulateRun(
     turnMove: while (
       state.ap > 0 &&
       state.phase === "explore" &&
-      replan++ < 4
+      replan++ < 8
     ) {
+      const avgHp =
+        state.party.reduce((s, h) => s + h.hp / h.maxHp, 0) /
+        state.party.length;
       const { dist, prev } = findNearestTargets(
         state,
         profile === "speedrunner",
+        avgHp < 0.72,
       );
       const goalKey = chooseGoal(state, dist, profile, runState);
       const path = reconstructPath(prev, goalKey);
       if (!path.length) break;
 
-      for (const nextKey of path) {
+      for (let pi = 0; pi < path.length; pi++) {
+        const nextKey = path[pi];
         if (state.ap <= 0 || state.phase !== "explore") break turnMove;
         const [nq, nr] = nextKey.split(",").map(Number);
         const nextCell = cellAt(state, nq, nr);
@@ -1643,7 +1709,11 @@ function simulateRun(
         const hadPatrol = !!patrolAt(state, nq, nr);
         resolveArrival(state, nextCell, botRng, metrics, runState, profile);
         if (state.phase !== "explore") break turnMove;
-        if (nextCell.poi || hadPatrol) break;
+        const nextPathKey = path[pi + 1];
+        const nextHasPatrol =
+          nextPathKey &&
+          !!patrolAt(state, ...nextPathKey.split(",").map(Number));
+        if (nextCell.poi || hadPatrol || nextHasPatrol) break;
       }
     }
 

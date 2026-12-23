@@ -102,9 +102,17 @@ export function performChainBolt(ctx) {
 }
 
 export function performFrostBolt(ctx) {
+  const alreadyCold =
+    !!ctx.targetEnemy &&
+    ((ctx.targetEnemy.chilled || 0) > 0 || !!ctx.targetEnemy.frozen);
   return attackPipeline(
     ctx,
-    { dmgMult: 0.8, accBonus: 0.15, noCleave: true, isFrostBolt: true },
+    {
+      dmgMult: alreadyCold ? 0.9 * 1.2 : 0.9,
+      accBonus: 0.15,
+      noCleave: true,
+      isFrostBolt: true,
+    },
     {
       post(ctx, res, origGrid, chillTurns, weakenCharges) {
         const { state, hero, c, targetEnemy, sups, focused } = ctx;
