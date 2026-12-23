@@ -184,7 +184,7 @@ export function maybeRespawnPatrol(state) {
   if (state.turn % respawnEvery !== 0) return null;
 
   const occupied = new Set(state.patrols.map((p) => hexKey(p.q, p.r)));
-  for (const z of ZONE_IDS) {
+  for (const z of state.rng.shuffle(ZONE_IDS)) {
     const count = state.patrols.filter((p) => p.zone === z).length;
     if (count >= (ZONES[z]?.patrolLimit ?? 2)) continue;
 

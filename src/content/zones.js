@@ -32,7 +32,7 @@ export const ZONES = {
     tier: { min: 1, max: 2, bonus: 0 },
     ambush: { lateTier: 2, earlyCount: [1, 2], lateCount: [2, 2] },
     dungeonCount: [2, 2],
-    patrolLimit: 3,
+    patrolLimit: 5,
     towns: { count: 0 }, // стартовый город ставится в mapgen.js напрямую
     patrols: [
       { name: "Стая волков", emoji: "🐺", enemies: ["rat", "wolf"] },
@@ -90,7 +90,7 @@ export const ZONES = {
     tier: { min: 2, max: 3, bonus: 0 },
     ambush: { lateTier: 3, earlyCount: [2, 2], lateCount: [2, 2] },
     dungeonCount: [2, 3],
-    patrolLimit: 5,
+    patrolLimit: 6,
     towns: { count: 2 },
     patrols: [
       { name: "Гон вепрей", emoji: "🐗", enemies: ["boar", "boar", "crow"] },
@@ -176,7 +176,7 @@ export const ZONES = {
     tier: { min: 3, max: 4, bonus: 1 },
     ambush: { lateTier: 4, earlyCount: [2, 3], lateCount: [2, 3] },
     dungeonCount: [3, 3],
-    patrolLimit: 6,
+    patrolLimit: 7,
     towns: { count: 1 },
     patrols: [
       {
@@ -263,7 +263,7 @@ export const ZONES = {
     tier: { min: 4, max: 5, bonus: 1 },
     ambush: { lateTier: 5, earlyCount: [2, 3], lateCount: [3, 3] },
     dungeonCount: [3, 3],
-    patrolLimit: 7,
+    patrolLimit: 8,
     towns: { count: 1, awayFromBoss: 3 },
     patrols: [
       {

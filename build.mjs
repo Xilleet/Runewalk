@@ -9,7 +9,13 @@
 // src/ (включая src/content/*) подхватываются без правки списка.
 // ============================================================
 
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  readdirSync,
+  existsSync,
+} from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -219,6 +225,30 @@ let html = readFileSync(join(root, "index.html"), "utf8");
 html = html.replace(
   '<link rel="stylesheet" href="css/style.css">',
   () => "<style>\n" + css + "\n</style>",
+);
+
+// Инлайним изображения из img/ (logo.png и т.д.) в data-URL
+const IMG_MIME = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  svg: "image/svg+xml",
+};
+html = html.replace(
+  /((?:src|href)=["'])(img\/[^"']+)(["'])/g,
+  (full, pre, relPath, post) => {
+    const filePath = join(root, ...relPath.split("/"));
+    if (!existsSync(filePath)) {
+      console.warn(`⚠ Изображение не найдено для инлайна: ${relPath}`);
+      return full;
+    }
+    const ext = relPath.split(".").pop()?.toLowerCase();
+    const mime = IMG_MIME[ext] || "application/octet-stream";
+    const b64 = readFileSync(filePath).toString("base64");
+    return `${pre}data:${mime};base64,${b64}${post}`;
+  },
 );
 
 // Инлайним UMD/глобальные vendor-скрипты (ogl, tsparticles)

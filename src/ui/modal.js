@@ -1,8 +1,30 @@
 export function createModal(ctx) {
   const { game, els, uiState, api } = ctx;
 
+  function syncModalLogo(show) {
+    const logoEl = els.modalLogo;
+    if (!logoEl) return;
+    if (!show) {
+      logoEl.classList.add("hidden");
+      logoEl.classList.remove("animate");
+      return;
+    }
+    if (!logoEl.getAttribute("src")) {
+      const src = document.querySelector(".brand-logo")?.getAttribute("src");
+      if (src) logoEl.setAttribute("src", src);
+    }
+    const wasHidden = logoEl.classList.contains("hidden");
+    logoEl.classList.remove("hidden");
+    if (wasHidden) {
+      logoEl.classList.remove("animate");
+      void logoEl.offsetWidth;
+      logoEl.classList.add("animate");
+    }
+  }
+
   function showModal(html, wide = false) {
     api.hideShopTip();
+    syncModalLogo(uiState.localModal === "newgame");
     els.modalBox.classList.toggle("town-modal", wide);
     els.modalRoot.classList.remove("hidden");
     els.modalBox.innerHTML = html;
@@ -12,6 +34,7 @@ export function createModal(ctx) {
 
   function hideModal() {
     api.hideShopTip();
+    syncModalLogo(false);
     els.modalBox.classList.remove("town-modal");
     els.modalRoot.classList.add("hidden");
   }

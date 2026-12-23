@@ -15,6 +15,7 @@ export function createEls() {
     contracts: $("contracts-panel"),
     log: $("log-list"),
     modalRoot: $("modal-root"),
+    modalLogo: $("modal-logo"),
     modalBox: $("modal-box"),
     shopTip: $("shop-tip"),
     toast: $("toast"),
