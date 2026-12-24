@@ -879,7 +879,7 @@ export function performAttack(state, attacker, target, opts = {}) {
       if (charger) {
         charger._oathCharge = Math.min(12, (charger._oathCharge || 0) + 3);
         c.log.push({
-          text: `☀️ ${charger.name} копит заряд Обетa (теперь +${charger._oathCharge})!`,
+          text: `☀️ ${charger.name} копит заряд Обета (теперь +${charger._oathCharge})!`,
           cls: "cl-heal",
         });
       }

@@ -11,7 +11,7 @@
 import { SKILLS } from "../../data.js";
 import { heroWeaponFamily, getSkillSupports, heroHasPerk } from "../heroes.js";
 import { heroCombatStats } from "../stats.js";
-import { performAttack } from "../attacks.js";
+import { performAttack, lichCrystalShield } from "../attacks.js";
 import { getCoverInfo } from "../grid.js";
 import { meltUnit, applyChill } from "../status.js";
 import { igniteTileAt, igniteBushesAt } from "../../battlefield.js";
@@ -174,6 +174,10 @@ export function applyHitSupportEffects(ctx, res, origGrid, chillTurns) {
       const spCover = getCoverInfo(state, "enemy", other);
       if (spCover.covered) {
         spDmg = Math.max(1, Math.round(spDmg * (1 - spCover.reduction)));
+      }
+      const spShield = lichCrystalShield(c, other);
+      if (spShield > 0) {
+        spDmg = Math.max(1, Math.round(spDmg * (1 - spShield)));
       }
       other.hp = Math.max(0, other.hp - spDmg);
       res.splash.push({

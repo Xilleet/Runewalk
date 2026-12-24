@@ -6,6 +6,7 @@ import {
   getIntentPreview,
   getSkillSupports,
   heroCombatStats,
+  heroHasPerk,
   previewHeroAction,
 } from "../combat.js";
 import {
@@ -74,8 +75,13 @@ export function createBattleView(ctx) {
     let tileExtra = "";
     let tileHintExtra = "";
     if (tile?.type === "fire") {
-      const rawFire = 3 + tier;
-      const r = Math.min(1, Math.max(0, resist));
+      const isHeroUnit = kind === "hero" && !u.summon;
+      let rawFire = 3 + tier;
+      let r = Math.min(1, Math.max(0, resist));
+      if (isHeroUnit && Array.isArray(u.traits)) {
+        if (u.traits.includes("pyro")) r = Math.min(1, r + 0.5);
+        if (u.traits.includes("hardened")) rawFire += 2;
+      }
       const fd =
         r >= 1
           ? 0
@@ -471,7 +477,7 @@ export function createBattleView(ctx) {
       const badges = [];
       if (e.elite) {
         badges.push(
-          '<span class="bu-badge stun" title="Хранитель подземелья: каждый раунд лечит стражей на +2 ОЗ, пока жив">👑 Страж</span>',
+          '<span class="bu-badge stun" title="Хранитель подземелья: каждый раунд лечит стражей на +3 ОЗ, пока жив">👑 Страж</span>',
         );
       }
       if (e.id === "lich") {
@@ -922,7 +928,13 @@ export function createBattleView(ctx) {
                         act.ref.armor,
                         act.ref.trinket,
                       ].some((ref) => getItem(ref)?.uniqueId === "titan_ram");
-                      const cDmg = (4 + tier) * (hasTitan ? 2 : 1);
+                      const skSups = getSkillSupports(act.ref, sid);
+                      const cDmg =
+                        (4 +
+                          tier +
+                          (heroHasPerk(act.ref, "steel_charge") ? 3 : 0) +
+                          (skSups.includes("momentum") ? 3 : 0)) *
+                        (hasTitan ? 2 : 1);
                       shiftCells = `0,${tc}:clash;1,${tc}:clash`;
                       pvHint += ` · 💥 Столкнётся с ${back.name}: −${cDmg} ОЗ обоим и 💫 оглушение`;
                     } else {
@@ -933,7 +945,7 @@ export function createBattleView(ctx) {
                       pvHint += ` · 🔨 Отбросит в тыл${tileShiftNote(dt)}`;
                     }
                   } else {
-                    pvHint += ` · Цель уже в тылу (45% шанс 💫 оглушения)`;
+                    pvHint += ` · Цель уже в тылу (65% шанс 💫 оглушения)`;
                   }
                 } else if (sid === "harpoon") {
                   if (tr === 1) {

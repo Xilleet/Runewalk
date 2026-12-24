@@ -156,6 +156,12 @@ export function createBattleFx(ctx) {
               pulseClass(ev.a, "fx-hit", 380);
               spawnFloat(ev.a, `−${h.thornsDmg} 🌵`, "dmg");
             }
+            if (h.splash) {
+              for (const sp of h.splash) {
+                pulseClass(sp.uid, "fx-hit", 380);
+                spawnFloat(sp.uid, `−${sp.dmg}`, "dmg");
+              }
+            }
           } else {
             spawnFloat(h.targetId, "Промах", "miss");
           }

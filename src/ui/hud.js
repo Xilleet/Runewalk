@@ -423,7 +423,7 @@ export function createHud(ctx) {
               </div>`;
             })
             .join("") +
-          `<div class="bag-hint">Камни вставляются в Кузнице городов Зоны 2–3.</div>`
+          `<div class="bag-hint">Камни вставляются в Кузнице городов Зон 2–4.</div>`
         : `<div class="bag-hint">Камней пока нет.</div>`;
     }
 

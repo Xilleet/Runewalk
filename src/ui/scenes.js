@@ -281,7 +281,7 @@ export function createScenes(ctx) {
       const bombs = s.bag.bomb || 0;
       const delayTxt = s.bossEmpowered
         ? "ослабит Лича на −10% ОЗ"
-        : `отсрочит усиление Лича на +${run.zone >= 2 ? 5 : 4} х.`;
+        : `отсрочит усиление Лича на +${run.zone >= 2 ? 3 : 2} х.`;
       const threatDrop = 5 + Math.min(2, (run.zone || 1) - 1);
 
       return `<div class="modal-title">💀 ${esc(th.title)} (Зона ${run.zone})</div>
