@@ -92,6 +92,7 @@ export function canSocketSupport(hero, skillId, supportId) {
   const sk = SKILLS[skillId];
   const sup = SUPPORT_GEMS[supportId];
   if (!hero || !sk || !sup) return false;
+  if (sk.owner === "weapon") return false;
   if (!CLASSES[hero.classId]?.skills?.includes(skillId)) return false;
   const tags = sk.tags || [];
   if (sup.requireAll && !sup.requireAll.every((t) => tags.includes(t)))

@@ -94,6 +94,13 @@ function makeEl(id) {
         return on;
       },
     },
+    _attrs: {},
+    getAttribute(k) {
+      return this._attrs[k] ?? null;
+    },
+    setAttribute(k, v) {
+      this._attrs[k] = String(v);
+    },
     addEventListener() {},
     setPointerCapture() {},
     appendChild() {},
@@ -119,6 +126,7 @@ getEl("map-canvas").parentElement = getEl("map-wrap");
 const handlers = {};
 globalThis.document = {
   getElementById: getEl,
+  querySelector: () => null,
   createElement: (tag) => makeEl(tag),
   documentElement: makeEl("html"),
   body: makeEl("body"),
@@ -347,6 +355,11 @@ try {
     "рестарт с новым сидом",
     game.state.seed === "fresh-seed" && game.state.turn === 1,
   );
+  if (game.state.pendingEvent?.kind === "traits_reveal") {
+    click("traits-roll");
+    click("skip-dice");
+    click("traits-continue");
+  }
   check(
     "после старта открыт стартовый город",
     game.state.phase === "town" && modalHtml().includes("Покинуть город"),

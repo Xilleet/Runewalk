@@ -40,15 +40,30 @@ const {
   advanceCombat,
   checkCombatEnd,
   performAttack,
+  performSkill,
+  getHeroWeaponSkill,
+  canSocketSupport,
   executeEnemyTurn,
   executeAllyTurn,
   combatRewards,
   pickAmbush,
 } = await import("./src/combat.js");
+const { cloneItemInstance, rollPartyUnique } = await import("./src/loot.js");
 const { applyEventOutcome, shrineBless, checkEventChoice } =
   await import("./src/events.js");
-const { DICE_EVENTS, TERRAINS, ZONES, ZONE_IDS, MAP_RADIUS } =
-  await import("./src/data.js");
+const {
+  DICE_EVENTS,
+  TERRAINS,
+  ZONES,
+  ZONE_IDS,
+  MAP_RADIUS,
+  SKILLS,
+  WEAPON_FAMILY_SKILLS,
+  rollWeaponSkill,
+  TRAITS,
+} = await import("./src/data.js");
+const { eventDiceForHero } = await import("./src/dice.js");
+const { gainXp } = await import("./src/state.js");
 const {
   spawnInitialPatrols,
   stepPatrols,
@@ -583,6 +598,172 @@ console.log("Авто-походы (20 сидов):", JSON.stringify(results));
       hasNaturalFire = true;
   }
   check("сильный дождь подавляет природный огонь", !hasNaturalFire);
+}
+
+// ---------- 10. Навыки оружия ----------
+{
+  const wrng = makeRng("wpn-skill-test");
+  check(
+    "легендарка всегда получает навык своего типа",
+    rollWeaponSkill(wrng, "sword", "legendary") === "wpn_riposte",
+  );
+  check(
+    "бессемейное оружие не получает навык",
+    rollWeaponSkill(wrng, null, "legendary") === null,
+  );
+  const uniq = rollPartyUnique(wrng, [], 2);
+  if (uniq && uniq.slot === "weapon" && uniq.family) {
+    check(
+      "уник-оружие имеет навык family",
+      uniq.weaponSkill === WEAPON_FAMILY_SKILLS[uniq.family],
+    );
+    const cloned = cloneItemInstance(uniq);
+    check(
+      "cloneItemInstance сохраняет weaponSkill",
+      cloned.weaponSkill === uniq.weaponSkill,
+    );
+  }
+
+  // Запрет камней поддержки для оружейных навыков
+  const st = newGameState("wpn-combat");
+  const hero = st.party[0];
+  hero.weapon = {
+    uid: "it_test_sw",
+    slot: "weapon",
+    family: "sword",
+    rarity: "rare",
+    name: "Тестовый меч",
+    emoji: "⚔️",
+    dmg: [3, 6],
+    stat: "str",
+    weaponSkill: "wpn_riposte",
+  };
+  check(
+    "getHeroWeaponSkill читает навык",
+    getHeroWeaponSkill(hero) === "wpn_riposte",
+  );
+  check(
+    "камни поддержки запрещены для weaponSkill",
+    !canSocketSupport(hero, "wpn_riposte", "haste"),
+  );
+
+  startCombat(st, ["goblin", "goblin", "goblin"], { biome: "plains" });
+  const c = st.combat;
+  const hAct = { kind: "hero", ref: hero };
+
+  // Рипост
+  hero.cds = {};
+  const ripRes = performSkill(st, hAct, "wpn_riposte", null);
+  check(
+    "wpn_riposte даёт стойку и cd=3",
+    ripRes.riposte &&
+      hero.defending &&
+      hero.riposte &&
+      hero.cds.wpn_riposte === 3,
+  );
+
+  // Раскол брони + снятие блока
+  c.enemies[0].defending = true;
+  hero.cds = {};
+  const sunderRes = performSkill(st, hAct, "wpn_sunder", c.enemies[0], {
+    focused: true,
+  });
+  check(
+    "wpn_sunder ставит cd=4 и пробивает/раскалывает",
+    hero.cds.wpn_sunder === 4 &&
+      (!sunderRes.hit ||
+        c.enemies[0].hp <= 0 ||
+        (c.enemies[0].sundered && !c.enemies[0].defending)),
+  );
+
+  // Двойной выпад
+  hero.cds = {};
+  performSkill(st, hAct, "wpn_double_stab", c.enemies[0]);
+  check("wpn_double_stab ставит cd=3", hero.cds.wpn_double_stab === 3);
+
+  // Метка охотника
+  hero.cds = {};
+  const markRes = performSkill(st, hAct, "wpn_hunters_mark", c.enemies[1], {
+    focused: true,
+  });
+  check(
+    "wpn_hunters_mark ставит cd=3",
+    hero.cds.wpn_hunters_mark === 3 &&
+      (!markRes.hit || c.enemies[1].hp <= 0 || c.enemies[1].marked),
+  );
+
+  // Широкий размах и Отбрасывающий болт
+  c.enemies[0].grid = { row: 0, col: 0 };
+  c.enemies[1].grid = { row: 0, col: 1 };
+  c.enemies[2].grid = { row: 1, col: 0 };
+  hero.cds = {};
+  performSkill(st, hAct, "wpn_cleave_row", c.enemies[0]);
+  check("wpn_cleave_row ставит cd=4", hero.cds.wpn_cleave_row === 4);
+  hero.cds = {};
+  performSkill(st, hAct, "wpn_knockback_bolt", c.enemies[0]);
+  check("wpn_knockback_bolt ставит cd=4", hero.cds.wpn_knockback_bolt === 4);
+
+  // Магическая руна: ставит и при повторе даёт +1 Фокус
+  hero.grid = { row: 0, col: 0 };
+  delete c.tiles.hero["0,0"];
+  hero.focus = 1;
+  hero.maxFocus = 3;
+  hero.cds = {};
+  const r1 = performSkill(st, hAct, "wpn_arcane_rune", null);
+  check(
+    "wpn_arcane_rune ставит руну и cd=4",
+    r1.runePlaced &&
+      c.tiles.hero["0,0"]?.type === "rune" &&
+      hero.cds.wpn_arcane_rune === 4,
+  );
+  const r2 = performSkill(st, hAct, "wpn_arcane_rune", null);
+  check(
+    "повторная wpn_arcane_rune даёт +1 Фокус",
+    r2.focusGained === 1 && hero.focus === 2,
+  );
+
+  // Смена полярности
+  hero.cds = {};
+  performSkill(st, hAct, "wpn_polarity_swap", c.enemies[1]);
+  check(
+    "wpn_polarity_swap ставит cd=3",
+    hero.cds.wpn_polarity_swap === 3 &&
+      SKILLS.wpn_polarity_swap.owner === "weapon",
+  );
+}
+
+// ---------- 11. Новые черты характера ----------
+{
+  check("всего 28 черт (14 осей)", Object.keys(TRAITS).length === 28);
+  const ts = newGameState("traits-new");
+  const th = ts.party[0];
+  th.traits = ["lucky", "bookworm", "scout_eye", "tinker"];
+  check("lucky даёт +1 куб", eventDiceForHero(th, "str", 5) === 6);
+  const xpBefore = th.xp;
+  gainXp(ts, th, 10);
+  check("bookworm даёт +20% опыта", th.xp - xpBefore === 12);
+  ts.party.forEach((h, i) => {
+    if (i > 0) h.traits = [];
+  });
+  ts.turn = 1;
+  ts.weather = { type: "clear", intensity: "normal", turnsLeft: 2 };
+  check("scout_eye даёт +1 к обзору", visionRadius(ts) === 3);
+
+  th.weapon = {
+    uid: "it_tk",
+    slot: "weapon",
+    family: "sword",
+    rarity: "rare",
+    name: "Меч умельца",
+    emoji: "⚔️",
+    dmg: [3, 6],
+    stat: "str",
+    weaponSkill: "wpn_riposte",
+  };
+  startCombat(ts, ["goblin"], { biome: "plains" });
+  th.cds = {};
+  performSkill(ts, { kind: "hero", ref: th }, "wpn_riposte", null);
+  check("tinker снижает откат оружия (3→2)", th.cds.wpn_riposte === 2);
 }
 
 // ---------- итог ----------

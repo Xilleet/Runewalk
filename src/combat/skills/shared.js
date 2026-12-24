@@ -9,7 +9,12 @@
 // ============================================================
 
 import { SKILLS } from "../../data.js";
-import { heroWeaponFamily, getSkillSupports, heroHasPerk } from "../heroes.js";
+import {
+  heroWeaponFamily,
+  getSkillSupports,
+  heroHasPerk,
+  heroHasTrait,
+} from "../heroes.js";
 import { heroCombatStats } from "../stats.js";
 import { performAttack, lichCrystalShield } from "../attacks.js";
 import { getCoverInfo } from "../grid.js";
@@ -33,14 +38,17 @@ export function makeSkillCtx(state, attacker, skillId, targetEnemy, optsIn) {
     (skillId === "raise_dead" && heroHasPerk(hero, "cursed_phalanx"))
       ? 1
       : 0;
+  const isWpn = sk.owner === "weapon";
+  const tinkerCdDrop = isWpn && heroHasTrait(hero, "tinker") ? 1 : 0;
   const setCd = () => {
     const cdDelta =
       (sups.includes("echo") ? 1 : 0) +
       (sups.includes("clarity") ? 1 : 0) +
       (sups.includes("ward") ? 1 : 0) -
       (sups.includes("haste") ? 1 : 0) -
-      perkCdDrop;
-    hero.cds[skillId] = Math.max(1, sk.cd + cdDelta);
+      perkCdDrop -
+      tinkerCdDrop;
+    hero.cds[skillId] = Math.max(isWpn ? 2 : 1, sk.cd + cdDelta);
   };
   return {
     state,
@@ -61,6 +69,7 @@ export function makeSkillCtx(state, attacker, skillId, targetEnemy, optsIn) {
 export function baseOpts(ctx, base) {
   const opts = { ...base, isSkill: true };
   const { hero, sk } = ctx;
+  if (sk.owner === "weapon") opts.isWeaponSkill = true;
   if (heroWeaponFamily(hero) === "staff" && (sk.tags || []).includes("magic")) {
     opts.dmgMult = (opts.dmgMult || 1) * 1.15;
   }

@@ -20,21 +20,31 @@ export function heroCombatStats(h) {
 
   const isFront = h.grid?.row === 0;
   const isBack = h.grid?.row === 1;
+  const aDef = a?.def || 0;
+  const isSpartan = heroHasTrait(h, "spartan");
   const trBonus =
     (heroHasTrait(h, "brawler") ? (isFront ? 1 : isBack ? -1 : 0) : 0) +
-    (heroHasTrait(h, "homebody") && isBack ? 1 : 0);
+    (heroHasTrait(h, "homebody") && isBack ? 1 : 0) +
+    (isSpartan && aDef <= 1 ? 2 : 0);
   const trAcc =
     (heroHasTrait(h, "gambler") ? -0.08 : 0) +
     (heroHasTrait(h, "cautious") ? 0.1 : 0) +
     (heroHasTrait(h, "herbalist") ? -0.05 : 0) +
     (heroHasTrait(h, "brawler") && isBack ? -0.05 : 0) +
-    (heroHasTrait(h, "homebody") && isFront ? -0.05 : 0);
+    (heroHasTrait(h, "homebody") && isFront ? -0.05 : 0) +
+    (isSpartan && aDef >= 3 ? -0.05 : 0);
   const trEva =
     (heroHasTrait(h, "coward") ? 0.1 : 0) +
-    (heroHasTrait(h, "homebody") && isBack ? 0.08 : 0);
+    (heroHasTrait(h, "homebody") && isBack ? 0.08 : 0) +
+    (heroHasTrait(h, "juggernaut") ? -0.05 : 0) +
+    (heroHasTrait(h, "lucky") ? -0.05 : 0) +
+    (heroHasTrait(h, "captain") ? -0.05 : 0) +
+    (isSpartan && aDef <= 1 ? 0.15 : 0);
   const trDef =
     (heroHasTrait(h, "brawler") && isFront ? 1 : 0) +
-    (heroHasTrait(h, "homebody") && isFront ? -1 : 0);
+    (heroHasTrait(h, "homebody") && isFront ? -1 : 0) +
+    (heroHasTrait(h, "juggernaut") ? 1 : 0) +
+    (heroHasTrait(h, "duelist") ? -1 : 0);
   const trCrit =
     (heroHasTrait(h, "gambler") ? 0.1 : 0) +
     (heroHasTrait(h, "cautious") ? -0.05 : 0) +
@@ -43,7 +53,12 @@ export function heroCombatStats(h) {
   const trRegen =
     (heroHasTrait(h, "ascetic") ? 1 : 0) +
     (heroHasTrait(h, "herbalist") ? 1 : 0);
-  const trSpd = heroHasTrait(h, "cautious") ? -1 : 0;
+  const trSpd =
+    (heroHasTrait(h, "cautious") ? -1 : 0) +
+    (heroHasTrait(h, "duelist") ? 2 : 0) +
+    (heroHasTrait(h, "juggernaut") ? -2 : 0) +
+    (heroHasTrait(h, "impetuous") ? 1 : 0) +
+    (isSpartan && aDef >= 3 ? -1 : 0);
 
   const salveDef = h._salveBuff ? 1 : 0;
   const salveResist = h._salveBuff ? 1 : 0;

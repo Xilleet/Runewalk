@@ -26,6 +26,14 @@ import {
 
 const HAWK_TILES = new Set(["highground", "bush", "snowdrift"]);
 
+function hasColumnPartner(state, hero) {
+  if (!hero?.grid) return false;
+  const sideUnits = [...state.party, ...(state.combat?.allies || [])];
+  return sideUnits.some(
+    (u) => u !== hero && u.hp > 0 && u.grid && u.grid.col === hero.grid.col,
+  );
+}
+
 export function lichCrystalShield(combat, targetEnemy) {
   if (!combat || targetEnemy?.id !== "lich") return 0;
   const crystals = combat.enemies.filter(
@@ -90,6 +98,13 @@ export function previewHeroAction(
     }
     return { kind: "summon", count: 0, max: 1 };
   }
+  if (skillId === "wpn_riposte") {
+    return { kind: "riposte" };
+  }
+  if (skillId === "wpn_arcane_rune") {
+    const cur = getTileAt(c, "hero", hero);
+    return { kind: "rune", refresh: cur?.type === "rune" };
+  }
   if (!targetEnemy || targetEnemy.hp <= 0) return null;
 
   const a = heroCombatStats(hero);
@@ -153,6 +168,28 @@ export function previewHeroAction(
     ignoreCover = true;
   } else if (skillId === "flame_burst") {
     accBonus = 0.05;
+    ignoreCover = true;
+  } else if (skillId === "wpn_cleave_row") {
+    dmgMult = 0.9;
+    accBonus = 0.05;
+  } else if (skillId === "wpn_sunder") {
+    dmgMult = 0.95;
+    accBonus = 0.1;
+    skillPierce = 4;
+  } else if (skillId === "wpn_double_stab") {
+    dmgMult = 0.6;
+    accBonus = 0.08;
+  } else if (skillId === "wpn_hunters_mark") {
+    dmgMult = 0.85;
+    accBonus = 0.15;
+    ignoreCover = true;
+  } else if (skillId === "wpn_knockback_bolt") {
+    dmgMult = 0.9;
+    accBonus = 0.08;
+    skillPierce = 1;
+  } else if (skillId === "wpn_polarity_swap") {
+    dmgMult = 0.75;
+    accBonus = 0.15;
     ignoreCover = true;
   }
 
@@ -252,6 +289,60 @@ export function previewHeroAction(
     accBonus -= 0.1;
   }
   if (heroHasTrait(hero, "greedy") && state.gold < 40) perkDmgBonus -= 1;
+  if (heroHasTrait(hero, "duelist") && aliveEnemiesPv === 1) {
+    critBonus += 0.15;
+    perkDmgBonus += 1;
+  }
+  if (heroHasTrait(hero, "stoic") && (hero.focus || 0) < 2) perkDmgBonus -= 1;
+  if (c.round === 1 && skillId && heroHasTrait(hero, "impetuous")) {
+    critBonus += 0.15;
+    perkDmgBonus += 2;
+  }
+  if (heroHasTrait(hero, "exorcist")) {
+    if (ENEMIES[targetEnemy.id]?.undead === true) {
+      perkDmgBonus += 2;
+      accBonus += 0.05;
+    } else {
+      perkDmgBonus -= 1;
+    }
+  }
+  if (
+    heroHasTrait(hero, "cursed_blood") &&
+    (!!targetEnemy.weakened ||
+      (targetEnemy.chilled || 0) > 0 ||
+      !!targetEnemy.frozen)
+  ) {
+    critBonus += 0.1;
+  }
+  if (heroHasTrait(hero, "tinker")) {
+    if (skillId && SKILLS[skillId]?.owner === "weapon") {
+      dmgMult *= 1.15;
+      accBonus += 0.1;
+    } else if (!skillId) {
+      dmgMult *= 0.9;
+    }
+  }
+  if (c.round === 1 && heroHasTrait(hero, "bookworm")) dmgMult *= 0.9;
+  if (
+    state.party.some(
+      (u) => u.hp > 0 && u.grid?.row === 0 && heroHasTrait(u, "captain"),
+    )
+  ) {
+    accBonus += 0.05;
+    critBonus += 0.05;
+  }
+  if (heroHasTrait(hero, "lone_wolf")) {
+    if (!hasColumnPartner(state, hero)) perkDmgBonus += 2;
+    else accBonus -= 0.05;
+  }
+  if (heroHasTrait(hero, "scout_eye")) {
+    const dt = getTileAt(c, "enemy", targetEnemy);
+    if (dt?.type === "bush" || dt?.type === "snowdrift") accBonus += 0.1;
+  }
+  if (heroHasTrait(hero, "stubborn")) {
+    if (hero.hp < hero.maxHp * 0.5) perkDmgBonus += 2;
+    else if (hero.hp > hero.maxHp * 0.75) perkDmgBonus -= 1;
+  }
   if (hero._smokeCrit) critBonus += 0.15;
   if (
     heroHasPerk(hero, "brittle_ice") &&
@@ -314,10 +405,12 @@ export function previewHeroAction(
       ? Math.max(0.1, cover.reduction - 0.15)
       : cover.reduction;
 
-  const weakMult = hero.weakened ? BAL.weakenedMult : 1.0;
+  const weakMult =
+    hero.weakened && !heroHasTrait(hero, "stubborn") ? BAL.weakenedMult : 1.0;
   const frozenMult = targetEnemy.frozen
     ? BAL.frozenDmgMult + (heroHasUnique(hero, "eternal_winter") ? 0.25 : 0)
     : 1.0;
+  const sunderMult = targetEnemy.sundered ? 1.2 : 1.0;
   const calcDmg = (baseVal) => {
     let dmg = Math.max(
       1,
@@ -325,10 +418,13 @@ export function previewHeroAction(
         (baseVal + a.bonus + oathBonus + aTile.dmgBonus + perkDmgBonus) *
           dmgMult *
           weakMult *
-          frozenMult,
+          frozenMult *
+          sunderMult,
       ) - effDef,
     );
-    const breaksBlock = skillId === "smite" && heroHasPerk(hero, "dawn_seal");
+    const breaksBlock =
+      skillId === "wpn_sunder" ||
+      (skillId === "smite" && heroHasPerk(hero, "dawn_seal"));
     if (targetEnemy.defending && !breaksBlock) dmg = Math.ceil(dmg / 2);
     if (cover.covered) dmg = Math.max(1, Math.round(dmg * (1 - effCoverRed)));
     const cShield = lichCrystalShield(c, targetEnemy);
@@ -338,10 +434,11 @@ export function previewHeroAction(
 
   const minDmg = calcDmg(a.dmg[0]);
   const maxDmg = calcDmg(a.dmg[1]);
+  const hits = skillId === "wpn_double_stab" ? 2 : 1;
   const lethal =
-    minDmg >= targetEnemy.hp
+    minDmg * hits >= targetEnemy.hp
       ? "sure"
-      : maxDmg >= targetEnemy.hp
+      : maxDmg * hits >= targetEnemy.hp
         ? "maybe"
         : "no";
 
@@ -349,6 +446,7 @@ export function previewHeroAction(
     kind: "attack",
     minDmg,
     maxDmg,
+    hits,
     hitChance,
     critChance,
     covered: cover.covered,
@@ -473,6 +571,65 @@ export function performAttack(state, attacker, target, opts = {}) {
       famAcc -= 0.1;
     }
     if (heroHasTrait(h, "greedy") && state.gold < 40) perkDmgBonus -= 1;
+    if (heroHasTrait(h, "duelist") && aliveEnemies === 1) {
+      famCrit += 0.15;
+      perkDmgBonus += 1;
+    }
+    if (heroHasTrait(h, "stoic") && (h.focus || 0) < 2) perkDmgBonus -= 1;
+    if (
+      c.round === 1 &&
+      (opts.isSkill || opts.isWeaponSkill) &&
+      heroHasTrait(h, "impetuous")
+    ) {
+      famCrit += 0.15;
+      perkDmgBonus += 2;
+    }
+    if (target.kind === "enemy" && heroHasTrait(h, "exorcist")) {
+      if (dMeta?.undead === true) {
+        perkDmgBonus += 2;
+        famAcc += 0.05;
+      } else {
+        perkDmgBonus -= 1;
+      }
+    }
+    if (
+      target.kind === "enemy" &&
+      heroHasTrait(h, "cursed_blood") &&
+      (!!target.ref.weakened ||
+        (target.ref.chilled || 0) > 0 ||
+        !!target.ref.frozen)
+    ) {
+      famCrit += 0.1;
+    }
+    if (heroHasTrait(h, "tinker")) {
+      if (opts.isWeaponSkill) {
+        famDmgMult *= 1.15;
+        famAcc += 0.1;
+      } else if (opts.normalAttack) {
+        famDmgMult *= 0.9;
+      }
+    }
+    if (c.round === 1 && heroHasTrait(h, "bookworm")) famDmgMult *= 0.9;
+    if (
+      state.party.some(
+        (u) => u.hp > 0 && u.grid?.row === 0 && heroHasTrait(u, "captain"),
+      )
+    ) {
+      famAcc += 0.05;
+      famCrit += 0.05;
+    }
+    if (heroHasTrait(h, "lone_wolf")) {
+      if (!hasColumnPartner(state, h)) perkDmgBonus += 2;
+      else famAcc -= 0.05;
+    }
+    if (target.kind === "enemy" && heroHasTrait(h, "scout_eye")) {
+      const dt = getTileAt(c, "enemy", target.ref);
+      if (dt?.type === "bush" || dt?.type === "snowdrift") famAcc += 0.1;
+    }
+    if (heroHasTrait(h, "stubborn")) {
+      if (h.hp < h.maxHp * 0.5) perkDmgBonus += 2;
+      else if (h.hp > h.maxHp * 0.75) perkDmgBonus -= 1;
+    }
     if (h._smokeCrit) {
       famCrit += 0.15;
       h._smokeCrit = false;
@@ -502,12 +659,17 @@ export function performAttack(state, attacker, target, opts = {}) {
 
   const aTile = getTileMods(c, attacker.kind, attacker.ref);
   const dTile = getTileMods(c, target.kind, target.ref);
+  const loneWolfSolo =
+    target.kind === "hero" && heroHasTrait(target.ref, "lone_wolf")
+      ? !hasColumnPartner(state, target.ref)
+      : null;
   const targetPerkEva =
     target.kind === "hero"
       ? (heroHasPerk(target.ref, "crimson_shadow") && target.ref.grid?.row === 1
           ? 0.1
           : 0) +
-        (heroHasTrait(target.ref, "lark") && isNight(state) ? -0.05 : 0)
+        (heroHasTrait(target.ref, "lark") && isNight(state) ? -0.05 : 0) +
+        (loneWolfSolo === true ? 0.08 : 0)
       : 0;
   const targetChillEva =
     (target.ref.chilled || 0) > 0
@@ -556,7 +718,10 @@ export function performAttack(state, attacker, target, opts = {}) {
         perkDmgBonus) *
         famDmgMult,
     );
-    if (attacker.ref.weakened) {
+    if (
+      attacker.ref.weakened &&
+      !(attacker.kind === "hero" && heroHasTrait(attacker.ref, "stubborn"))
+    ) {
       dmg = Math.max(1, Math.round(dmg * BAL.weakenedMult));
     }
     result.crit = rng.chance(a.crit + aTile.crit + famCrit);
@@ -570,19 +735,24 @@ export function performAttack(state, attacker, target, opts = {}) {
           : 0);
       dmg = Math.round(dmg * fMult);
     }
+    if (target.ref.sundered) {
+      dmg = Math.round(dmg * 1.2);
+    }
     const cautiousDef =
       target.kind === "hero" &&
       c.round === 1 &&
       heroHasTrait(target.ref, "cautious")
         ? 1
         : 0;
+    const loneWolfDefPen = loneWolfSolo === false ? -1 : 0;
     const effDef = opts.ignoreDef
       ? 0
       : Math.max(
           0,
           d.def +
             dTile.def +
-            cautiousDef -
+            cautiousDef +
+            loneWolfDefPen -
             ((a.pierce || 0) + (opts.pierceBonus || 0) + perkPierce),
         );
     dmg = Math.max(1, dmg - effDef);
@@ -988,6 +1158,52 @@ export function performAttack(state, attacker, target, opts = {}) {
   if (hit && dMeta?.frost_armor && attacker.ref.hp > 0) {
     const cr = applyChill(state, attacker.kind, attacker.ref, false);
     if (cr.chilled) result.attackerChilled = true;
+  }
+
+  // Стойка Рипоста (Клинок): контратака на первый попавший удар врага
+  if (
+    hit &&
+    !opts._isRiposte &&
+    attacker.kind === "enemy" &&
+    target.kind === "hero" &&
+    target.ref.riposte &&
+    target.ref.hp > 0 &&
+    attacker.ref.hp > 0
+  ) {
+    target.ref.riposte = false;
+    c.log.push({
+      text: `⚔️ ${target.ref.name} контратакует (Рипост)!`,
+      cls: "cl-heal",
+    });
+    const repRes = performAttack(
+      state,
+      { kind: "hero", ref: target.ref },
+      { kind: "enemy", ref: attacker.ref },
+      {
+        _isRiposte: true,
+        dmgMult: 1.25,
+        accBonus: 0.25,
+        noCleave: true,
+        noKnockback: true,
+      },
+    );
+    if (
+      repRes.hit &&
+      target.ref.hp > 0 &&
+      (target.ref.focus ?? 0) < (target.ref.maxFocus ?? 3)
+    ) {
+      target.ref.focus = (target.ref.focus ?? 0) + 1;
+      repRes.focusGained = (repRes.focusGained || 0) + 1;
+      c.log.push({
+        text: `⚡ Рипост возвращает +1 Фокуса ${target.ref.name}!`,
+        cls: "cl-heal",
+      });
+    }
+    result.riposte = {
+      a: target.ref.id,
+      t: attacker.ref.uid,
+      res: repRes,
+    };
   }
 
   if (attacker.kind === "hero" || attacker.kind === "ally") {

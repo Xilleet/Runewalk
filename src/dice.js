@@ -34,10 +34,14 @@ export function rollSkillCheck(rng, stat, diceCount = 5, focusSpent = 0) {
 }
 
 export function eventDiceForHero(hero, stat, baseDice = 5) {
-  if (!hero || !Array.isArray(hero.perks)) return baseDice;
-  if (stat === "agi" && hero.perks.includes("quick_hands")) return baseDice + 1;
-  if (stat === "int" && hero.perks.includes("soul_reaper")) return baseDice + 1;
-  return baseDice;
+  if (!hero) return baseDice;
+  let d = baseDice;
+  if (Array.isArray(hero.perks)) {
+    if (stat === "agi" && hero.perks.includes("quick_hands")) d += 1;
+    if (stat === "int" && hero.perks.includes("soul_reaper")) d += 1;
+  }
+  if (Array.isArray(hero.traits) && hero.traits.includes("lucky")) d += 1;
+  return d;
 }
 
 export const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];

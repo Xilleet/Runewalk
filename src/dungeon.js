@@ -354,7 +354,7 @@ export const BOSS_PHASES = [
   },
   {
     title: "Зал Вечной Охоты",
-    enemies: ["draugr_warden", "draugr_warden", "lich"],
+    enemies: ["draugr_archer", "draugr_archer", "lich"],
     lichHpMult: 0.8,
     bossGuard: false,
   },
@@ -365,6 +365,16 @@ export const BOSS_PHASES = [
     bossGuard: false,
   },
 ];
+
+export function applyBossPhaseBreather(state, healPct = 0.25, focusGain = 1) {
+  for (const h of state.party) {
+    h.injured = false;
+    const heal = Math.max(1, Math.round(h.maxHp * healPct));
+    h.hp = Math.min(h.maxHp, h.hp + heal);
+    h.focus = Math.min(h.maxFocus ?? 3, (h.focus ?? 0) + focusGain);
+  }
+  return { healPct: Math.round(healPct * 100), focusGain };
+}
 
 export function createBossRun(state) {
   const run = {

@@ -133,7 +133,7 @@ export function createBattleFx(ctx) {
     } else if (ev.type === "focus") {
       sfx.defend();
       pulseClass(ev.t, "fx-heal", 450);
-      spawnFloat(ev.t, `+${ev.amount} ⚡`, "crit");
+      spawnFloat(ev.t, ev.label || `+${ev.amount} ⚡`, "crit");
     } else if (ev.type === "buff") {
       sfx.heal();
       for (const tid of ev.targets || []) {
@@ -174,7 +174,11 @@ export function createBattleFx(ctx) {
     } else if (ev.type === "defend") {
       sfx.defend();
       pulseClass(ev.t, "fx-heal", 400);
-      spawnFloat(ev.t, ev.heal > 0 ? `🛡️ +${ev.heal} ОЗ` : "🛡️ Защита", "heal");
+      spawnFloat(
+        ev.t,
+        ev.label || (ev.heal > 0 ? `🛡️ +${ev.heal} ОЗ` : "🛡️ Защита"),
+        "heal",
+      );
     } else if (ev.type === "hero_stun") {
       sfx.miss();
       pulseClass(ev.t, "fx-hit", 380);

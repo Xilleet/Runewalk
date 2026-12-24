@@ -7,6 +7,9 @@ import {
   RARITIES,
   WEAPONS,
   WEAPON_FAMILIES,
+  WEAPON_FAMILY_SKILLS,
+  SKILLS,
+  rollWeaponSkill,
   ARMORS,
   TRINKETS,
   AFFIXES,
@@ -216,7 +219,11 @@ export function rollLootItem(
 
   if (slot === "weapon") {
     item.stat = base.stat;
-    if (base.family) item.family = base.family;
+    if (base.family) {
+      item.family = base.family;
+      const wSkill = rollWeaponSkill(rng, base.family, rarity);
+      if (wSkill) item.weaponSkill = wSkill;
+    }
     item.dmg = [
       base.dmg[0] + Math.floor(meta.power / 2),
       base.dmg[1] + meta.power,
@@ -352,6 +359,10 @@ export function itemDesc(ref, includeSockets = true) {
   if (item.family && WEAPON_FAMILIES[item.family]) {
     const wf = WEAPON_FAMILIES[item.family];
     parts.push(`${wf.label}: ${wf.desc}`);
+  }
+  if (item.weaponSkill && SKILLS[item.weaponSkill]) {
+    const sk = SKILLS[item.weaponSkill];
+    parts.push(`навык: ${sk.emoji} ${sk.name} (откат ${sk.cd} х.)`);
   }
   if (item.dmgBonus) parts.push(`${fmt(item.dmgBonus)} к урону`);
   if (item.def) parts.push(`защита ${fmt(item.def)}`);
@@ -503,5 +514,15 @@ export function rollPartyUnique(rng, party = [], zone = 1) {
       )
     : pool;
   const chosen = rng.pick(partyFit.length ? partyFit : pool);
-  return cloneItemInstance(chosen);
+  const cloned = cloneItemInstance(chosen);
+  if (
+    cloned &&
+    cloned.slot === "weapon" &&
+    cloned.family &&
+    !cloned.weaponSkill &&
+    WEAPON_FAMILY_SKILLS[cloned.family]
+  ) {
+    cloned.weaponSkill = WEAPON_FAMILY_SKILLS[cloned.family];
+  }
+  return cloned;
 }

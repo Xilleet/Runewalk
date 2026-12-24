@@ -592,8 +592,12 @@ export function createScenes(ctx) {
         ? `<br><span style="color:#b8e3ff">💎 Каждый Ледяной кристалл снижает урон по Личу на −30% — разбейте их в первую очередь!</span>`
         : "";
 
+    const breatherNote = pe.breather
+      ? `<br><span style="color:#9be07c">✨ Передышка: +${pe.breather.healPct}% макс. ОЗ, +${pe.breather.focusGain} ⚡ и травмы сняты.</span>`
+      : "";
+
     return `<div class="modal-title">👑 Цитадель Лича — Фаза ${pe.clearedPhase}/3 пройдена</div>
-      <div class="outcome-text">Лич-Король отступает вглубь твердыни!<br><b>Впереди Фаза ${nextIdx + 1}/3 — «${esc(ph?.title || "")}»:</b> ${esc(nextPreview)}${crystalNote}</div>
+      <div class="outcome-text">Лич-Король отступает вглубь твердыни!${breatherNote}<br><b>Впереди Фаза ${nextIdx + 1}/3 — «${esc(ph?.title || "")}»:</b> ${esc(nextPreview)}${crystalNote}</div>
       <div class="modal-section">
         <h3>Припасы отряда (🧪 ${potions} · ⚗️ ${elixirs} · 💠 ${crystals})</h3>
         <div class="shop-grid">${partyHtml}</div>

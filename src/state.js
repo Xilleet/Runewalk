@@ -60,7 +60,12 @@ export function visionRadius(state) {
     (h) =>
       h.hp > 0 && Array.isArray(h.perks) && h.perks.includes("lightbearer"),
   );
-  const base = isNight(state) && !hasLight ? 1 : VISION_RADIUS;
+  const hasScout = (state.party || []).some(
+    (h) =>
+      h.hp > 0 && Array.isArray(h.traits) && h.traits.includes("scout_eye"),
+  );
+  const base =
+    (isNight(state) && !hasLight ? 1 : VISION_RADIUS) + (hasScout ? 1 : 0);
   return Math.max(1, base + getWeatherVisionModifier(state));
 }
 
@@ -76,7 +81,20 @@ export function makeHero(
   const traits = Array.isArray(forcedTraits)
     ? [...forcedTraits]
     : rollHeroTraits(rng?.seed || "hero", "h" + idx);
-  const startHp = cls.hp + (traits.includes("ascetic") ? 4 : 0);
+  const startHp = Math.max(
+    10,
+    cls.hp +
+      (traits.includes("ascetic") ? 4 : 0) -
+      (traits.includes("cursed_blood") ? 4 : 0) -
+      (traits.includes("bookworm") ? 4 : 0) -
+      (traits.includes("scout_eye") ? 3 : 0),
+  );
+  const startFocus = Math.max(
+    1,
+    BASE_MAX_FOCUS +
+      (traits.includes("stoic") ? 1 : 0) -
+      (traits.includes("impetuous") ? 1 : 0),
+  );
   const hero = {
     id: "h" + idx,
     classId,
@@ -86,8 +104,8 @@ export function makeHero(
     xp: 0,
     hp: startHp,
     maxHp: startHp,
-    focus: BASE_MAX_FOCUS,
-    maxFocus: BASE_MAX_FOCUS,
+    focus: startFocus,
+    maxFocus: startFocus,
     stats: { ...cls.stats },
     weapon: cls.weapon,
     armor: cls.armor,
@@ -192,7 +210,11 @@ export function xpNext(level) {
 }
 
 export function gainXp(state, hero, amount) {
-  hero.xp += amount;
+  const effXp =
+    Array.isArray(hero.traits) && hero.traits.includes("bookworm")
+      ? Math.round(amount * 1.2)
+      : amount;
+  hero.xp += effXp;
   if (!Array.isArray(hero.pendingLevelUps)) hero.pendingLevelUps = [];
   if (!Array.isArray(hero.perks)) hero.perks = [];
   let ups = 0;

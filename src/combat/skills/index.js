@@ -18,6 +18,16 @@ import {
   performFlameBurst,
 } from "./mage.js";
 import { performSoulHarvest, performRaiseDead } from "./necromancer.js";
+import {
+  performRiposte,
+  performCleaveRow,
+  performSunder,
+  performDoubleStab,
+  performHuntersMark,
+  performKnockbackBolt,
+  performArcaneRune,
+  performPolaritySwap,
+} from "./weapons.js";
 
 export const SKILL_PERFORMERS = {
   bulwark: performBulwark,
@@ -33,6 +43,14 @@ export const SKILL_PERFORMERS = {
   smoke_step: performSmokeStep,
   soul_harvest: performSoulHarvest,
   flame_burst: performFlameBurst,
+  wpn_riposte: performRiposte,
+  wpn_cleave_row: performCleaveRow,
+  wpn_sunder: performSunder,
+  wpn_double_stab: performDoubleStab,
+  wpn_hunters_mark: performHuntersMark,
+  wpn_knockback_bolt: performKnockbackBolt,
+  wpn_arcane_rune: performArcaneRune,
+  wpn_polarity_swap: performPolaritySwap,
 };
 
 export function performSkill(

@@ -43,6 +43,7 @@ import {
   performAttack,
   performSkill,
   performMove,
+  getHeroWeaponSkill,
   executeEnemyTurn,
   executeAllyTurn,
   combatRewards,
@@ -80,6 +81,7 @@ import {
   gameUseDungeonSupply,
   createBossRun,
   getBossCombatSetup,
+  applyBossPhaseBreather,
 } from "./dungeon.js";
 import { igniteAllBushes, extinguishTileAt } from "./battlefield.js";
 import {
@@ -109,6 +111,7 @@ import {
   inventoryHasForge,
   inventorySalvageStashItem,
   inventoryUpgradeHeroItem,
+  inventoryAddSocketToHero,
   inventoryTransferAffixToHero,
   inventorySocketGemToHero,
   inventoryUnsocketGemFromHero,
@@ -590,6 +593,12 @@ export class Game {
       const { skillId, targetUid, focused: wantFocus } = payload || {};
       const sk = SKILLS[skillId];
       if (!sk || (hero.cds && hero.cds[skillId] > 0)) return;
+      const isClassSkill = (CLASSES[hero.classId]?.skills || []).includes(
+        skillId,
+      );
+      const isWeaponSkill =
+        sk.owner === "weapon" && getHeroWeaponSkill(hero) === skillId;
+      if (!isClassSkill && !isWeaponSkill) return;
       const focused = !!(wantFocus && hero.focus > 0);
       if (!sk.needTarget) {
         const res = performSkill(s, act, skillId, null, { focused });
@@ -607,6 +616,15 @@ export class Game {
           this.fx({ type: "summon", t: res.summonedUid });
         } else if (res.healed > 0 && res.healedTargetId) {
           this.fx({ type: "heal", t: res.healedTargetId, amount: res.healed });
+        } else if (res.riposte) {
+          this.fx({ type: "defend", t: hero.id, label: "⚔️ Рипост" });
+        } else if (res.runePlaced) {
+          this.fx({
+            type: res.focusGained ? "focus" : "defend",
+            t: hero.id,
+            amount: res.focusGained || 0,
+            label: res.focusGained ? "✨ +1 ⚡" : "✨ Руна",
+          });
         } else {
           this.fx({
             type: "defend",
@@ -967,6 +985,20 @@ export class Game {
       this.flushTileFx(160);
     } else if (res.action === "aoe") {
       this.fx({ type: "enemy_aoe", a: act.ref.uid, hits: res.hits });
+      const repHit = (res.hits || []).find((h) => h.riposte);
+      if (repHit?.riposte) {
+        this.bDelay(
+          () =>
+            this.fx({
+              type: "attack",
+              a: repHit.riposte.a,
+              t: repHit.riposte.t,
+              side: "hero",
+              ...repHit.riposte.res,
+            }),
+          260,
+        );
+      }
     } else if (res.action === "frozen" || res.action === "stunned") {
       this.fx({
         type: res.action === "frozen" ? "hero_frozen" : "hero_stun",
@@ -982,6 +1014,19 @@ export class Game {
         side: "enemy",
         ...res,
       });
+      if (res.riposte) {
+        this.bDelay(
+          () =>
+            this.fx({
+              type: "attack",
+              a: res.riposte.a,
+              t: res.riposte.t,
+              side: "hero",
+              ...res.riposte.res,
+            }),
+          260,
+        );
+      }
       if (res.movedId) this.fx({ type: "move", t: res.movedId });
       if (res.swappedId) this.fx({ type: "move", t: res.swappedId });
       this.flushTileFx(200);
@@ -1109,15 +1154,17 @@ export class Game {
         this.toast(`📜 Поручение «${doneContracts[0].title}» выполнено!`);
       }
       if (c.boss && s.bossRun && s.bossRun.phaseIdx < s.bossRun.total - 1) {
+        const breather = applyBossPhaseBreather(s);
         addLog(
           s,
-          `👑 Фаза ${s.bossRun.phaseIdx + 1}/${s.bossRun.total} пройдена! Лич-Король отступает глубже в Цитадель…`,
+          `👑 Фаза ${s.bossRun.phaseIdx + 1}/${s.bossRun.total} пройдена! Короткая передышка (+${breather.healPct}% макс. ОЗ, +${breather.focusGain} ⚡, травмы сняты).`,
           "epic",
         );
         s.bossRun.phaseIdx++;
         s.pendingEvent = {
           kind: "boss_between",
           clearedPhase: s.bossRun.phaseIdx,
+          breather,
         };
         s.phase = "event";
         s.combat = null;
@@ -1150,6 +1197,7 @@ export class Game {
       if (c.patrolId) onPatrolFled(s, c.patrolId);
       for (const h of s.party) {
         h.defending = false;
+        h.riposte = false;
         h.weakened = false;
         h.stunned = false;
         h.chilled = 0;
@@ -1454,6 +1502,10 @@ export class Game {
 
   upgradeHeroItem(heroId, slot) {
     return inventoryUpgradeHeroItem(this, heroId, slot);
+  }
+
+  addSocketToHero(heroId, slot) {
+    return inventoryAddSocketToHero(this, heroId, slot);
   }
 
   transferAffixToHero(heroId, slot, stashIdx, affixIdx) {

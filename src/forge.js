@@ -5,13 +5,14 @@
 
 import { getItem, mergeBonus, cloneItemInstance, swapEquip } from "./loot.js";
 import { addLog } from "./state.js";
-import { GEMS, rollWeirdGem } from "./sockets.js";
+import { GEMS, rollWeirdGem, socketsForItem } from "./sockets.js";
 
 export const SMELT_COST = { shards: 4, gold: 20 };
 export const REFORGE_WEIRD_COST = { shards: 6, gold: 25 };
 
 export const MAX_UPGRADE = 3;
 export const MAX_AFFIXES = 3;
+export const MAX_SOCKETS = 4;
 
 const SALVAGE_BY_RARITY = {
   common: 2,
@@ -41,6 +42,43 @@ export function upgradeCost(ref) {
   const cur = item.upgrade || 0;
   if (cur >= MAX_UPGRADE) return null;
   return UPGRADE_COSTS[cur];
+}
+
+export function addSocketCost(ref) {
+  const item = getItem(ref);
+  if (!item || ref === "none") return null;
+  if (
+    item.slot !== "weapon" &&
+    item.slot !== "armor" &&
+    item.slot !== "trinket"
+  ) {
+    return null;
+  }
+  const cur = socketsForItem(item);
+  if (cur >= MAX_SOCKETS) return null;
+  if (cur === 0) return 50;
+  if (cur === 1) return 100;
+  if (cur === 2) return 200;
+  return 400;
+}
+
+export function addSocket(state, hero, slot) {
+  const ref = hero?.[slot];
+  const cost = addSocketCost(ref);
+  if (!cost || state.gold < cost) return null;
+  const next = cloneItemInstance(ref);
+  if (!next) return null;
+
+  state.gold -= cost;
+  next.sockets = socketsForItem(next) + 1;
+  next.price = (next.price || 20) + Math.round(cost * 0.4);
+  hero[slot] = next;
+  addLog(
+    state,
+    `🕳️ Кузнец пробивает гнездо для ${hero.name}: ${next.emoji} ${next.name} (${next.sockets}/${MAX_SOCKETS}, −${cost}🪙).`,
+    "epic",
+  );
+  return next;
 }
 
 export function transferCost(targetRef) {

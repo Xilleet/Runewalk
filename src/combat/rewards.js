@@ -163,6 +163,7 @@ export function reviveDowned(state) {
       }
     }
     h.defending = false;
+    h.riposte = false;
     h.weakened = false;
     h.stunned = false;
     h.chilled = 0;

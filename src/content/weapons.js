@@ -24,6 +24,33 @@ export const WEAPON_FAMILIES = {
   wand: { label: "Жезл", desc: "+8% точности; крит поджигает или остужает" },
 };
 
+export const WEAPON_FAMILY_SKILLS = {
+  sword: "wpn_riposte",
+  axe: "wpn_cleave_row",
+  mace: "wpn_sunder",
+  dagger: "wpn_double_stab",
+  bow: "wpn_hunters_mark",
+  crossbow: "wpn_knockback_bolt",
+  staff: "wpn_arcane_rune",
+  wand: "wpn_polarity_swap",
+};
+
+// Шанс, что выпавшее оружие получит навык своего типа (family)
+export const WEAPON_SKILL_CHANCE = {
+  common: 0.25,
+  uncommon: 0.5,
+  rare: 0.7,
+  epic: 0.85,
+  legendary: 1.0,
+};
+
+export function rollWeaponSkill(rng, family, rarity = "common") {
+  const sid = WEAPON_FAMILY_SKILLS[family];
+  if (!sid) return null;
+  const p = WEAPON_SKILL_CHANCE[rarity] ?? 0;
+  return p > 0 && rng.chance(p) ? sid : null;
+}
+
 export const WEAPONS = {
   rusty: {
     slot: "weapon",

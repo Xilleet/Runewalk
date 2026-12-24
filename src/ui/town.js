@@ -16,8 +16,10 @@ import {
 } from "../data.js";
 import {
   MAX_AFFIXES,
+  MAX_SOCKETS,
   REFORGE_WEIRD_COST,
   SMELT_COST,
+  addSocketCost,
   canTransferAffix,
   salvageValue,
   transferCost,
@@ -372,7 +374,7 @@ export function createTown(ctx) {
           <div class="forge-help-rules" style="border-top:0;margin-top:0;padding-top:0">
             • <b>Заточка:</b> усиливает надетое оружие (+1–+1 урона) и доспех (+1 защиты) до +3.<br>
             • <b>Перенос аффиксов:</b> донор уничтожается целиком, переносится только выбранный аффикс (макс. ${MAX_AFFIXES} разных аффикса на цели, цена растёт с каждым уже имеющимся).<br>
-            • <b>Камни:</b> простые дают разный бонус в оружии и броне/реликвии; «Странные» — мощный бонус ценой штрафа в любом слоте. Лишние 3 простых камня можно переплавить в 1 «Странный» (${SMELT_COST.shards}🔩 + ${SMELT_COST.gold}🪙). Вынуть целым можно только с 🔧 Клещами ювелира.
+            • <b>Камни и гнёзда:</b> простые дают разный бонус в оружии и броне/реликвии; «Странные» — мощный бонус ценой штрафа в любом слоте. Можно добавить до ${MAX_SOCKETS} гнёзд (0→1: 50🪙, 1→2: 100🪙, 2→3: 200🪙, 3→4: 400🪙). Лишние 3 простых камня можно переплавить в 1 «Странный» (${SMELT_COST.shards}🔩 + ${SMELT_COST.gold}🪙). Вынуть целым можно только с 🔧 Клещами ювелира.
           </div>
         </div>`
       : "";
@@ -597,10 +599,35 @@ export function createTown(ctx) {
         </div>`;
       }
 
+      const addSocketCardsHtml = [];
+      for (const h of s.party) {
+        for (const slot of ["weapon", "armor", "trinket"]) {
+          const ref = h[slot];
+          const it = getItem(ref);
+          if (!it || ref === "none") continue;
+          const curS = socketsForItem(it);
+          const cost = addSocketCost(ref);
+          const rm = RARITIES[it.rarity || "common"];
+          const btn = cost
+            ? `<button class="btn small" data-action="forge-add-socket" data-hero="${h.id}" data-slot="${slot}" ${gold >= cost ? "" : "disabled"}>➕ ${cost}🪙</button>`
+            : `<span class="forge-max">макс.</span>`;
+          addSocketCardsHtml.push(`<div class="shop-item rarity-${it.rarity || "common"}">
+            <span class="si-emoji">${it.emoji}</span>
+            <div style="min-width:0">
+              <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
+              <div class="si-sub">${h.emoji} ${esc(h.name)} · гнёзд: ${curS}/${MAX_SOCKETS}</div>
+              ${api.socketPipsHtml(it)}
+            </div>
+            ${btn}
+          </div>`);
+        }
+      }
+
       body = `<div class="forge-guide">Инкрустация в экипировку героев (бесплатно). Извлечение: 💥 сломать или 🔧 вынуть целым (клещей: <b>${extractors}🔧</b>).</div>
         ${gemStep}
         ${smeltBox}
         ${reforgeBox}
+        <div class="modal-section"><h3>Добавить гнездо (0→1: 50🪙 · 1→2: 100🪙 · 2→3: 200🪙 · 3→4: 400🪙)</h3><div class="shop-grid">${addSocketCardsHtml.join("")}</div></div>
         ${socketedGearHtml.length ? `<div class="modal-section"><h3>Вставленные камни</h3><div class="shop-grid">${socketedGearHtml.join("")}</div></div>` : ""}`;
     }
 

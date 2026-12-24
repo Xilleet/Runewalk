@@ -72,6 +72,7 @@ const [
     currentZone,
     executeAllyTurn,
     executeEnemyTurn,
+    getHeroWeaponSkill,
     performAttack,
     performSkill,
     previewHeroAction,
@@ -84,6 +85,7 @@ const [
     completeDungeonRun,
     createBossRun,
     createDungeonRun,
+    applyBossPhaseBreather,
     getBossCombatSetup,
     getDungeonCombatSetup,
     resolveDungeonEntryRoll,
@@ -126,7 +128,7 @@ const [
     rollLootItem,
     swapEquip,
   },
-  { salvageItem, upgradeCost, upgradeItem },
+  { addSocket, addSocketCost, salvageItem, upgradeCost, upgradeItem },
   { rollSupportGem, socketsForItem },
   { extinguishTileAt, getTileAt, igniteAllBushes },
   { shopRerollPrice },
@@ -560,6 +562,18 @@ function runCombat(
           const wSrc = weakSource.get(e.uid);
 
           const res = executeEnemyTurn(state, e);
+          if (res?.riposte?.res?.dmg > 0) {
+            ensureSkillMetric(metrics, "wpn_riposte").dmgTotal +=
+              res.riposte.res.dmg;
+          }
+          if (res?.action === "aoe" && Array.isArray(res.hits)) {
+            for (const x of res.hits) {
+              if (x.riposte?.res?.dmg > 0) {
+                ensureSkillMetric(metrics, "wpn_riposte").dmgTotal +=
+                  x.riposte.res.dmg;
+              }
+            }
+          }
           turnLethalInfo = new Map();
           for (const h of state.party) {
             const prevHp = partyBefore.get(h.id) ?? 0;
@@ -640,7 +654,9 @@ function runCombat(
         const aliveEnemies = c.enemies.filter((e) => e.hp > 0);
         if (!aliveEnemies.length) break;
 
+        const wSid = getHeroWeaponSkill(hero);
         const heroSkills = CLASSES[hero.classId]?.skills || [];
+        const allSkills = wSid ? [...heroSkills, wSid] : heroSkills;
         const activeAlly = (c.allies || []).find((a) => a.hp > 0) || null;
         const wantRaiseOrBuff =
           !activeAlly ||
@@ -649,7 +665,7 @@ function runCombat(
         const canCast = (sid) =>
           !hero.cds?.[sid] && (sid !== "raise_dead" || wantRaiseOrBuff);
 
-        const availSkills = heroSkills.filter(canCast);
+        const availSkills = allSkills.filter(canCast);
         for (const sid of availSkills) {
           ensureSkillMetric(metrics, sid).available++;
         }
@@ -789,6 +805,31 @@ function runCombat(
             h._salveBuff = true;
           }
           chosenAction = { kind: "item" };
+        } else if (
+          wSid === "wpn_riposte" &&
+          canCast("wpn_riposte") &&
+          !hero.defending &&
+          c.enemies.some((e) => e.hp > 0 && e.intent?.targetId === hero.id)
+        ) {
+          chosenAction = {
+            kind: "skill",
+            skillId: "wpn_riposte",
+            target: null,
+            focused: false,
+          };
+        } else if (
+          wSid === "wpn_arcane_rune" &&
+          canCast("wpn_arcane_rune") &&
+          c.round === 1 &&
+          getTileAt(c, "hero", hero)?.type !== "rune" &&
+          (aliveEnemies.length >= 3 || opts.boss || opts.dungeonGuardian)
+        ) {
+          chosenAction = {
+            kind: "skill",
+            skillId: "wpn_arcane_rune",
+            target: null,
+            focused: false,
+          };
         } else {
           let bestAct = {
             kind: "attack",
@@ -811,15 +852,46 @@ function runCombat(
                   (hero.focus || 0) >= (hero.maxFocus || 3));
               const pv = previewHeroAction(state, hero, e, sid, useFocus);
               if (!pv || pv.kind !== "attack") continue;
-              const expDmg =
+              const singleExpDmg =
                 ((pv.minDmg + pv.maxDmg) / 2) *
                 pv.hitChance *
                 (1 + pv.critChance * 0.5);
+              const expDmg = singleExpDmg * (pv.hits || 1);
+              let wpnBonus = 0;
+              if (sid === "wpn_cleave_row" && e.grid) {
+                const hasAdj = aliveEnemies.some(
+                  (o) =>
+                    o !== e &&
+                    o.grid?.row === e.grid.row &&
+                    Math.abs(o.grid.col - e.grid.col) === 1,
+                );
+                if (hasAdj) wpnBonus += singleExpDmg * 0.7;
+              } else if (
+                sid === "wpn_sunder" &&
+                (e.defending || e.def >= 2 || e.hp >= e.maxHp * 0.5)
+              ) {
+                wpnBonus += 3.5;
+              } else if (
+                sid === "wpn_hunters_mark" &&
+                !e.marked &&
+                e.hp >= 16
+              ) {
+                wpnBonus += 3.5;
+              } else if (sid === "wpn_knockback_bolt" && e.grid?.row === 0) {
+                wpnBonus += 3.5;
+              } else if (
+                sid === "wpn_polarity_swap" &&
+                e.grid?.row === 1 &&
+                !e.weakened
+              ) {
+                wpnBonus += 2.0;
+              }
               const killBonus =
                 pv.lethal === "sure" ? 8 : pv.lethal === "maybe" ? 3 : 0;
               const crystalBonus = e.id === "ice_crystal" ? 9 : 0;
               const skillBonus = sid ? 1.5 : 0;
-              const sc = expDmg + killBonus + crystalBonus + skillBonus;
+              const sc =
+                expDmg + wpnBonus + killBonus + crystalBonus + skillBonus;
               if (sc > bestAct.score) {
                 bestAct = {
                   kind: sid ? "skill" : "attack",
@@ -878,6 +950,10 @@ function runCombat(
           if (sid === "bulwark") {
             defSource.set(hero.id, "bulwark");
             bulwarkPending.set(hero.id, false);
+          } else if (sid === "wpn_riposte") {
+            defSource.set(hero.id, "wpn_riposte");
+          } else if (sid === "wpn_arcane_rune") {
+            defSource.set(hero.id, "wpn_arcane_rune");
           } else if (sid === "holy_mend") {
             const shielded = state.party.find((h) => h.defending);
             if (shielded) defSource.set(shielded.id, "holy_mend");
@@ -903,8 +979,12 @@ function runCombat(
               res.stunned ||
               res.frozen ||
               res.chilled ||
+              res.riposte ||
+              res.runePlaced ||
               sid === "bulwark" ||
-              sid === "raise_dead");
+              sid === "raise_dead" ||
+              sid === "wpn_riposte" ||
+              sid === "wpn_arcane_rune");
           if (!anyEffect) sm.wasted++;
         }
       }
@@ -1180,7 +1260,16 @@ function visitTown(state, cell, key, botRng, metrics, runState, profile) {
         while ((state.gems || []).length > 0) {
           const cur = getItem(h[slot]);
           if (!cur || h[slot] === "none") break;
-          if ((cur.gems?.length || 0) >= socketsForItem(cur)) break;
+          if ((cur.gems?.length || 0) >= socketsForItem(cur)) {
+            const sCost = addSocketCost(h[slot]);
+            if (sCost && state.gold >= sCost + 80) {
+              if (addSocket(state, h, slot)) {
+                runState.goldSpentForge += sCost;
+                continue;
+              }
+            }
+            break;
+          }
           const gid = state.gems.shift();
           const next = cloneItemInstance(h[slot]);
           next.gems.push(gid);
@@ -1368,6 +1457,7 @@ function resolveArrival(state, cell, botRng, metrics, runState, profile) {
         if (out === "victory") {
           if (state.bossRun.phaseIdx < state.bossRun.total - 1) {
             reviveDowned(state);
+            applyBossPhaseBreather(state);
             state.bossRun.phaseIdx++;
             manageParty(state, botRng, metrics, runState, profile);
           } else {

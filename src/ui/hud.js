@@ -239,13 +239,17 @@ export function createHud(ctx) {
             it.rarity === "legendary" ? `<span class="es-star">★</span>` : "";
           const upg =
             it.upgrade > 0 ? `<span class="es-upg">+${it.upgrade}</span>` : "";
+          const wSk =
+            it.slot === "weapon" && it.weaponSkill && SKILLS[it.weaponSkill]
+              ? `<span class="es-wskill" title="Навык оружия: ${esc(SKILLS[it.weaponSkill].name)}">${SKILLS[it.weaponSkill].emoji}</span>`
+              : "";
           const shortLabel =
             it.slot === "weapon" && it.family && WEAPON_FAMILIES[it.family]
               ? WEAPON_FAMILIES[it.family].label
               : slotLabel(slot);
           return `<div class="equip-slot rarity-${it.rarity || "common"}" data-party-tip="equip:${h.id}:${slot}">
             <div class="es-top">
-              <span class="es-left"><span class="es-ico">${it.emoji}</span>${star}${upg}</span>
+              <span class="es-left"><span class="es-ico">${it.emoji}</span>${star}${upg}${wSk}</span>
               ${dots}
             </div>
             <span class="es-name" style="color:${rm.color}">${esc(shortLabel)}</span>

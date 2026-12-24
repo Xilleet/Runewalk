@@ -203,10 +203,7 @@ export function executeEnemyTurn(state, enemy) {
       if (freeCell) break;
     }
     if (aliveEnemies.length < 4 && freeCell) {
-      const hasArcher = c.enemies.some(
-        (e) => e.id === "draugr_archer" && e.hp > 0,
-      );
-      const minionId = c.boss && !hasArcher ? "draugr_archer" : "skeleton";
+      const minionId = "skeleton";
       const minion = makeEnemy(
         minionId,
         state.rng,
@@ -214,6 +211,10 @@ export function executeEnemyTurn(state, enemy) {
         false,
         isNight(state),
       );
+      if (c.boss) {
+        minion.maxHp = Math.max(10, Math.round(minion.maxHp * 0.75));
+        minion.hp = minion.maxHp;
+      }
       const sameCount = c.enemies.filter((e) => e.id === minionId).length;
       if (sameCount > 0) {
         minion.num = sameCount + 1;
@@ -395,20 +396,80 @@ export function executeEnemyTurn(state, enemy) {
   ];
   const tier = enemyTier(state);
 
-  if (res.hit && target.hp > 0) {
+  if (res.hit && target.hp > 0 && enemy.hp > 0) {
     if (
       (intent.type === "push" || intent.type === "chill_push") &&
       target.grid?.row === 0
     ) {
-      const col = target.grid.col;
-      const back = heroSide.find(
-        (u) => u.hp > 0 && u.grid?.row === 1 && u.grid?.col === col,
-      );
-      if (!back) {
-        moveUnitToCell(heroSide, target, 1, col);
-        res.movedId = target.uid || target.id;
+      if (!target.summon && target.traits?.includes("juggernaut")) {
         c.log.push({
-          text: `🔨 ${enemy.name} отбрасывает ${target.name} в тыл!`,
+          text: `🗿 ${target.name} стоит скалой и не сдвигается (Колосс)!`,
+          cls: "cl-heal",
+        });
+      } else {
+        const col = target.grid.col;
+        const back = heroSide.find(
+          (u) => u.hp > 0 && u.grid?.row === 1 && u.grid?.col === col,
+        );
+        if (!back) {
+          moveUnitToCell(heroSide, target, 1, col);
+          res.movedId = target.uid || target.id;
+          c.log.push({
+            text: `🔨 ${enemy.name} отбрасывает ${target.name} в тыл!`,
+            cls: "cl-hit",
+          });
+          onUnitEnterTile(
+            state,
+            targetKind,
+            target,
+            tier,
+            target.summon ? 0 : heroCombatStats(target).hazardResist || 0,
+          );
+        } else {
+          const colDmg = 3 + tier;
+          target.hp = Math.max(0, target.hp - colDmg);
+          back.hp = Math.max(0, back.hp - colDmg);
+          res.dmg += colDmg;
+          res.splash.push({
+            uid: back.uid || back.id,
+            dmg: colDmg,
+            killed: back.hp <= 0,
+            name: back.name,
+          });
+          c.log.push({
+            text: `💥 Столкновение! ${target.name} врезается в ${back.name} (−${colDmg} ОЗ обоим)!`,
+            cls: "cl-hit",
+          });
+          if (target.hp <= 0) {
+            const msg = `💔 ${target.name} без сознания!`;
+            c.log.push({ text: msg, cls: "cl-death" });
+            if (!target.summon) addLog(state, msg, "bad");
+          }
+          if (back.hp <= 0) {
+            const msg = `💔 ${back.name} без сознания!`;
+            c.log.push({ text: msg, cls: "cl-death" });
+            if (!back.summon) addLog(state, msg, "bad");
+          }
+        }
+      }
+    } else if (intent.type === "pull" && target.grid?.row === 1) {
+      if (!target.summon && target.traits?.includes("juggernaut")) {
+        c.log.push({
+          text: `🗿 ${target.name} не поддаётся рывку (Колосс)!`,
+          cls: "cl-heal",
+        });
+      } else {
+        const col = target.grid.col;
+        const front = heroSide.find(
+          (u) => u.hp > 0 && u.grid?.row === 0 && u.grid?.col === col,
+        );
+        moveUnitToCell(heroSide, target, 0, col);
+        res.movedId = target.uid || target.id;
+        if (front) res.swappedId = front.uid || front.id;
+        c.log.push({
+          text: front
+            ? `🪝 ${enemy.name} вытягивает ${target.name} в авангард (вместо ${front.name})!`
+            : `🪝 ${enemy.name} вытягивает ${target.name} в авангард!`,
           cls: "cl-hit",
         });
         onUnitEnterTile(
@@ -418,61 +479,15 @@ export function executeEnemyTurn(state, enemy) {
           tier,
           target.summon ? 0 : heroCombatStats(target).hazardResist || 0,
         );
-      } else {
-        const colDmg = 3 + tier;
-        target.hp = Math.max(0, target.hp - colDmg);
-        back.hp = Math.max(0, back.hp - colDmg);
-        res.dmg += colDmg;
-        res.splash.push({
-          uid: back.uid || back.id,
-          dmg: colDmg,
-          killed: back.hp <= 0,
-          name: back.name,
-        });
-        c.log.push({
-          text: `💥 Столкновение! ${target.name} врезается в ${back.name} (−${colDmg} ОЗ обоим)!`,
-          cls: "cl-hit",
-        });
-        if (target.hp <= 0) {
-          const msg = `💔 ${target.name} без сознания!`;
-          c.log.push({ text: msg, cls: "cl-death" });
-          if (!target.summon) addLog(state, msg, "bad");
+        if (front) {
+          onUnitEnterTile(
+            state,
+            front.summon ? "ally" : "hero",
+            front,
+            tier,
+            front.summon ? 0 : heroCombatStats(front).hazardResist || 0,
+          );
         }
-        if (back.hp <= 0) {
-          const msg = `💔 ${back.name} без сознания!`;
-          c.log.push({ text: msg, cls: "cl-death" });
-          if (!back.summon) addLog(state, msg, "bad");
-        }
-      }
-    } else if (intent.type === "pull" && target.grid?.row === 1) {
-      const col = target.grid.col;
-      const front = heroSide.find(
-        (u) => u.hp > 0 && u.grid?.row === 0 && u.grid?.col === col,
-      );
-      moveUnitToCell(heroSide, target, 0, col);
-      res.movedId = target.uid || target.id;
-      if (front) res.swappedId = front.uid || front.id;
-      c.log.push({
-        text: front
-          ? `🪝 ${enemy.name} вытягивает ${target.name} в авангард (вместо ${front.name})!`
-          : `🪝 ${enemy.name} вытягивает ${target.name} в авангард!`,
-        cls: "cl-hit",
-      });
-      onUnitEnterTile(
-        state,
-        targetKind,
-        target,
-        tier,
-        target.summon ? 0 : heroCombatStats(target).hazardResist || 0,
-      );
-      if (front) {
-        onUnitEnterTile(
-          state,
-          front.summon ? "ally" : "hero",
-          front,
-          tier,
-          front.summon ? 0 : heroCombatStats(front).hazardResist || 0,
-        );
       }
     } else if (intent.type === "ignite") {
       igniteTileAt(state, "hero", target.grid, enemy.name);
@@ -488,12 +503,19 @@ export function executeEnemyTurn(state, enemy) {
       !target.summon &&
       (target.focus || 0) > 0
     ) {
-      target.focus--;
-      res.focusDrained = 1;
-      c.log.push({
-        text: `🌀 ${enemy.name} вытягивает −1 ⚡ Фокуса у ${target.name}!`,
-        cls: "cl-hit",
-      });
+      if (target.traits?.includes("stoic")) {
+        c.log.push({
+          text: `🪨 ${target.name} сохраняет ясность разума (Стоик)!`,
+          cls: "cl-heal",
+        });
+      } else {
+        target.focus--;
+        res.focusDrained = 1;
+        c.log.push({
+          text: `🌀 ${enemy.name} вытягивает −1 ⚡ Фокуса у ${target.name}!`,
+          cls: "cl-hit",
+        });
+      }
     } else if (intent.type === "freeze_cast") {
       const cr = applyChill(state, targetKind, target, true);
       if (cr.frozen) res.frozen = true;

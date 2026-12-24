@@ -19,6 +19,7 @@ import { GEMS, socketsForItem } from "./sockets.js";
 import {
   salvageItem,
   upgradeItem,
+  addSocket,
   transferAffix,
   smeltSimpleGems,
   reforgeWeirdGems,
@@ -160,6 +161,17 @@ export function inventoryUpgradeHeroItem(game, heroId, slot) {
   if (!res) return;
   sfx.defend();
   game.toast(`⚒️ Заточено: ${res.name}`);
+  game.refresh();
+}
+
+export function inventoryAddSocketToHero(game, heroId, slot) {
+  if (!game.hasForge()) return;
+  const hero = game.state.party.find((h) => h.id === heroId);
+  if (!hero) return;
+  const res = addSocket(game.state, hero, slot);
+  if (!res) return;
+  sfx.defend();
+  game.toast(`🕳️ Новое гнездо: ${res.name} (${res.sockets})`);
   game.refresh();
 }
 

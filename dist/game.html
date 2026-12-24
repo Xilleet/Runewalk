@@ -216,6 +216,7 @@ kbd {
 .es-ico { font-size: 13px; line-height: 1; flex-shrink: 0; }
 .es-star { font-size: 9px; color: var(--gold-bright); line-height: 1; }
 .es-upg { font-size: 9px; font-weight: 700; color: var(--gold-bright); line-height: 1; }
+.es-wskill { font-size: 10px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7)); }
 .es-name {
   display: block; width: 100%; line-height: 1.15;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -770,6 +771,11 @@ kbd {
   box-shadow: inset 0 0 14px rgba(235, 168, 80, 0.28);
 }
 .btn.skill-btn   { border-color: #4b5d82; background: linear-gradient(180deg, #27324a, #1d2538); }
+.btn.weapon-skill-btn {
+  border-color: #8f6b32;
+  background: linear-gradient(180deg, #3a2d1b, #261d12);
+  color: #f7deb0;
+}
 .bu-chance.good { color: #8fe070; border-color: #4c733d; }
 .bu-chance.mid  { color: var(--gold-bright); border-color: #705b24; }
 .bu-chance.low  { color: #ff7a70; border-color: #7c3a35; }
@@ -12039,7 +12045,7 @@ const SKILLS = {
     needTarget: true,
     owner: "hero",
     tags: ["magic", "attack", "cold", "debuff", "ranged"],
-    desc: "Ослабляет цель (−40% атаки), тушит огонь и вешает 🥶 Озноб (под ⚡ Фокусом 🧊 Замораживает озябшую цель).",
+    desc: "Ослабляет цель (−40% атаки), тушит огонь и вешает 🥶 Озноб (+20% урона по озябшим; под ⚡ Фокусом 🧊 Замораживает).",
   },
   holy_mend: {
     name: "Свет милости",
@@ -12104,6 +12110,80 @@ const SKILLS = {
     owner: "hero",
     tags: ["magic", "attack", "fire", "ranged"],
     desc: "Обжигает цель огнём сквозь прикрытие и поджигает клетку под ней.",
+  },
+
+  // ---------- НАВЫКИ ОРУЖИЯ (без камней поддержки) ----------
+  wpn_riposte: {
+    name: "Рипост",
+    emoji: "⚔️",
+    cd: 3,
+    needTarget: false,
+    owner: "weapon",
+    tags: ["melee", "guard"],
+    desc: "Защита ×2 до след. хода и контратака (+25% урона, +25% точн., +1 ⚡ при попадании) на первый удар врага.",
+  },
+  wpn_cleave_row: {
+    name: "Широкий размах",
+    emoji: "🪓",
+    cd: 4,
+    needTarget: true,
+    owner: "weapon",
+    tags: ["melee", "attack"],
+    desc: "Бьёт цель и соседа в том же ряду, сбивая Блок с обоих.",
+  },
+  wpn_sunder: {
+    name: "Раскол брони",
+    emoji: "🔨",
+    cd: 4,
+    needTarget: true,
+    owner: "weapon",
+    tags: ["melee", "attack", "debuff"],
+    desc: "Пробивает +4 брони, сбивает Блок и вешает Раскол (+20% входящего урона до конца раунда).",
+  },
+  wpn_double_stab: {
+    name: "Двойной выпад",
+    emoji: "🗡️",
+    cd: 3,
+    needTarget: true,
+    owner: "weapon",
+    tags: ["melee", "attack"],
+    desc: "2 быстрых удара по 60% урона — дважды срабатывают крит, вампиризм и эффекты камней.",
+  },
+  wpn_hunters_mark: {
+    name: "Метка охотника",
+    emoji: "🎯",
+    cd: 3,
+    needTarget: true,
+    owner: "weapon",
+    tags: ["ranged", "attack", "debuff", "ignore_cover"],
+    desc: "Выстрел сквозь прикрытие (85% урона); вешает Метку (+15% точн., +25% крита отряду до конца раунда).",
+  },
+  wpn_knockback_bolt: {
+    name: "Отбрасывающий болт",
+    emoji: "🏹",
+    cd: 4,
+    needTarget: true,
+    owner: "weapon",
+    tags: ["ranged", "attack", "shift"],
+    desc: "Выстрел (90% урона, +1 пробитие): толкает цель в тыл (или сталкивает с уроном и оглушением); в тылу ослабляет.",
+  },
+  wpn_arcane_rune: {
+    name: "Магическая руна",
+    emoji: "✨",
+    cd: 4,
+    needTarget: false,
+    owner: "weapon",
+    tags: ["magic"],
+    desc: "Даёт защиту ×2 до след. хода и ставит под героем Древнюю руну на 4 х. (+15% крита, +1 ур.); на руне — обновляет и даёт +1 ⚡.",
+  },
+  wpn_polarity_swap: {
+    name: "Смена полярности",
+    emoji: "🔄",
+    cd: 3,
+    needTarget: true,
+    owner: "weapon",
+    tags: ["magic", "attack", "shift", "ranged", "ignore_cover"],
+    desc: "Удар сквозь прикрытие (75% урона) и обмен цели местами с другим врагом (при одиночной цели ослабляет на 1 атаку).",
   },
 
   // ---------- НАВЫКИ ВРАГОВ ----------
@@ -12380,6 +12460,33 @@ const WEAPON_FAMILIES = {
   staff: { label: "Посох", desc: "+15% к силе магических навыков" },
   wand: { label: "Жезл", desc: "+8% точности; крит поджигает или остужает" },
 };
+
+const WEAPON_FAMILY_SKILLS = {
+  sword: "wpn_riposte",
+  axe: "wpn_cleave_row",
+  mace: "wpn_sunder",
+  dagger: "wpn_double_stab",
+  bow: "wpn_hunters_mark",
+  crossbow: "wpn_knockback_bolt",
+  staff: "wpn_arcane_rune",
+  wand: "wpn_polarity_swap",
+};
+
+// Шанс, что выпавшее оружие получит навык своего типа (family)
+const WEAPON_SKILL_CHANCE = {
+  common: 0.25,
+  uncommon: 0.5,
+  rare: 0.7,
+  epic: 0.85,
+  legendary: 1.0,
+};
+
+function rollWeaponSkill(rng, family, rarity = "common") {
+  const sid = WEAPON_FAMILY_SKILLS[family];
+  if (!sid) return null;
+  const p = WEAPON_SKILL_CHANCE[rarity] ?? 0;
+  return p > 0 && rng.chance(p) ? sid : null;
+}
 
 const WEAPONS = {
   rusty: {
@@ -12771,6 +12878,15 @@ const ARMORS = {
     emoji: "👕",
     def: 0,
     price: 0,
+  },
+  apprentice_cloak: {
+    slot: "armor",
+    rarity: "common",
+    name: "Тканая накидка",
+    emoji: "🧣",
+    def: 0,
+    eva: 0.05,
+    price: 16,
   },
   robe: {
     slot: "armor",
@@ -14041,14 +14157,14 @@ const CLASSES = {
   mage: {
     name: "Чародей",
     emoji: "🔮",
-    hp: 25,
+    hp: 28,
     primary: "int",
     weaponStats: ["int"],
     front: false,
     strongCover: false,
     stats: { str: 3, agi: 5, int: 9, vit: 4 },
     weapon: "staff",
-    armor: "none",
+    armor: "apprentice_cloak",
     skills: ["chain_bolt", "frost_bolt"],
     desc: "Хрупкий, но испепеляет линию врагов и гасит пламя стужей.",
   },
@@ -15816,6 +15932,146 @@ const TRAITS = {
     neg: "−5% крита и −5% точности.",
     quote: "Всегда таскает в кармане пучок мяты.",
   },
+
+  // ---------- Ось 8: Стиль боя (combat_style) ----------
+  duelist: {
+    id: "duelist",
+    axis: "combat_style",
+    name: "Дуэлянт",
+    emoji: "🤺",
+    pos: "+2 к скорости; против последнего врага: +15% крита и +1 к урону.",
+    neg: "−1 к защите.",
+    quote: "Толпа утомляет. Поединок — вот его стихия.",
+  },
+  juggernaut: {
+    id: "juggernaut",
+    axis: "combat_style",
+    name: "Колосс",
+    emoji: "🗿",
+    pos: "+1 к защите и иммунитет к вражеским сдвигам (таран/рывок).",
+    neg: "−2 к скорости и −5% уклонения.",
+    quote: "Его проще обойти, чем сдвинуть.",
+  },
+
+  // ---------- Ось 9: Воля и Фокус (focus_mind) ----------
+  stoic: {
+    id: "stoic",
+    axis: "focus_mind",
+    name: "Стоик",
+    emoji: "🪨",
+    pos: "+1 к макс. Фокусу и иммунитет к его похищению врагами.",
+    neg: "−1 к урону, пока у героя меньше 2 ⚡ Фокуса.",
+    quote: "Его разум — глухой колодец; в нём не слышно чужих шёпотов.",
+  },
+  impetuous: {
+    id: "impetuous",
+    axis: "focus_mind",
+    name: "Порывистый",
+    emoji: "⚡",
+    pos: "+1 к скорости; навыки в 1-м раунде боя: +15% крита и +2 к урону.",
+    neg: "−1 к макс. Фокусу.",
+    quote: "Действует прежде, чем успевает подумать.",
+  },
+
+  // ---------- Ось 10: Проклятия и тьма (occult) ----------
+  exorcist: {
+    id: "exorcist",
+    axis: "occult",
+    name: "Светлый дух",
+    emoji: "🕯️",
+    pos: "+2 к урону и +5% точности по нежити.",
+    neg: "−1 к урону по живым врагам.",
+    quote: "Запах склепа бодрит его сильнее утреннего ветра.",
+  },
+  cursed_blood: {
+    id: "cursed_blood",
+    axis: "occult",
+    name: "Проклятый",
+    emoji: "🌑",
+    pos: "В начале боя 1 враг ослаблен (−40%); +10% крита по ослабленным и озябшим.",
+    neg: "−4 макс. ОЗ.",
+    quote: "Тень идёт рядом с ним — и иногда кусает других.",
+  },
+
+  // ---------- Ось 11: Снаряжение (gear_style) ----------
+  tinker: {
+    id: "tinker",
+    axis: "gear_style",
+    name: "Умелец",
+    emoji: "🔧",
+    pos: "Навыки оружия (Q): +15% урона, +10% точн., откат −1 х. (мин. 2).",
+    neg: "−10% урона обычной атаки.",
+    quote: "Любой клинок послужит — если знать, куда нажать.",
+  },
+  spartan: {
+    id: "spartan",
+    axis: "gear_style",
+    name: "Спартанец",
+    emoji: "🪵",
+    pos: "В лёгкой броне (защ. ≤ 1): +2 к урону и +15% уклонения.",
+    neg: "В тяжёлой броне (защ. ≥ 3): −1 к скорости и −5% точности.",
+    quote: "Лишнее железо лишь крадёт дыхание.",
+  },
+
+  // ---------- Ось 12: Судьба (fortune) ----------
+  lucky: {
+    id: "lucky",
+    axis: "fortune",
+    name: "Баловень",
+    emoji: "🍀",
+    pos: "Бросает +1 куб в событиях и при разведке подземелий.",
+    neg: "−5% уклонения в бою.",
+    quote: "Монета всегда падает к нему орлом.",
+  },
+  bookworm: {
+    id: "bookworm",
+    axis: "fortune",
+    name: "Книжник",
+    emoji: "📖",
+    pos: "+20% к получаемому опыту.",
+    neg: "−4 макс. ОЗ и −10% урона в 1-м раунде боя.",
+    quote: "Любую битву можно выиграть, если вовремя её записать.",
+  },
+
+  // ---------- Ось 13: Командный дух (teamwork) ----------
+  captain: {
+    id: "captain",
+    axis: "teamwork",
+    name: "Вожак",
+    emoji: "📯",
+    pos: "Пока стоит в Авангарде, весь отряд получает +5% точности и +5% крита.",
+    neg: "−5% личного уклонения.",
+    quote: "Пока его горн поёт, строй не дрогнет.",
+  },
+  lone_wolf: {
+    id: "lone_wolf",
+    axis: "teamwork",
+    name: "Волк-одиночка",
+    emoji: "🐺",
+    pos: "Один на линии: +2 к урону и +8% уклонения.",
+    neg: "С союзником на линии: −1 к защите и −5% точности.",
+    quote: "Не мешайся под рукой — и я справлюсь сам.",
+  },
+
+  // ---------- Ось 14: Выживание (survival) ----------
+  scout_eye: {
+    id: "scout_eye",
+    axis: "survival",
+    name: "Зоркий",
+    emoji: "🗺️",
+    pos: "+1 к обзору на карте; +10% точности по врагам в Зарослях и Сугробах.",
+    neg: "−3 макс. ОЗ.",
+    quote: "Видит тропу раньше, чем она появится под сапогом.",
+  },
+  stubborn: {
+    id: "stubborn",
+    axis: "survival",
+    name: "Упрямый",
+    emoji: "🐏",
+    pos: "Игнорирует Ослабление (−40%); при ОЗ < 50%: +2 к урону.",
+    neg: "Пока ОЗ > 75%: −1 к урону.",
+    quote: "Пока не прижмут к стене, бьёт вполсилы.",
+  },
 };
 
 const TRAIT_IDS = Object.keys(TRAITS);
@@ -16420,7 +16676,11 @@ function rollLootItem(
 
   if (slot === "weapon") {
     item.stat = base.stat;
-    if (base.family) item.family = base.family;
+    if (base.family) {
+      item.family = base.family;
+      const wSkill = rollWeaponSkill(rng, base.family, rarity);
+      if (wSkill) item.weaponSkill = wSkill;
+    }
     item.dmg = [
       base.dmg[0] + Math.floor(meta.power / 2),
       base.dmg[1] + meta.power,
@@ -16556,6 +16816,10 @@ function itemDesc(ref, includeSockets = true) {
   if (item.family && WEAPON_FAMILIES[item.family]) {
     const wf = WEAPON_FAMILIES[item.family];
     parts.push(`${wf.label}: ${wf.desc}`);
+  }
+  if (item.weaponSkill && SKILLS[item.weaponSkill]) {
+    const sk = SKILLS[item.weaponSkill];
+    parts.push(`навык: ${sk.emoji} ${sk.name} (откат ${sk.cd} х.)`);
   }
   if (item.dmgBonus) parts.push(`${fmt(item.dmgBonus)} к урону`);
   if (item.def) parts.push(`защита ${fmt(item.def)}`);
@@ -16707,7 +16971,17 @@ function rollPartyUnique(rng, party = [], zone = 1) {
       )
     : pool;
   const chosen = rng.pick(partyFit.length ? partyFit : pool);
-  return cloneItemInstance(chosen);
+  const cloned = cloneItemInstance(chosen);
+  if (
+    cloned &&
+    cloned.slot === "weapon" &&
+    cloned.family &&
+    !cloned.weaponSkill &&
+    WEAPON_FAMILY_SKILLS[cloned.family]
+  ) {
+    cloned.weaponSkill = WEAPON_FAMILY_SKILLS[cloned.family];
+  }
+  return cloned;
 }
 
 // ===== src/mapgen.js =====
@@ -17368,7 +17642,12 @@ function visionRadius(state) {
     (h) =>
       h.hp > 0 && Array.isArray(h.perks) && h.perks.includes("lightbearer"),
   );
-  const base = isNight(state) && !hasLight ? 1 : VISION_RADIUS;
+  const hasScout = (state.party || []).some(
+    (h) =>
+      h.hp > 0 && Array.isArray(h.traits) && h.traits.includes("scout_eye"),
+  );
+  const base =
+    (isNight(state) && !hasLight ? 1 : VISION_RADIUS) + (hasScout ? 1 : 0);
   return Math.max(1, base + getWeatherVisionModifier(state));
 }
 
@@ -17384,7 +17663,20 @@ function makeHero(
   const traits = Array.isArray(forcedTraits)
     ? [...forcedTraits]
     : rollHeroTraits(rng?.seed || "hero", "h" + idx);
-  const startHp = cls.hp + (traits.includes("ascetic") ? 4 : 0);
+  const startHp = Math.max(
+    10,
+    cls.hp +
+      (traits.includes("ascetic") ? 4 : 0) -
+      (traits.includes("cursed_blood") ? 4 : 0) -
+      (traits.includes("bookworm") ? 4 : 0) -
+      (traits.includes("scout_eye") ? 3 : 0),
+  );
+  const startFocus = Math.max(
+    1,
+    BASE_MAX_FOCUS +
+      (traits.includes("stoic") ? 1 : 0) -
+      (traits.includes("impetuous") ? 1 : 0),
+  );
   const hero = {
     id: "h" + idx,
     classId,
@@ -17394,8 +17686,8 @@ function makeHero(
     xp: 0,
     hp: startHp,
     maxHp: startHp,
-    focus: BASE_MAX_FOCUS,
-    maxFocus: BASE_MAX_FOCUS,
+    focus: startFocus,
+    maxFocus: startFocus,
     stats: { ...cls.stats },
     weapon: cls.weapon,
     armor: cls.armor,
@@ -17500,7 +17792,11 @@ function xpNext(level) {
 }
 
 function gainXp(state, hero, amount) {
-  hero.xp += amount;
+  const effXp =
+    Array.isArray(hero.traits) && hero.traits.includes("bookworm")
+      ? Math.round(amount * 1.2)
+      : amount;
+  hero.xp += effXp;
   if (!Array.isArray(hero.pendingLevelUps)) hero.pendingLevelUps = [];
   if (!Array.isArray(hero.perks)) hero.perks = [];
   let ups = 0;
@@ -17856,6 +18152,7 @@ function canSocketSupport(hero, skillId, supportId) {
   const sk = SKILLS[skillId];
   const sup = SUPPORT_GEMS[supportId];
   if (!hero || !sk || !sup) return false;
+  if (sk.owner === "weapon") return false;
   if (!CLASSES[hero.classId]?.skills?.includes(skillId)) return false;
   const tags = sk.tags || [];
   if (sup.requireAll && !sup.requireAll.every((t) => tags.includes(t)))
@@ -18233,21 +18530,31 @@ function heroCombatStats(h) {
 
   const isFront = h.grid?.row === 0;
   const isBack = h.grid?.row === 1;
+  const aDef = a?.def || 0;
+  const isSpartan = heroHasTrait(h, "spartan");
   const trBonus =
     (heroHasTrait(h, "brawler") ? (isFront ? 1 : isBack ? -1 : 0) : 0) +
-    (heroHasTrait(h, "homebody") && isBack ? 1 : 0);
+    (heroHasTrait(h, "homebody") && isBack ? 1 : 0) +
+    (isSpartan && aDef <= 1 ? 2 : 0);
   const trAcc =
     (heroHasTrait(h, "gambler") ? -0.08 : 0) +
     (heroHasTrait(h, "cautious") ? 0.1 : 0) +
     (heroHasTrait(h, "herbalist") ? -0.05 : 0) +
     (heroHasTrait(h, "brawler") && isBack ? -0.05 : 0) +
-    (heroHasTrait(h, "homebody") && isFront ? -0.05 : 0);
+    (heroHasTrait(h, "homebody") && isFront ? -0.05 : 0) +
+    (isSpartan && aDef >= 3 ? -0.05 : 0);
   const trEva =
     (heroHasTrait(h, "coward") ? 0.1 : 0) +
-    (heroHasTrait(h, "homebody") && isBack ? 0.08 : 0);
+    (heroHasTrait(h, "homebody") && isBack ? 0.08 : 0) +
+    (heroHasTrait(h, "juggernaut") ? -0.05 : 0) +
+    (heroHasTrait(h, "lucky") ? -0.05 : 0) +
+    (heroHasTrait(h, "captain") ? -0.05 : 0) +
+    (isSpartan && aDef <= 1 ? 0.15 : 0);
   const trDef =
     (heroHasTrait(h, "brawler") && isFront ? 1 : 0) +
-    (heroHasTrait(h, "homebody") && isFront ? -1 : 0);
+    (heroHasTrait(h, "homebody") && isFront ? -1 : 0) +
+    (heroHasTrait(h, "juggernaut") ? 1 : 0) +
+    (heroHasTrait(h, "duelist") ? -1 : 0);
   const trCrit =
     (heroHasTrait(h, "gambler") ? 0.1 : 0) +
     (heroHasTrait(h, "cautious") ? -0.05 : 0) +
@@ -18256,7 +18563,12 @@ function heroCombatStats(h) {
   const trRegen =
     (heroHasTrait(h, "ascetic") ? 1 : 0) +
     (heroHasTrait(h, "herbalist") ? 1 : 0);
-  const trSpd = heroHasTrait(h, "cautious") ? -1 : 0;
+  const trSpd =
+    (heroHasTrait(h, "cautious") ? -1 : 0) +
+    (heroHasTrait(h, "duelist") ? 2 : 0) +
+    (heroHasTrait(h, "juggernaut") ? -2 : 0) +
+    (heroHasTrait(h, "impetuous") ? 1 : 0) +
+    (isSpartan && aDef >= 3 ? -1 : 0);
 
   const salveDef = h._salveBuff ? 1 : 0;
   const salveResist = h._salveBuff ? 1 : 0;
@@ -18978,6 +19290,7 @@ function startCombat(state, enemyIds, opts = {}) {
   for (const h of state.party) {
     h.cds = {};
     h.defending = false;
+    h.riposte = false;
     h.weakened =
       opts.ambushed && h.hp > 0 && heroHasTrait(h, "coward") ? 1 : false;
     h.stunned = false;
@@ -19031,6 +19344,16 @@ function startCombat(state, enemyIds, opts = {}) {
       cls: "cl-hit",
     });
   }
+  for (const h of state.party) {
+    if (h.hp > 0 && heroHasTrait(h, "cursed_blood") && enemies.length) {
+      const victim = state.rng.pick(enemies);
+      victim.weakened = Math.max(Number(victim.weakened) || 0, 1);
+      state.combat.log.push({
+        text: `🌑 Проклятый (${h.name}): ${victim.name} начинает бой ослабленным (−40%)!`,
+        cls: "cl-hit",
+      });
+    }
+  }
   buildOrder(state);
   state.phase = "combat";
   addLog(
@@ -19080,6 +19403,7 @@ function unitAlive(u) {
 function startUnitTurn(state, u) {
   if (!u) return;
   u.ref.defending = false;
+  u.ref.riposte = false;
   u.ref.bulwarkAll = false;
   u.ref._bulwarkFocusReady = false;
   if (u.kind === "hero" && u.ref.cds) {
@@ -19106,6 +19430,7 @@ function buildOrder(state) {
   const c = state.combat;
   for (const e of c.enemies) {
     e.marked = false;
+    e.sundered = false;
     if (e.hp > 0) e.intent = rollEnemyIntent(state, e);
   }
   const units = [
@@ -19260,6 +19585,14 @@ function applyChill(state, side, unit, canFreeze = false, turns = 2) {
 
 const HAWK_TILES = new Set(["highground", "bush", "snowdrift"]);
 
+function hasColumnPartner(state, hero) {
+  if (!hero?.grid) return false;
+  const sideUnits = [...state.party, ...(state.combat?.allies || [])];
+  return sideUnits.some(
+    (u) => u !== hero && u.hp > 0 && u.grid && u.grid.col === hero.grid.col,
+  );
+}
+
 function lichCrystalShield(combat, targetEnemy) {
   if (!combat || targetEnemy?.id !== "lich") return 0;
   const crystals = combat.enemies.filter(
@@ -19318,6 +19651,13 @@ function previewHeroAction(
     }
     return { kind: "summon", count: 0, max: 1 };
   }
+  if (skillId === "wpn_riposte") {
+    return { kind: "riposte" };
+  }
+  if (skillId === "wpn_arcane_rune") {
+    const cur = getTileAt(c, "hero", hero);
+    return { kind: "rune", refresh: cur?.type === "rune" };
+  }
   if (!targetEnemy || targetEnemy.hp <= 0) return null;
 
   const a = heroCombatStats(hero);
@@ -19350,7 +19690,8 @@ function previewHeroAction(
     accBonus = 0.1;
     ignoreCover = true;
   } else if (skillId === "frost_bolt") {
-    dmgMult = 0.8;
+    const alreadyCold = (targetEnemy.chilled || 0) > 0 || !!targetEnemy.frozen;
+    dmgMult = alreadyCold ? 0.9 * 1.2 : 0.9;
     accBonus = 0.15;
   } else if (skillId === "smite") {
     const smiteBonus =
@@ -19380,6 +19721,28 @@ function previewHeroAction(
     ignoreCover = true;
   } else if (skillId === "flame_burst") {
     accBonus = 0.05;
+    ignoreCover = true;
+  } else if (skillId === "wpn_cleave_row") {
+    dmgMult = 0.9;
+    accBonus = 0.05;
+  } else if (skillId === "wpn_sunder") {
+    dmgMult = 0.95;
+    accBonus = 0.1;
+    skillPierce = 4;
+  } else if (skillId === "wpn_double_stab") {
+    dmgMult = 0.6;
+    accBonus = 0.08;
+  } else if (skillId === "wpn_hunters_mark") {
+    dmgMult = 0.85;
+    accBonus = 0.15;
+    ignoreCover = true;
+  } else if (skillId === "wpn_knockback_bolt") {
+    dmgMult = 0.9;
+    accBonus = 0.08;
+    skillPierce = 1;
+  } else if (skillId === "wpn_polarity_swap") {
+    dmgMult = 0.75;
+    accBonus = 0.15;
     ignoreCover = true;
   }
 
@@ -19479,6 +19842,60 @@ function previewHeroAction(
     accBonus -= 0.1;
   }
   if (heroHasTrait(hero, "greedy") && state.gold < 40) perkDmgBonus -= 1;
+  if (heroHasTrait(hero, "duelist") && aliveEnemiesPv === 1) {
+    critBonus += 0.15;
+    perkDmgBonus += 1;
+  }
+  if (heroHasTrait(hero, "stoic") && (hero.focus || 0) < 2) perkDmgBonus -= 1;
+  if (c.round === 1 && skillId && heroHasTrait(hero, "impetuous")) {
+    critBonus += 0.15;
+    perkDmgBonus += 2;
+  }
+  if (heroHasTrait(hero, "exorcist")) {
+    if (ENEMIES[targetEnemy.id]?.undead === true) {
+      perkDmgBonus += 2;
+      accBonus += 0.05;
+    } else {
+      perkDmgBonus -= 1;
+    }
+  }
+  if (
+    heroHasTrait(hero, "cursed_blood") &&
+    (!!targetEnemy.weakened ||
+      (targetEnemy.chilled || 0) > 0 ||
+      !!targetEnemy.frozen)
+  ) {
+    critBonus += 0.1;
+  }
+  if (heroHasTrait(hero, "tinker")) {
+    if (skillId && SKILLS[skillId]?.owner === "weapon") {
+      dmgMult *= 1.15;
+      accBonus += 0.1;
+    } else if (!skillId) {
+      dmgMult *= 0.9;
+    }
+  }
+  if (c.round === 1 && heroHasTrait(hero, "bookworm")) dmgMult *= 0.9;
+  if (
+    state.party.some(
+      (u) => u.hp > 0 && u.grid?.row === 0 && heroHasTrait(u, "captain"),
+    )
+  ) {
+    accBonus += 0.05;
+    critBonus += 0.05;
+  }
+  if (heroHasTrait(hero, "lone_wolf")) {
+    if (!hasColumnPartner(state, hero)) perkDmgBonus += 2;
+    else accBonus -= 0.05;
+  }
+  if (heroHasTrait(hero, "scout_eye")) {
+    const dt = getTileAt(c, "enemy", targetEnemy);
+    if (dt?.type === "bush" || dt?.type === "snowdrift") accBonus += 0.1;
+  }
+  if (heroHasTrait(hero, "stubborn")) {
+    if (hero.hp < hero.maxHp * 0.5) perkDmgBonus += 2;
+    else if (hero.hp > hero.maxHp * 0.75) perkDmgBonus -= 1;
+  }
   if (hero._smokeCrit) critBonus += 0.15;
   if (
     heroHasPerk(hero, "brittle_ice") &&
@@ -19541,10 +19958,12 @@ function previewHeroAction(
       ? Math.max(0.1, cover.reduction - 0.15)
       : cover.reduction;
 
-  const weakMult = hero.weakened ? BAL.weakenedMult : 1.0;
+  const weakMult =
+    hero.weakened && !heroHasTrait(hero, "stubborn") ? BAL.weakenedMult : 1.0;
   const frozenMult = targetEnemy.frozen
     ? BAL.frozenDmgMult + (heroHasUnique(hero, "eternal_winter") ? 0.25 : 0)
     : 1.0;
+  const sunderMult = targetEnemy.sundered ? 1.2 : 1.0;
   const calcDmg = (baseVal) => {
     let dmg = Math.max(
       1,
@@ -19552,10 +19971,13 @@ function previewHeroAction(
         (baseVal + a.bonus + oathBonus + aTile.dmgBonus + perkDmgBonus) *
           dmgMult *
           weakMult *
-          frozenMult,
+          frozenMult *
+          sunderMult,
       ) - effDef,
     );
-    const breaksBlock = skillId === "smite" && heroHasPerk(hero, "dawn_seal");
+    const breaksBlock =
+      skillId === "wpn_sunder" ||
+      (skillId === "smite" && heroHasPerk(hero, "dawn_seal"));
     if (targetEnemy.defending && !breaksBlock) dmg = Math.ceil(dmg / 2);
     if (cover.covered) dmg = Math.max(1, Math.round(dmg * (1 - effCoverRed)));
     const cShield = lichCrystalShield(c, targetEnemy);
@@ -19565,10 +19987,11 @@ function previewHeroAction(
 
   const minDmg = calcDmg(a.dmg[0]);
   const maxDmg = calcDmg(a.dmg[1]);
+  const hits = skillId === "wpn_double_stab" ? 2 : 1;
   const lethal =
-    minDmg >= targetEnemy.hp
+    minDmg * hits >= targetEnemy.hp
       ? "sure"
-      : maxDmg >= targetEnemy.hp
+      : maxDmg * hits >= targetEnemy.hp
         ? "maybe"
         : "no";
 
@@ -19576,6 +19999,7 @@ function previewHeroAction(
     kind: "attack",
     minDmg,
     maxDmg,
+    hits,
     hitChance,
     critChance,
     covered: cover.covered,
@@ -19700,6 +20124,65 @@ function performAttack(state, attacker, target, opts = {}) {
       famAcc -= 0.1;
     }
     if (heroHasTrait(h, "greedy") && state.gold < 40) perkDmgBonus -= 1;
+    if (heroHasTrait(h, "duelist") && aliveEnemies === 1) {
+      famCrit += 0.15;
+      perkDmgBonus += 1;
+    }
+    if (heroHasTrait(h, "stoic") && (h.focus || 0) < 2) perkDmgBonus -= 1;
+    if (
+      c.round === 1 &&
+      (opts.isSkill || opts.isWeaponSkill) &&
+      heroHasTrait(h, "impetuous")
+    ) {
+      famCrit += 0.15;
+      perkDmgBonus += 2;
+    }
+    if (target.kind === "enemy" && heroHasTrait(h, "exorcist")) {
+      if (dMeta?.undead === true) {
+        perkDmgBonus += 2;
+        famAcc += 0.05;
+      } else {
+        perkDmgBonus -= 1;
+      }
+    }
+    if (
+      target.kind === "enemy" &&
+      heroHasTrait(h, "cursed_blood") &&
+      (!!target.ref.weakened ||
+        (target.ref.chilled || 0) > 0 ||
+        !!target.ref.frozen)
+    ) {
+      famCrit += 0.1;
+    }
+    if (heroHasTrait(h, "tinker")) {
+      if (opts.isWeaponSkill) {
+        famDmgMult *= 1.15;
+        famAcc += 0.1;
+      } else if (opts.normalAttack) {
+        famDmgMult *= 0.9;
+      }
+    }
+    if (c.round === 1 && heroHasTrait(h, "bookworm")) famDmgMult *= 0.9;
+    if (
+      state.party.some(
+        (u) => u.hp > 0 && u.grid?.row === 0 && heroHasTrait(u, "captain"),
+      )
+    ) {
+      famAcc += 0.05;
+      famCrit += 0.05;
+    }
+    if (heroHasTrait(h, "lone_wolf")) {
+      if (!hasColumnPartner(state, h)) perkDmgBonus += 2;
+      else famAcc -= 0.05;
+    }
+    if (target.kind === "enemy" && heroHasTrait(h, "scout_eye")) {
+      const dt = getTileAt(c, "enemy", target.ref);
+      if (dt?.type === "bush" || dt?.type === "snowdrift") famAcc += 0.1;
+    }
+    if (heroHasTrait(h, "stubborn")) {
+      if (h.hp < h.maxHp * 0.5) perkDmgBonus += 2;
+      else if (h.hp > h.maxHp * 0.75) perkDmgBonus -= 1;
+    }
     if (h._smokeCrit) {
       famCrit += 0.15;
       h._smokeCrit = false;
@@ -19729,12 +20212,17 @@ function performAttack(state, attacker, target, opts = {}) {
 
   const aTile = getTileMods(c, attacker.kind, attacker.ref);
   const dTile = getTileMods(c, target.kind, target.ref);
+  const loneWolfSolo =
+    target.kind === "hero" && heroHasTrait(target.ref, "lone_wolf")
+      ? !hasColumnPartner(state, target.ref)
+      : null;
   const targetPerkEva =
     target.kind === "hero"
       ? (heroHasPerk(target.ref, "crimson_shadow") && target.ref.grid?.row === 1
           ? 0.1
           : 0) +
-        (heroHasTrait(target.ref, "lark") && isNight(state) ? -0.05 : 0)
+        (heroHasTrait(target.ref, "lark") && isNight(state) ? -0.05 : 0) +
+        (loneWolfSolo === true ? 0.08 : 0)
       : 0;
   const targetChillEva =
     (target.ref.chilled || 0) > 0
@@ -19783,7 +20271,10 @@ function performAttack(state, attacker, target, opts = {}) {
         perkDmgBonus) *
         famDmgMult,
     );
-    if (attacker.ref.weakened) {
+    if (
+      attacker.ref.weakened &&
+      !(attacker.kind === "hero" && heroHasTrait(attacker.ref, "stubborn"))
+    ) {
       dmg = Math.max(1, Math.round(dmg * BAL.weakenedMult));
     }
     result.crit = rng.chance(a.crit + aTile.crit + famCrit);
@@ -19797,19 +20288,24 @@ function performAttack(state, attacker, target, opts = {}) {
           : 0);
       dmg = Math.round(dmg * fMult);
     }
+    if (target.ref.sundered) {
+      dmg = Math.round(dmg * 1.2);
+    }
     const cautiousDef =
       target.kind === "hero" &&
       c.round === 1 &&
       heroHasTrait(target.ref, "cautious")
         ? 1
         : 0;
+    const loneWolfDefPen = loneWolfSolo === false ? -1 : 0;
     const effDef = opts.ignoreDef
       ? 0
       : Math.max(
           0,
           d.def +
             dTile.def +
-            cautiousDef -
+            cautiousDef +
+            loneWolfDefPen -
             ((a.pierce || 0) + (opts.pierceBonus || 0) + perkPierce),
         );
     dmg = Math.max(1, dmg - effDef);
@@ -20106,7 +20602,7 @@ function performAttack(state, attacker, target, opts = {}) {
       if (charger) {
         charger._oathCharge = Math.min(12, (charger._oathCharge || 0) + 3);
         c.log.push({
-          text: `☀️ ${charger.name} копит заряд Обетa (теперь +${charger._oathCharge})!`,
+          text: `☀️ ${charger.name} копит заряд Обета (теперь +${charger._oathCharge})!`,
           cls: "cl-heal",
         });
       }
@@ -20215,6 +20711,52 @@ function performAttack(state, attacker, target, opts = {}) {
   if (hit && dMeta?.frost_armor && attacker.ref.hp > 0) {
     const cr = applyChill(state, attacker.kind, attacker.ref, false);
     if (cr.chilled) result.attackerChilled = true;
+  }
+
+  // Стойка Рипоста (Клинок): контратака на первый попавший удар врага
+  if (
+    hit &&
+    !opts._isRiposte &&
+    attacker.kind === "enemy" &&
+    target.kind === "hero" &&
+    target.ref.riposte &&
+    target.ref.hp > 0 &&
+    attacker.ref.hp > 0
+  ) {
+    target.ref.riposte = false;
+    c.log.push({
+      text: `⚔️ ${target.ref.name} контратакует (Рипост)!`,
+      cls: "cl-heal",
+    });
+    const repRes = performAttack(
+      state,
+      { kind: "hero", ref: target.ref },
+      { kind: "enemy", ref: attacker.ref },
+      {
+        _isRiposte: true,
+        dmgMult: 1.25,
+        accBonus: 0.25,
+        noCleave: true,
+        noKnockback: true,
+      },
+    );
+    if (
+      repRes.hit &&
+      target.ref.hp > 0 &&
+      (target.ref.focus ?? 0) < (target.ref.maxFocus ?? 3)
+    ) {
+      target.ref.focus = (target.ref.focus ?? 0) + 1;
+      repRes.focusGained = (repRes.focusGained || 0) + 1;
+      c.log.push({
+        text: `⚡ Рипост возвращает +1 Фокуса ${target.ref.name}!`,
+        cls: "cl-heal",
+      });
+    }
+    result.riposte = {
+      a: target.ref.id,
+      t: attacker.ref.uid,
+      res: repRes,
+    };
   }
 
   if (attacker.kind === "hero" || attacker.kind === "ally") {
@@ -20373,14 +20915,17 @@ function makeSkillCtx(state, attacker, skillId, targetEnemy, optsIn) {
     (skillId === "raise_dead" && heroHasPerk(hero, "cursed_phalanx"))
       ? 1
       : 0;
+  const isWpn = sk.owner === "weapon";
+  const tinkerCdDrop = isWpn && heroHasTrait(hero, "tinker") ? 1 : 0;
   const setCd = () => {
     const cdDelta =
       (sups.includes("echo") ? 1 : 0) +
       (sups.includes("clarity") ? 1 : 0) +
       (sups.includes("ward") ? 1 : 0) -
       (sups.includes("haste") ? 1 : 0) -
-      perkCdDrop;
-    hero.cds[skillId] = Math.max(1, sk.cd + cdDelta);
+      perkCdDrop -
+      tinkerCdDrop;
+    hero.cds[skillId] = Math.max(isWpn ? 2 : 1, sk.cd + cdDelta);
   };
   return {
     state,
@@ -20401,6 +20946,7 @@ function makeSkillCtx(state, attacker, skillId, targetEnemy, optsIn) {
 function baseOpts(ctx, base) {
   const opts = { ...base, isSkill: true };
   const { hero, sk } = ctx;
+  if (sk.owner === "weapon") opts.isWeaponSkill = true;
   if (heroWeaponFamily(hero) === "staff" && (sk.tags || []).includes("magic")) {
     opts.dmgMult = (opts.dmgMult || 1) * 1.15;
   }
@@ -20514,6 +21060,10 @@ function applyHitSupportEffects(ctx, res, origGrid, chillTurns) {
       const spCover = getCoverInfo(state, "enemy", other);
       if (spCover.covered) {
         spDmg = Math.max(1, Math.round(spDmg * (1 - spCover.reduction)));
+      }
+      const spShield = lichCrystalShield(c, other);
+      if (spShield > 0) {
+        spDmg = Math.max(1, Math.round(spDmg * (1 - spShield)));
       }
       other.hp = Math.max(0, other.hp - spDmg);
       res.splash.push({
@@ -21314,9 +21864,17 @@ function performChainBolt(ctx) {
 }
 
 function performFrostBolt(ctx) {
+  const alreadyCold =
+    !!ctx.targetEnemy &&
+    ((ctx.targetEnemy.chilled || 0) > 0 || !!ctx.targetEnemy.frozen);
   return attackPipeline(
     ctx,
-    { dmgMult: 0.8, accBonus: 0.15, noCleave: true, isFrostBolt: true },
+    {
+      dmgMult: alreadyCold ? 0.9 * 1.2 : 0.9,
+      accBonus: 0.15,
+      noCleave: true,
+      isFrostBolt: true,
+    },
     {
       post(ctx, res, origGrid, chillTurns, weakenCharges) {
         const { state, hero, c, targetEnemy, sups, focused } = ctx;
@@ -21612,6 +22170,397 @@ function performRaiseDead(ctx) {
   return { hit: true, summonedUid: ally.uid };
 }
 
+// ===== src/combat/skills/weapons.js =====
+// ============================================================
+// skills/weapons.js — навыки от типа оружия (WEAPON_FAMILY_SKILLS).
+// Выпадают случайно на оружии в loot.js; камни поддержки сюда
+// не ставятся. Стартовый откат в бою всегда 0.
+// ============================================================
+
+
+
+
+
+
+
+
+
+function getHeroWeaponSkill(hero) {
+  if (!hero || hero.summon) return null;
+  const w = getItem(hero.weapon);
+  const sid = w?.weaponSkill;
+  return sid && SKILLS[sid]?.owner === "weapon" ? sid : null;
+}
+
+function findPolaritySwapPartner(combat, targetEnemy) {
+  if (!combat || !targetEnemy?.grid) return null;
+  const others = combat.enemies.filter(
+    (e) => e !== targetEnemy && e.hp > 0 && e.grid,
+  );
+  if (!others.length) return null;
+  const oppRow = targetEnemy.grid.row === 0 ? 1 : 0;
+  const sameColOpp = others.find(
+    (e) => e.grid.col === targetEnemy.grid.col && e.grid.row === oppRow,
+  );
+  if (sameColOpp) return sameColOpp;
+  const anyOpp = others
+    .filter((e) => e.grid.row === oppRow)
+    .sort(
+      (a, b) =>
+        Math.abs(a.grid.col - targetEnemy.grid.col) -
+        Math.abs(b.grid.col - targetEnemy.grid.col),
+    );
+  if (anyOpp.length) return anyOpp[0];
+  return others.sort(
+    (a, b) =>
+      Math.abs(a.grid.col - targetEnemy.grid.col) -
+      Math.abs(b.grid.col - targetEnemy.grid.col),
+  )[0];
+}
+
+// ---------- ⚔️ Клинок: Рипост ----------
+function performRiposte(ctx) {
+  const { hero, c, setCd } = ctx;
+  setCd();
+  hero.defending = true;
+  hero.riposte = true;
+  c.log.push({
+    text: `⚔️ ${hero.name} встаёт в стойку Рипоста: защита ×2 и контратака на первый удар!`,
+    cls: "cl-heal",
+  });
+  return { hit: true, riposte: true };
+}
+
+// ---------- 🪓 Топор: Широкий размах ----------
+function performCleaveRow(ctx) {
+  return attackPipeline(
+    ctx,
+    { dmgMult: 0.9, accBonus: 0.05, noCleave: true },
+    {
+      onHit(ctx) {
+        const { c, targetEnemy } = ctx;
+        if (targetEnemy.hp > 0 && targetEnemy.defending) {
+          targetEnemy.defending = false;
+          c.log.push({
+            text: `🪓 Размах сбивает блок с ${targetEnemy.name}!`,
+            cls: "cl-hit",
+          });
+        }
+      },
+      post(ctx, res, origGrid) {
+        const { state, attacker, hero, c } = ctx;
+        if (!origGrid || hero.hp <= 0) return;
+        const adj = c.enemies
+          .filter(
+            (e) =>
+              e !== ctx.targetEnemy &&
+              e.hp > 0 &&
+              e.grid &&
+              e.grid.row === origGrid.row &&
+              Math.abs(e.grid.col - origGrid.col) === 1,
+          )
+          .sort((a, b) =>
+            a.defending === b.defending
+              ? a.grid.col - b.grid.col
+              : a.defending
+                ? -1
+                : 1,
+          );
+        const side = adj[0];
+        if (!side) return;
+        const secOpts = {
+          dmgMult: 0.85,
+          accBonus: 0.05 + (ctx.focused ? 0.25 : 0),
+          critBonus: ctx.focused ? 0.15 : 0,
+          pierceBonus: ctx.focused ? 2 : 0,
+          focused: ctx.focused,
+          isSkill: true,
+          isWeaponSkill: true,
+          noCleave: true,
+          noKnockback: true,
+        };
+        const sec = performAttack(
+          state,
+          attacker,
+          { kind: "enemy", ref: side },
+          secOpts,
+        );
+        if (sec.hit) {
+          if (side.hp > 0 && side.defending) {
+            side.defending = false;
+            c.log.push({
+              text: `🪓 Размах сбивает блок с ${side.name}!`,
+              cls: "cl-hit",
+            });
+          }
+          res.splash.push({
+            uid: side.uid,
+            dmg: sec.dmg,
+            killed: sec.killed,
+            name: side.name,
+          });
+          if (sec.healed) res.healed = (res.healed || 0) + sec.healed;
+          if (sec.focusGained)
+            res.focusGained = (res.focusGained || 0) + sec.focusGained;
+          if (sec.thornsDmg)
+            res.thornsDmg = (res.thornsDmg || 0) + sec.thornsDmg;
+        }
+      },
+    },
+  );
+}
+
+// ---------- 🔨 Булава: Раскол брони ----------
+function performSunder(ctx) {
+  return attackPipeline(
+    ctx,
+    {
+      dmgMult: 0.95,
+      accBonus: 0.1,
+      pierceBonus: 4,
+      ignoreDefending: true,
+      noCleave: true,
+    },
+    {
+      onHit(ctx) {
+        const { c, targetEnemy } = ctx;
+        if (targetEnemy.hp > 0 && targetEnemy.defending) {
+          targetEnemy.defending = false;
+          c.log.push({
+            text: `💥 Раскол сбивает блок с ${targetEnemy.name}!`,
+            cls: "cl-hit",
+          });
+        }
+      },
+      post(ctx) {
+        const { c, targetEnemy } = ctx;
+        if (targetEnemy.hp > 0) {
+          targetEnemy.sundered = true;
+          c.log.push({
+            text: `🔨 ${targetEnemy.name} получает Раскол (+20% входящего урона до конца раунда)!`,
+            cls: "cl-hit",
+          });
+        }
+      },
+    },
+  );
+}
+
+// ---------- 🗡️ Кинжал: Двойной выпад ----------
+function performDoubleStab(ctx) {
+  const { state, attacker, hero, targetEnemy, focused, setCd } = ctx;
+  if (!targetEnemy || targetEnemy.hp <= 0) return { hit: false };
+  setCd();
+  const target = { kind: "enemy", ref: targetEnemy };
+  const opts = {
+    dmgMult: 0.6,
+    accBonus: 0.08 + (focused ? 0.25 : 0),
+    critBonus: focused ? 0.15 : 0,
+    pierceBonus: focused ? 2 : 0,
+    focused,
+    isSkill: true,
+    isWeaponSkill: true,
+    noCleave: true,
+    noKnockback: true,
+  };
+  const r1 = performAttack(state, attacker, target, opts);
+  const empty = {
+    hit: false,
+    crit: false,
+    dmg: 0,
+    killed: false,
+    healed: 0,
+    stunned: false,
+    focusGained: 0,
+    splash: [],
+    thornsDmg: 0,
+    covered: false,
+  };
+  const r2 =
+    targetEnemy.hp > 0 && hero.hp > 0
+      ? performAttack(state, attacker, target, opts)
+      : empty;
+  return {
+    hit: r1.hit || r2.hit,
+    crit: r1.crit || r2.crit,
+    dmg: (r1.dmg || 0) + (r2.dmg || 0),
+    killed: r1.killed || r2.killed,
+    healed: (r1.healed || 0) + (r2.healed || 0),
+    stunned: r1.stunned || r2.stunned,
+    frozen: r1.frozen || r2.frozen,
+    chilled: r1.chilled || r2.chilled,
+    melted: r1.melted || r2.melted,
+    focusGained: (r1.focusGained || 0) + (r2.focusGained || 0),
+    thornsDmg: (r1.thornsDmg || 0) + (r2.thornsDmg || 0),
+    attackerChilled: r1.attackerChilled || r2.attackerChilled,
+    covered: r1.covered || r2.covered,
+    splash: [...(r1.splash || []), ...(r2.splash || [])],
+  };
+}
+
+// ---------- 🏹 Лук: Метка охотника ----------
+function performHuntersMark(ctx) {
+  return attackPipeline(
+    ctx,
+    { dmgMult: 0.85, accBonus: 0.15, ignoreCover: true, noCleave: true },
+    {
+      post(ctx) {
+        const { c, targetEnemy } = ctx;
+        if (targetEnemy.hp > 0) {
+          targetEnemy.marked = true;
+          c.log.push({
+            text: `🎯 ${targetEnemy.name} под Меткой охотника (+15% точн., +25% крита отряду до конца раунда)!`,
+            cls: "cl-hit",
+          });
+        }
+      },
+    },
+  );
+}
+
+// ---------- 🏹 Арбалет: Отбрасывающий болт ----------
+function performKnockbackBolt(ctx) {
+  return attackPipeline(
+    ctx,
+    {
+      dmgMult: 0.9,
+      accBonus: 0.08,
+      pierceBonus: 1,
+      noCleave: true,
+      noKnockback: true,
+    },
+    {
+      post(ctx, res) {
+        const { state, c, targetEnemy } = ctx;
+        if (targetEnemy.hp <= 0 || !targetEnemy.grid) return;
+        if (targetEnemy.grid.row === 0) {
+          const col = targetEnemy.grid.col;
+          const back = c.enemies.find(
+            (e) => e.hp > 0 && e.grid?.row === 1 && e.grid?.col === col,
+          );
+          if (!back) {
+            moveUnitToCell(c.enemies, targetEnemy, 1, col);
+            c.log.push({
+              text: `🏹 Болт отбрасывает ${targetEnemy.name} в тыл!`,
+              cls: "cl-hit",
+            });
+            onUnitEnterTile(state, "enemy", targetEnemy, enemyTier(state));
+            if (targetEnemy.hp <= 0) res.killed = true;
+          } else {
+            const colDmg = 4 + enemyTier(state);
+            targetEnemy.hp = Math.max(0, targetEnemy.hp - colDmg);
+            back.hp = Math.max(0, back.hp - colDmg);
+            res.dmg += colDmg;
+            res.splash.push({
+              uid: back.uid,
+              dmg: colDmg,
+              killed: back.hp <= 0,
+              name: back.name,
+            });
+            if (targetEnemy.hp > 0) {
+              targetEnemy.stunned = true;
+              targetEnemy.intent = { type: "stunned" };
+              res.stunned = true;
+            } else {
+              res.killed = true;
+            }
+            c.log.push({
+              text: `💥 Столкновение! ${targetEnemy.name} врезается в ${back.name} (−${colDmg} ОЗ обоим)!`,
+              cls: "cl-hit",
+            });
+            if (targetEnemy.hp <= 0) {
+              c.log.push({
+                text: `☠️ ${targetEnemy.name} повержен!`,
+                cls: "cl-death",
+              });
+              addLog(state, `☠️ ${targetEnemy.name} повержен!`, "good");
+            }
+            if (back.hp <= 0) {
+              c.log.push({
+                text: `☠️ ${back.name} повержен!`,
+                cls: "cl-death",
+              });
+              addLog(state, `☠️ ${back.name} повержен!`, "good");
+            }
+          }
+        } else {
+          targetEnemy.weakened = Math.max(Number(targetEnemy.weakened) || 0, 1);
+          c.log.push({
+            text: `🏹 Болт прижимает ${targetEnemy.name} (−40% к след. атаке)!`,
+            cls: "cl-hit",
+          });
+        }
+      },
+    },
+  );
+}
+
+// ---------- 🪄 Посох: Магическая руна ----------
+function performArcaneRune(ctx) {
+  const { hero, c, setCd } = ctx;
+  if (!hero.grid || !c.tiles?.hero) return { hit: false };
+  setCd();
+  hero.defending = true;
+  const k = tileKey(hero.grid.row, hero.grid.col);
+  const cur = getTileAt(c, "hero", hero);
+  let focusGained = 0;
+  if (cur?.type === "rune") {
+    c.tiles.hero[k].ttl = 4;
+    if ((hero.focus ?? 0) < (hero.maxFocus ?? 3)) {
+      hero.focus = (hero.focus ?? 0) + 1;
+      focusGained = 1;
+    }
+    c.log.push({
+      text: `✨ ${hero.name} подпитывает Древнюю руну (🛡️ защита ×2${focusGained ? ", +1 ⚡" : ""})!`,
+      cls: "cl-heal",
+    });
+  } else {
+    c.tiles.hero[k] = { type: "rune", ttl: 4 };
+    c.log.push({
+      text: `✨ ${hero.name} начертает Древнюю руну под собой (🛡️ защита ×2, 4 х.: +15% крита, +1 урона)!`,
+      cls: "cl-heal",
+    });
+  }
+  return { hit: true, runePlaced: true, focusGained };
+}
+
+// ---------- ⚡ Жезл: Смена полярности ----------
+function performPolaritySwap(ctx) {
+  return attackPipeline(
+    ctx,
+    { dmgMult: 0.75, accBonus: 0.15, ignoreCover: true, noCleave: true },
+    {
+      post(ctx, res) {
+        const { state, c, targetEnemy } = ctx;
+        if (targetEnemy.hp <= 0 || !targetEnemy.grid) return;
+        const partner = findPolaritySwapPartner(c, targetEnemy);
+        if (!partner) {
+          targetEnemy.weakened = Math.max(Number(targetEnemy.weakened) || 0, 1);
+          c.log.push({
+            text: `🌀 ${targetEnemy.name} дезориентирован сменой полярности (−40% к след. атаке)!`,
+            cls: "cl-hit",
+          });
+          return;
+        }
+        moveUnitToCell(
+          c.enemies,
+          targetEnemy,
+          partner.grid.row,
+          partner.grid.col,
+        );
+        c.log.push({
+          text: `🔄 Смена полярности: ${targetEnemy.name} и ${partner.name} меняются местами!`,
+          cls: "cl-hit",
+        });
+        const tier = enemyTier(state);
+        onUnitEnterTile(state, "enemy", targetEnemy, tier);
+        if (targetEnemy.hp <= 0) res.killed = true;
+        if (partner.hp > 0) onUnitEnterTile(state, "enemy", partner, tier);
+      },
+    },
+  );
+}
+
 // ===== src/combat/skills/index.js =====
 // ============================================================
 // skills/index.js — реестр исполнителей навыков.
@@ -21621,6 +22570,7 @@ function performRaiseDead(ctx) {
 //
 // Карточки навыков — content/skills.js; общий конвейер — shared.js.
 // ============================================================
+
 
 
 
@@ -21643,6 +22593,14 @@ const SKILL_PERFORMERS = {
   smoke_step: performSmokeStep,
   soul_harvest: performSoulHarvest,
   flame_burst: performFlameBurst,
+  wpn_riposte: performRiposte,
+  wpn_cleave_row: performCleaveRow,
+  wpn_sunder: performSunder,
+  wpn_double_stab: performDoubleStab,
+  wpn_hunters_mark: performHuntersMark,
+  wpn_knockback_bolt: performKnockbackBolt,
+  wpn_arcane_rune: performArcaneRune,
+  wpn_polarity_swap: performPolaritySwap,
 };
 
 function performSkill(
@@ -21852,10 +22810,7 @@ function executeEnemyTurn(state, enemy) {
       if (freeCell) break;
     }
     if (aliveEnemies.length < 4 && freeCell) {
-      const hasArcher = c.enemies.some(
-        (e) => e.id === "draugr_archer" && e.hp > 0,
-      );
-      const minionId = c.boss && !hasArcher ? "draugr_archer" : "skeleton";
+      const minionId = "skeleton";
       const minion = makeEnemy(
         minionId,
         state.rng,
@@ -21863,6 +22818,10 @@ function executeEnemyTurn(state, enemy) {
         false,
         isNight(state),
       );
+      if (c.boss) {
+        minion.maxHp = Math.max(10, Math.round(minion.maxHp * 0.75));
+        minion.hp = minion.maxHp;
+      }
       const sameCount = c.enemies.filter((e) => e.id === minionId).length;
       if (sameCount > 0) {
         minion.num = sameCount + 1;
@@ -22044,20 +23003,80 @@ function executeEnemyTurn(state, enemy) {
   ];
   const tier = enemyTier(state);
 
-  if (res.hit && target.hp > 0) {
+  if (res.hit && target.hp > 0 && enemy.hp > 0) {
     if (
       (intent.type === "push" || intent.type === "chill_push") &&
       target.grid?.row === 0
     ) {
-      const col = target.grid.col;
-      const back = heroSide.find(
-        (u) => u.hp > 0 && u.grid?.row === 1 && u.grid?.col === col,
-      );
-      if (!back) {
-        moveUnitToCell(heroSide, target, 1, col);
-        res.movedId = target.uid || target.id;
+      if (!target.summon && target.traits?.includes("juggernaut")) {
         c.log.push({
-          text: `🔨 ${enemy.name} отбрасывает ${target.name} в тыл!`,
+          text: `🗿 ${target.name} стоит скалой и не сдвигается (Колосс)!`,
+          cls: "cl-heal",
+        });
+      } else {
+        const col = target.grid.col;
+        const back = heroSide.find(
+          (u) => u.hp > 0 && u.grid?.row === 1 && u.grid?.col === col,
+        );
+        if (!back) {
+          moveUnitToCell(heroSide, target, 1, col);
+          res.movedId = target.uid || target.id;
+          c.log.push({
+            text: `🔨 ${enemy.name} отбрасывает ${target.name} в тыл!`,
+            cls: "cl-hit",
+          });
+          onUnitEnterTile(
+            state,
+            targetKind,
+            target,
+            tier,
+            target.summon ? 0 : heroCombatStats(target).hazardResist || 0,
+          );
+        } else {
+          const colDmg = 3 + tier;
+          target.hp = Math.max(0, target.hp - colDmg);
+          back.hp = Math.max(0, back.hp - colDmg);
+          res.dmg += colDmg;
+          res.splash.push({
+            uid: back.uid || back.id,
+            dmg: colDmg,
+            killed: back.hp <= 0,
+            name: back.name,
+          });
+          c.log.push({
+            text: `💥 Столкновение! ${target.name} врезается в ${back.name} (−${colDmg} ОЗ обоим)!`,
+            cls: "cl-hit",
+          });
+          if (target.hp <= 0) {
+            const msg = `💔 ${target.name} без сознания!`;
+            c.log.push({ text: msg, cls: "cl-death" });
+            if (!target.summon) addLog(state, msg, "bad");
+          }
+          if (back.hp <= 0) {
+            const msg = `💔 ${back.name} без сознания!`;
+            c.log.push({ text: msg, cls: "cl-death" });
+            if (!back.summon) addLog(state, msg, "bad");
+          }
+        }
+      }
+    } else if (intent.type === "pull" && target.grid?.row === 1) {
+      if (!target.summon && target.traits?.includes("juggernaut")) {
+        c.log.push({
+          text: `🗿 ${target.name} не поддаётся рывку (Колосс)!`,
+          cls: "cl-heal",
+        });
+      } else {
+        const col = target.grid.col;
+        const front = heroSide.find(
+          (u) => u.hp > 0 && u.grid?.row === 0 && u.grid?.col === col,
+        );
+        moveUnitToCell(heroSide, target, 0, col);
+        res.movedId = target.uid || target.id;
+        if (front) res.swappedId = front.uid || front.id;
+        c.log.push({
+          text: front
+            ? `🪝 ${enemy.name} вытягивает ${target.name} в авангард (вместо ${front.name})!`
+            : `🪝 ${enemy.name} вытягивает ${target.name} в авангард!`,
           cls: "cl-hit",
         });
         onUnitEnterTile(
@@ -22067,61 +23086,15 @@ function executeEnemyTurn(state, enemy) {
           tier,
           target.summon ? 0 : heroCombatStats(target).hazardResist || 0,
         );
-      } else {
-        const colDmg = 3 + tier;
-        target.hp = Math.max(0, target.hp - colDmg);
-        back.hp = Math.max(0, back.hp - colDmg);
-        res.dmg += colDmg;
-        res.splash.push({
-          uid: back.uid || back.id,
-          dmg: colDmg,
-          killed: back.hp <= 0,
-          name: back.name,
-        });
-        c.log.push({
-          text: `💥 Столкновение! ${target.name} врезается в ${back.name} (−${colDmg} ОЗ обоим)!`,
-          cls: "cl-hit",
-        });
-        if (target.hp <= 0) {
-          const msg = `💔 ${target.name} без сознания!`;
-          c.log.push({ text: msg, cls: "cl-death" });
-          if (!target.summon) addLog(state, msg, "bad");
+        if (front) {
+          onUnitEnterTile(
+            state,
+            front.summon ? "ally" : "hero",
+            front,
+            tier,
+            front.summon ? 0 : heroCombatStats(front).hazardResist || 0,
+          );
         }
-        if (back.hp <= 0) {
-          const msg = `💔 ${back.name} без сознания!`;
-          c.log.push({ text: msg, cls: "cl-death" });
-          if (!back.summon) addLog(state, msg, "bad");
-        }
-      }
-    } else if (intent.type === "pull" && target.grid?.row === 1) {
-      const col = target.grid.col;
-      const front = heroSide.find(
-        (u) => u.hp > 0 && u.grid?.row === 0 && u.grid?.col === col,
-      );
-      moveUnitToCell(heroSide, target, 0, col);
-      res.movedId = target.uid || target.id;
-      if (front) res.swappedId = front.uid || front.id;
-      c.log.push({
-        text: front
-          ? `🪝 ${enemy.name} вытягивает ${target.name} в авангард (вместо ${front.name})!`
-          : `🪝 ${enemy.name} вытягивает ${target.name} в авангард!`,
-        cls: "cl-hit",
-      });
-      onUnitEnterTile(
-        state,
-        targetKind,
-        target,
-        tier,
-        target.summon ? 0 : heroCombatStats(target).hazardResist || 0,
-      );
-      if (front) {
-        onUnitEnterTile(
-          state,
-          front.summon ? "ally" : "hero",
-          front,
-          tier,
-          front.summon ? 0 : heroCombatStats(front).hazardResist || 0,
-        );
       }
     } else if (intent.type === "ignite") {
       igniteTileAt(state, "hero", target.grid, enemy.name);
@@ -22137,12 +23110,19 @@ function executeEnemyTurn(state, enemy) {
       !target.summon &&
       (target.focus || 0) > 0
     ) {
-      target.focus--;
-      res.focusDrained = 1;
-      c.log.push({
-        text: `🌀 ${enemy.name} вытягивает −1 ⚡ Фокуса у ${target.name}!`,
-        cls: "cl-hit",
-      });
+      if (target.traits?.includes("stoic")) {
+        c.log.push({
+          text: `🪨 ${target.name} сохраняет ясность разума (Стоик)!`,
+          cls: "cl-heal",
+        });
+      } else {
+        target.focus--;
+        res.focusDrained = 1;
+        c.log.push({
+          text: `🌀 ${enemy.name} вытягивает −1 ⚡ Фокуса у ${target.name}!`,
+          cls: "cl-hit",
+        });
+      }
     } else if (intent.type === "freeze_cast") {
       const cr = applyChill(state, targetKind, target, true);
       if (cr.frozen) res.frozen = true;
@@ -22335,6 +23315,7 @@ function reviveDowned(state) {
       }
     }
     h.defending = false;
+    h.riposte = false;
     h.weakened = false;
     h.stunned = false;
     h.chilled = 0;
@@ -22359,6 +23340,7 @@ function reviveDowned(state) {
 // uid → enemies → heroes → status → stats → grid → attacks →
 // intent → engine → skills → ai → rewards.
 // ============================================================
+
 
 
 
@@ -23119,10 +24101,14 @@ function rollSkillCheck(rng, stat, diceCount = 5, focusSpent = 0) {
 }
 
 function eventDiceForHero(hero, stat, baseDice = 5) {
-  if (!hero || !Array.isArray(hero.perks)) return baseDice;
-  if (stat === "agi" && hero.perks.includes("quick_hands")) return baseDice + 1;
-  if (stat === "int" && hero.perks.includes("soul_reaper")) return baseDice + 1;
-  return baseDice;
+  if (!hero) return baseDice;
+  let d = baseDice;
+  if (Array.isArray(hero.perks)) {
+    if (stat === "agi" && hero.perks.includes("quick_hands")) d += 1;
+    if (stat === "int" && hero.perks.includes("soul_reaper")) d += 1;
+  }
+  if (Array.isArray(hero.traits) && hero.traits.includes("lucky")) d += 1;
+  return d;
 }
 
 const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
@@ -23483,7 +24469,7 @@ const BOSS_PHASES = [
   },
   {
     title: "Зал Вечной Охоты",
-    enemies: ["draugr_warden", "draugr_warden", "lich"],
+    enemies: ["draugr_archer", "draugr_archer", "lich"],
     lichHpMult: 0.8,
     bossGuard: false,
   },
@@ -23494,6 +24480,16 @@ const BOSS_PHASES = [
     bossGuard: false,
   },
 ];
+
+function applyBossPhaseBreather(state, healPct = 0.25, focusGain = 1) {
+  for (const h of state.party) {
+    h.injured = false;
+    const heal = Math.max(1, Math.round(h.maxHp * healPct));
+    h.hp = Math.min(h.maxHp, h.hp + heal);
+    h.focus = Math.min(h.maxFocus ?? 3, (h.focus ?? 0) + focusGain);
+  }
+  return { healPct: Math.round(healPct * 100), focusGain };
+}
 
 function createBossRun(state) {
   const run = {
@@ -23999,6 +24995,7 @@ const REFORGE_WEIRD_COST = { shards: 6, gold: 25 };
 
 const MAX_UPGRADE = 3;
 const MAX_AFFIXES = 3;
+const MAX_SOCKETS = 4;
 
 const SALVAGE_BY_RARITY = {
   common: 2,
@@ -24028,6 +25025,43 @@ function upgradeCost(ref) {
   const cur = item.upgrade || 0;
   if (cur >= MAX_UPGRADE) return null;
   return UPGRADE_COSTS[cur];
+}
+
+function addSocketCost(ref) {
+  const item = getItem(ref);
+  if (!item || ref === "none") return null;
+  if (
+    item.slot !== "weapon" &&
+    item.slot !== "armor" &&
+    item.slot !== "trinket"
+  ) {
+    return null;
+  }
+  const cur = socketsForItem(item);
+  if (cur >= MAX_SOCKETS) return null;
+  if (cur === 0) return 50;
+  if (cur === 1) return 100;
+  if (cur === 2) return 200;
+  return 400;
+}
+
+function addSocket(state, hero, slot) {
+  const ref = hero?.[slot];
+  const cost = addSocketCost(ref);
+  if (!cost || state.gold < cost) return null;
+  const next = cloneItemInstance(ref);
+  if (!next) return null;
+
+  state.gold -= cost;
+  next.sockets = socketsForItem(next) + 1;
+  next.price = (next.price || 20) + Math.round(cost * 0.4);
+  hero[slot] = next;
+  addLog(
+    state,
+    `🕳️ Кузнец пробивает гнездо для ${hero.name}: ${next.emoji} ${next.name} (${next.sockets}/${MAX_SOCKETS}, −${cost}🪙).`,
+    "epic",
+  );
+  return next;
 }
 
 function transferCost(targetRef) {
@@ -24359,6 +25393,17 @@ function inventoryUpgradeHeroItem(game, heroId, slot) {
   if (!res) return;
   sfx.defend();
   game.toast(`⚒️ Заточено: ${res.name}`);
+  game.refresh();
+}
+
+function inventoryAddSocketToHero(game, heroId, slot) {
+  if (!game.hasForge()) return;
+  const hero = game.state.party.find((h) => h.id === heroId);
+  if (!hero) return;
+  const res = addSocket(game.state, hero, slot);
+  if (!res) return;
+  sfx.defend();
+  game.toast(`🕳️ Новое гнездо: ${res.name} (${res.sockets})`);
   game.refresh();
 }
 
@@ -25351,6 +26396,12 @@ class Game {
       const { skillId, targetUid, focused: wantFocus } = payload || {};
       const sk = SKILLS[skillId];
       if (!sk || (hero.cds && hero.cds[skillId] > 0)) return;
+      const isClassSkill = (CLASSES[hero.classId]?.skills || []).includes(
+        skillId,
+      );
+      const isWeaponSkill =
+        sk.owner === "weapon" && getHeroWeaponSkill(hero) === skillId;
+      if (!isClassSkill && !isWeaponSkill) return;
       const focused = !!(wantFocus && hero.focus > 0);
       if (!sk.needTarget) {
         const res = performSkill(s, act, skillId, null, { focused });
@@ -25368,6 +26419,15 @@ class Game {
           this.fx({ type: "summon", t: res.summonedUid });
         } else if (res.healed > 0 && res.healedTargetId) {
           this.fx({ type: "heal", t: res.healedTargetId, amount: res.healed });
+        } else if (res.riposte) {
+          this.fx({ type: "defend", t: hero.id, label: "⚔️ Рипост" });
+        } else if (res.runePlaced) {
+          this.fx({
+            type: res.focusGained ? "focus" : "defend",
+            t: hero.id,
+            amount: res.focusGained || 0,
+            label: res.focusGained ? "✨ +1 ⚡" : "✨ Руна",
+          });
         } else {
           this.fx({
             type: "defend",
@@ -25728,6 +26788,20 @@ class Game {
       this.flushTileFx(160);
     } else if (res.action === "aoe") {
       this.fx({ type: "enemy_aoe", a: act.ref.uid, hits: res.hits });
+      const repHit = (res.hits || []).find((h) => h.riposte);
+      if (repHit?.riposte) {
+        this.bDelay(
+          () =>
+            this.fx({
+              type: "attack",
+              a: repHit.riposte.a,
+              t: repHit.riposte.t,
+              side: "hero",
+              ...repHit.riposte.res,
+            }),
+          260,
+        );
+      }
     } else if (res.action === "frozen" || res.action === "stunned") {
       this.fx({
         type: res.action === "frozen" ? "hero_frozen" : "hero_stun",
@@ -25743,6 +26817,19 @@ class Game {
         side: "enemy",
         ...res,
       });
+      if (res.riposte) {
+        this.bDelay(
+          () =>
+            this.fx({
+              type: "attack",
+              a: res.riposte.a,
+              t: res.riposte.t,
+              side: "hero",
+              ...res.riposte.res,
+            }),
+          260,
+        );
+      }
       if (res.movedId) this.fx({ type: "move", t: res.movedId });
       if (res.swappedId) this.fx({ type: "move", t: res.swappedId });
       this.flushTileFx(200);
@@ -25870,15 +26957,17 @@ class Game {
         this.toast(`📜 Поручение «${doneContracts[0].title}» выполнено!`);
       }
       if (c.boss && s.bossRun && s.bossRun.phaseIdx < s.bossRun.total - 1) {
+        const breather = applyBossPhaseBreather(s);
         addLog(
           s,
-          `👑 Фаза ${s.bossRun.phaseIdx + 1}/${s.bossRun.total} пройдена! Лич-Король отступает глубже в Цитадель…`,
+          `👑 Фаза ${s.bossRun.phaseIdx + 1}/${s.bossRun.total} пройдена! Короткая передышка (+${breather.healPct}% макс. ОЗ, +${breather.focusGain} ⚡, травмы сняты).`,
           "epic",
         );
         s.bossRun.phaseIdx++;
         s.pendingEvent = {
           kind: "boss_between",
           clearedPhase: s.bossRun.phaseIdx,
+          breather,
         };
         s.phase = "event";
         s.combat = null;
@@ -25911,6 +27000,7 @@ class Game {
       if (c.patrolId) onPatrolFled(s, c.patrolId);
       for (const h of s.party) {
         h.defending = false;
+        h.riposte = false;
         h.weakened = false;
         h.stunned = false;
         h.chilled = 0;
@@ -26215,6 +27305,10 @@ class Game {
 
   upgradeHeroItem(heroId, slot) {
     return inventoryUpgradeHeroItem(this, heroId, slot);
+  }
+
+  addSocketToHero(heroId, slot) {
+    return inventoryAddSocketToHero(this, heroId, slot);
   }
 
   transferAffixToHero(heroId, slot, stashIdx, affixIdx) {
@@ -27853,13 +28947,17 @@ function createHud(ctx) {
             it.rarity === "legendary" ? `<span class="es-star">★</span>` : "";
           const upg =
             it.upgrade > 0 ? `<span class="es-upg">+${it.upgrade}</span>` : "";
+          const wSk =
+            it.slot === "weapon" && it.weaponSkill && SKILLS[it.weaponSkill]
+              ? `<span class="es-wskill" title="Навык оружия: ${esc(SKILLS[it.weaponSkill].name)}">${SKILLS[it.weaponSkill].emoji}</span>`
+              : "";
           const shortLabel =
             it.slot === "weapon" && it.family && WEAPON_FAMILIES[it.family]
               ? WEAPON_FAMILIES[it.family].label
               : slotLabel(slot);
           return `<div class="equip-slot rarity-${it.rarity || "common"}" data-party-tip="equip:${h.id}:${slot}">
             <div class="es-top">
-              <span class="es-left"><span class="es-ico">${it.emoji}</span>${star}${upg}</span>
+              <span class="es-left"><span class="es-ico">${it.emoji}</span>${star}${upg}${wSk}</span>
               ${dots}
             </div>
             <span class="es-name" style="color:${rm.color}">${esc(shortLabel)}</span>
@@ -28037,7 +29135,7 @@ function createHud(ctx) {
               </div>`;
             })
             .join("") +
-          `<div class="bag-hint">Камни вставляются в Кузнице городов Зоны 2–3.</div>`
+          `<div class="bag-hint">Камни вставляются в Кузнице городов Зон 2–4.</div>`
         : `<div class="bag-hint">Камней пока нет.</div>`;
     }
 
@@ -28400,8 +29498,13 @@ function createBattleView(ctx) {
     let tileExtra = "";
     let tileHintExtra = "";
     if (tile?.type === "fire") {
-      const rawFire = 3 + tier;
-      const r = Math.min(1, Math.max(0, resist));
+      const isHeroUnit = kind === "hero" && !u.summon;
+      let rawFire = 3 + tier;
+      let r = Math.min(1, Math.max(0, resist));
+      if (isHeroUnit && Array.isArray(u.traits)) {
+        if (u.traits.includes("pyro")) r = Math.min(1, r + 0.5);
+        if (u.traits.includes("hardened")) rawFire += 2;
+      }
       const fd =
         r >= 1
           ? 0
@@ -28726,6 +29829,10 @@ function createBattleView(ctx) {
         badges.push(
           '<span class="bu-badge cover" title="Оплот: защита ÷2 и прикрывает весь ряд тыла">🧱 Весь тыл</span>',
         );
+      else if (h.riposte)
+        badges.push(
+          '<span class="bu-badge stun" title="Рипост: защита ÷2 и контратака на первый удар врага">⚔️ Рипост</span>',
+        );
       else if (h.defending)
         badges.push('<span class="bu-badge" title="Защита: урон ÷2">🛡️</span>');
       if (h.injured)
@@ -28797,7 +29904,7 @@ function createBattleView(ctx) {
       const badges = [];
       if (e.elite) {
         badges.push(
-          '<span class="bu-badge stun" title="Хранитель подземелья: каждый раунд лечит стражей на +2 ОЗ, пока жив">👑 Страж</span>',
+          '<span class="bu-badge stun" title="Хранитель подземелья: каждый раунд лечит стражей на +3 ОЗ, пока жив">👑 Страж</span>',
         );
       }
       if (e.id === "lich") {
@@ -28855,7 +29962,12 @@ function createBattleView(ctx) {
       }
       if (e.marked) {
         badges.push(
-          '<span class="bu-badge stun" title="Метка сокола: +15% точности и +25% крита по цели до конца раунда">🎯 Метка</span>',
+          '<span class="bu-badge stun" title="Метка охотника: +15% точности и +25% крита по цели до конца раунда">🎯 Метка</span>',
+        );
+      }
+      if (e.sundered) {
+        badges.push(
+          '<span class="bu-badge weak" title="Раскол брони: +20% входящего урона до конца раунда">🔨+20%</span>',
         );
       }
       if (e.weakened) {
@@ -28901,7 +30013,8 @@ function createBattleView(ctx) {
         } else if (prev.type === "summon") {
           intentEl.className = "bu-intent summon";
           intentEl.textContent = "🪦 Призовёт";
-          intentEl.title = "Призовёт скелета в свободную клетку";
+          intentEl.title =
+            "Призовёт скелета-слугу в свободную клетку (макс. 4 врага в бою)";
         } else if (prev.type === "move") {
           intentEl.className = "bu-intent move";
           intentEl.textContent = prev.label;
@@ -29248,7 +30361,13 @@ function createBattleView(ctx) {
                         act.ref.armor,
                         act.ref.trinket,
                       ].some((ref) => getItem(ref)?.uniqueId === "titan_ram");
-                      const cDmg = (4 + tier) * (hasTitan ? 2 : 1);
+                      const skSups = getSkillSupports(act.ref, sid);
+                      const cDmg =
+                        (4 +
+                          tier +
+                          (heroHasPerk(act.ref, "steel_charge") ? 3 : 0) +
+                          (skSups.includes("momentum") ? 3 : 0)) *
+                        (hasTitan ? 2 : 1);
                       shiftCells = `0,${tc}:clash;1,${tc}:clash`;
                       pvHint += ` · 💥 Столкнётся с ${back.name}: −${cDmg} ОЗ обоим и 💫 оглушение`;
                     } else {
@@ -29259,7 +30378,7 @@ function createBattleView(ctx) {
                       pvHint += ` · 🔨 Отбросит в тыл${tileShiftNote(dt)}`;
                     }
                   } else {
-                    pvHint += ` · Цель уже в тылу (45% шанс 💫 оглушения)`;
+                    pvHint += ` · Цель уже в тылу (65% шанс 💫 оглушения)`;
                   }
                 } else if (sid === "harpoon") {
                   if (tr === 1) {
@@ -29311,6 +30430,91 @@ function createBattleView(ctx) {
             .join("")
         : "";
 
+    let weaponSkillBtn = "";
+    const wSid =
+      act && act.kind === "hero" ? getHeroWeaponSkill(act.ref) : null;
+    if (wSid && SKILLS[wSid]) {
+      const sk = SKILLS[wSid];
+      const cd = (act.ref.cds && act.ref.cds[wSid]) || 0;
+      const off =
+        !heroTurn || cd > 0 || (sk.needTarget && !uiState.selectedTarget);
+      const pv = heroTurn
+        ? previewHeroAction(s, act.ref, targetObj, wSid, uiState.focusMode)
+        : null;
+      let pvTag = "";
+      let pvHint = "";
+      let shiftCells = "";
+      if (pv?.kind === "riposte") {
+        pvTag = " ⚔️";
+        pvHint = " — защита ÷2 и контратака (+25% ур., +25% точн., +1 ⚡)";
+      } else if (pv?.kind === "rune") {
+        pvTag = pv.refresh ? " 🛡️+1⚡" : " 🛡️✨";
+        pvHint = pv.refresh
+          ? " — защита ÷2, обновит Древнюю руну и вернёт +1 ⚡"
+          : " — защита ÷2 и создаст ✨ Древнюю руну на 4 х. (+15% крита, +1 ур.)";
+      } else if (pv?.kind === "attack") {
+        const rngStr =
+          pv.minDmg === pv.maxDmg
+            ? `${pv.minDmg}`
+            : `${pv.minDmg}–${pv.maxDmg}`;
+        const hitTag = pv.hits > 1 ? `×${pv.hits}` : "";
+        pvTag = ` ${rngStr}${hitTag}${pv.lethal === "sure" ? "💀" : ""}`;
+        pvHint = ` — по цели: ${rngStr}${hitTag} урона, 🎯 ${Math.round(pv.hitChance * 100)}%, 💥 ${Math.round(pv.critChance * 100)}%${pv.covered ? ` (🧱 −${pv.coverPct}%)` : ""}`;
+      }
+      if (heroTurn && targetObj?.grid) {
+        const { row: tr, col: tc } = targetObj.grid;
+        if (wSid === "wpn_cleave_row") {
+          const adj = c.enemies
+            .filter(
+              (e) =>
+                e !== targetObj &&
+                e.hp > 0 &&
+                e.grid &&
+                e.grid.row === tr &&
+                Math.abs(e.grid.col - tc) === 1,
+            )
+            .sort((a, b) =>
+              a.defending === b.defending
+                ? a.grid.col - b.grid.col
+                : a.defending
+                  ? -1
+                  : 1,
+            );
+          if (adj[0]) {
+            shiftCells = `${adj[0].grid.row},${adj[0].grid.col}:cleave`;
+            pvHint += ` · 🪓 заденет ${adj[0].name} и собьёт Блок`;
+          }
+        } else if (wSid === "wpn_knockback_bolt") {
+          if (tr === 0) {
+            const back = c.enemies.find(
+              (e) => e.hp > 0 && e.grid?.row === 1 && e.grid?.col === tc,
+            );
+            if (back) {
+              shiftCells = `0,${tc}:clash;1,${tc}:clash`;
+              pvHint += ` · 💥 столкнётся с ${back.name}: −${4 + tier} ОЗ обоим и 💫 оглушение`;
+            } else {
+              const dt = getTileAt(c, "enemy", { grid: { row: 1, col: tc } });
+              shiftCells = `1,${tc}:dest`;
+              pvHint += ` · 🏹 отбросит в тыл${tileShiftNote(dt)}`;
+            }
+          } else {
+            pvHint += ` · цель в тылу (−40% к след. атаке)`;
+          }
+        } else if (wSid === "wpn_polarity_swap") {
+          const partner = findPolaritySwapPartner(c, targetObj);
+          if (partner) {
+            shiftCells = `${tr},${tc}:swap;${partner.grid.row},${partner.grid.col}:swap`;
+            pvHint += ` · 🔄 поменяет местами с ${partner.name}`;
+          } else {
+            pvHint += ` · одиночная цель (−40% к след. атаке)`;
+          }
+        }
+      }
+      const shiftAttr = shiftCells ? ` data-shift-cells="${shiftCells}"` : "";
+      const armedCls = uiState.focusMode && !off ? " focus-armed" : "";
+      weaponSkillBtn = `<button class="btn skill-btn weapon-skill-btn${armedCls}" data-action="combat-skill" data-skill="${wSid}"${shiftAttr} data-hint="${esc(`${sk.emoji} ${sk.name} (навык оружия): ${sk.desc}${pvHint}`)}" title="${esc(sk.desc)}" ${off ? "disabled" : ""}>${sk.emoji} ${sk.name}${cd > 0 ? ` (${cd})` : pvTag} <kbd>Q</kbd></button>`;
+    }
+
     let atkLabel = minAtk ? `⚔️ Атака ${minAtk}–${maxAtk}` : "⚔️ Атака";
     let atkHint = `Обычная атака оружием (${minAtk}–${maxAtk} урона до защиты врага)`;
     let atkShiftAttr = "";
@@ -29351,6 +30555,7 @@ function createBattleView(ctx) {
       <button class="btn focus-btn${uiState.focusMode ? " active" : ""}" data-action="combat-focus-toggle" data-hint="${focusHint}" ${heroTurn && heroFocus > 0 ? "" : "disabled"}>⚡ Фокус (${heroFocus}) <kbd>F</kbd></button>
       <button class="btn primary${uiState.focusMode && heroTurn ? " focus-armed" : ""}" data-action="combat-attack"${atkShiftAttr} data-hint="${esc(atkHint)}" ${heroTurn && uiState.selectedTarget ? "" : "disabled"}>${atkLabel} <kbd>1</kbd></button>
       ${skillBtns}
+      ${weaponSkillBtn}
       <button class="btn${uiState.moveMode ? " primary" : ""}${uiState.focusMode && heroTurn ? " focus-armed" : ""}" data-action="combat-move-toggle" data-hint="${moveHint}" ${heroTurn ? "" : "disabled"}>${uiState.focusMode ? "⚡ Рывок" : "👣 Шаг"} <kbd>4</kbd></button>
       <button class="btn" data-action="combat-defend" data-hint="${defHint}" ${heroTurn ? "" : "disabled"}>🛡️ Защита <kbd>5</kbd></button>
     </div>
@@ -29861,7 +31066,7 @@ function createBattleFx(ctx) {
     } else if (ev.type === "focus") {
       sfx.defend();
       pulseClass(ev.t, "fx-heal", 450);
-      spawnFloat(ev.t, `+${ev.amount} ⚡`, "crit");
+      spawnFloat(ev.t, ev.label || `+${ev.amount} ⚡`, "crit");
     } else if (ev.type === "buff") {
       sfx.heal();
       for (const tid of ev.targets || []) {
@@ -29884,6 +31089,12 @@ function createBattleFx(ctx) {
               pulseClass(ev.a, "fx-hit", 380);
               spawnFloat(ev.a, `−${h.thornsDmg} 🌵`, "dmg");
             }
+            if (h.splash) {
+              for (const sp of h.splash) {
+                pulseClass(sp.uid, "fx-hit", 380);
+                spawnFloat(sp.uid, `−${sp.dmg}`, "dmg");
+              }
+            }
           } else {
             spawnFloat(h.targetId, "Промах", "miss");
           }
@@ -29896,7 +31107,11 @@ function createBattleFx(ctx) {
     } else if (ev.type === "defend") {
       sfx.defend();
       pulseClass(ev.t, "fx-heal", 400);
-      spawnFloat(ev.t, ev.heal > 0 ? `🛡️ +${ev.heal} ОЗ` : "🛡️ Защита", "heal");
+      spawnFloat(
+        ev.t,
+        ev.label || (ev.heal > 0 ? `🛡️ +${ev.heal} ОЗ` : "🛡️ Защита"),
+        "heal",
+      );
     } else if (ev.type === "hero_stun") {
       sfx.miss();
       pulseClass(ev.t, "fx-hit", 380);
@@ -30255,7 +31470,7 @@ function createScenes(ctx) {
       const bombs = s.bag.bomb || 0;
       const delayTxt = s.bossEmpowered
         ? "ослабит Лича на −10% ОЗ"
-        : `отсрочит усиление Лича на +${run.zone >= 2 ? 5 : 4} х.`;
+        : `отсрочит усиление Лича на +${run.zone >= 2 ? 3 : 2} х.`;
       const threatDrop = 5 + Math.min(2, (run.zone || 1) - 1);
 
       return `<div class="modal-title">💀 ${esc(th.title)} (Зона ${run.zone})</div>
@@ -30566,8 +31781,12 @@ function createScenes(ctx) {
         ? `<br><span style="color:#b8e3ff">💎 Каждый Ледяной кристалл снижает урон по Личу на −30% — разбейте их в первую очередь!</span>`
         : "";
 
+    const breatherNote = pe.breather
+      ? `<br><span style="color:#9be07c">✨ Передышка: +${pe.breather.healPct}% макс. ОЗ, +${pe.breather.focusGain} ⚡ и травмы сняты.</span>`
+      : "";
+
     return `<div class="modal-title">👑 Цитадель Лича — Фаза ${pe.clearedPhase}/3 пройдена</div>
-      <div class="outcome-text">Лич-Король отступает вглубь твердыни!<br><b>Впереди Фаза ${nextIdx + 1}/3 — «${esc(ph?.title || "")}»:</b> ${esc(nextPreview)}${crystalNote}</div>
+      <div class="outcome-text">Лич-Король отступает вглубь твердыни!${breatherNote}<br><b>Впереди Фаза ${nextIdx + 1}/3 — «${esc(ph?.title || "")}»:</b> ${esc(nextPreview)}${crystalNote}</div>
       <div class="modal-section">
         <h3>Припасы отряда (🧪 ${potions} · ⚗️ ${elixirs} · 💠 ${crystals})</h3>
         <div class="shop-grid">${partyHtml}</div>
@@ -30931,7 +32150,7 @@ function createTown(ctx) {
           <div class="forge-help-rules" style="border-top:0;margin-top:0;padding-top:0">
             • <b>Заточка:</b> усиливает надетое оружие (+1–+1 урона) и доспех (+1 защиты) до +3.<br>
             • <b>Перенос аффиксов:</b> донор уничтожается целиком, переносится только выбранный аффикс (макс. ${MAX_AFFIXES} разных аффикса на цели, цена растёт с каждым уже имеющимся).<br>
-            • <b>Камни:</b> простые дают разный бонус в оружии и броне/реликвии; «Странные» — мощный бонус ценой штрафа в любом слоте. Лишние 3 простых камня можно переплавить в 1 «Странный» (${SMELT_COST.shards}🔩 + ${SMELT_COST.gold}🪙). Вынуть целым можно только с 🔧 Клещами ювелира.
+            • <b>Камни и гнёзда:</b> простые дают разный бонус в оружии и броне/реликвии; «Странные» — мощный бонус ценой штрафа в любом слоте. Можно добавить до ${MAX_SOCKETS} гнёзд (0→1: 50🪙, 1→2: 100🪙, 2→3: 200🪙, 3→4: 400🪙). Лишние 3 простых камня можно переплавить в 1 «Странный» (${SMELT_COST.shards}🔩 + ${SMELT_COST.gold}🪙). Вынуть целым можно только с 🔧 Клещами ювелира.
           </div>
         </div>`
       : "";
@@ -31156,10 +32375,35 @@ function createTown(ctx) {
         </div>`;
       }
 
+      const addSocketCardsHtml = [];
+      for (const h of s.party) {
+        for (const slot of ["weapon", "armor", "trinket"]) {
+          const ref = h[slot];
+          const it = getItem(ref);
+          if (!it || ref === "none") continue;
+          const curS = socketsForItem(it);
+          const cost = addSocketCost(ref);
+          const rm = RARITIES[it.rarity || "common"];
+          const btn = cost
+            ? `<button class="btn small" data-action="forge-add-socket" data-hero="${h.id}" data-slot="${slot}" ${gold >= cost ? "" : "disabled"}>➕ ${cost}🪙</button>`
+            : `<span class="forge-max">макс.</span>`;
+          addSocketCardsHtml.push(`<div class="shop-item rarity-${it.rarity || "common"}">
+            <span class="si-emoji">${it.emoji}</span>
+            <div style="min-width:0">
+              <div class="si-name" style="color:${rm.color}">${esc(it.name)}</div>
+              <div class="si-sub">${h.emoji} ${esc(h.name)} · гнёзд: ${curS}/${MAX_SOCKETS}</div>
+              ${api.socketPipsHtml(it)}
+            </div>
+            ${btn}
+          </div>`);
+        }
+      }
+
       body = `<div class="forge-guide">Инкрустация в экипировку героев (бесплатно). Извлечение: 💥 сломать или 🔧 вынуть целым (клещей: <b>${extractors}🔧</b>).</div>
         ${gemStep}
         ${smeltBox}
         ${reforgeBox}
+        <div class="modal-section"><h3>Добавить гнездо (0→1: 50🪙 · 1→2: 100🪙 · 2→3: 200🪙 · 3→4: 400🪙)</h3><div class="shop-grid">${addSocketCardsHtml.join("")}</div></div>
         ${socketedGearHtml.length ? `<div class="modal-section"><h3>Вставленные камни</h3><div class="shop-grid">${socketedGearHtml.join("")}</div></div>` : ""}`;
     }
 
@@ -31953,7 +33197,7 @@ function createScreens(ctx) {
         <li><b>День и ночь:</b> 1 ход = 3 часа. Ночью (20:00–05:00) обзор падает до <b>1 гекса</b>, а нежить получает +2 к урону, +1 к скорости и дальше чует отряд.</li>
         <li><b>Погода:</b> меняется каждые 1–3 хода. <b>Сильный дождь</b> удорожает влажные низины (+1 ОД) и гасит природный огонь на открытом поле боя; <b>Туман</b> снижает обзор на 1 гекс (минимум 1); <b>Снегопад</b> и <b>лёгкий дождь</b> — атмосферные.</li>
         <li><b>Странствующие отряды:</b> враги ходят по карте и оценивают свою силу против вашей. <b>Зелёное кольцо</b> — слабее (убегают, простой лут), <b>жёлтое</b> — равны, <b>красное</b> — опаснее (преследуют, но дают +40% золота, осколки и повышенный шанс редкого лута и камня).</li>
-        <li><b>Точки на карте:</b> 🏰 <b>Город</b> (лавка, ночлег, 🌿 Лекарь с лечением и поручениями, в 2–3 зоне Кузница), 💀 <b>Подземелье</b> (стражи и сундук), 🗿 <b>Святилище</b> (+1 к статам и полный Фокус), 📜 <b>Камень знаний</b> (опыт). Пройденные места отмечены <b>✓</b>.</li>
+        <li><b>Точки на карте:</b> 🏰 <b>Город</b> (лавка, ночлег, 🌿 Лекарь с лечением и поручениями, в зонах 2–4 Кузница), 💀 <b>Подземелье</b> (стражи и сундук), 🗿 <b>Святилище</b> (+1 к статам и полный Фокус), 📜 <b>Камень знаний</b> (опыт). Пройденные места отмечены <b>✓</b>.</li>
         <li><b>Привал в пути:</b> ⛺ <b>Походный шатёр</b> (продаётся в городе) тратит ход (≥2 ОД), поднимает павших героев и восстанавливает часть ОЗ и +1 ⚡ прямо на карте.</li>
         <li><b>Прокачка уровней:</b> на чётных уровнях (<b>2 / 4 / 6</b>) выбирается 1 из 2 классовых талантов (ветки можно сочетать); на нечётных (<b>3 / 5 / 7…</b>) — +1 к любой характеристике (пороги кубика d6 на <b>4 / 7 / 10 / 13</b>).</li>
         <li><b>Кубики судьбы:</b> 5×d6, порог успеха зависит от характеристики. Фокус ⚡ гарантирует успехи ещё до броска.</li>
@@ -31964,24 +33208,26 @@ function createScreens(ctx) {
         <li><b>Намерения врагов:</b> над каждым врагом показан его следующий шаг (удар, мощный удар, атака по всем, блок или переход).</li>
         <li><b>Тактические клетки:</b> 🌿 <b>Заросли</b> (+15% уклонения, горят от Бомбы и Молнии), 🔥 <b>Пожар</b> (урон каждый ход и при входе, тушится Стужей), 🫧 <b>Трясина</b> (−15% укл., +25% от Молнии, ослабляет врага), ⛰️ <b>Уступ</b> (+10% точн., +1 защ.), 🪨 <b>Камни</b> (урон при сдвиге), ✨ <b>Руна</b> (+15% крита, +1 урона).</li>
         <li><b>Приёмы и сдвиги:</b> Таран толкает врага в тыл (или сталкивает двоих с оглушением), Гарпун вытаскивает цель из тыла, Оплот ставит Рыцаря перед раненым союзником.</li>
+        <li><b>Навык оружия (<kbd>Q</kbd>):</b> с некоторым шансом выпадает на оружии (чаще на редком, всегда на легендарном). Откат 3–4 хода, готов с 1-го раунда, камни поддержки в него не ставятся.</li>
         <li><b>Фокус ⚡ в бою:</b> усиливает атаку/приём (+25% точн., +15% крита, +2 пробития), лечит больше в Оплоте или превращает <b>Шаг</b> в свободный <b>Рывок</b> без траты хода. Восстанавливается ночлегом и святилищами.</li>
       </ul>`;
     } else if (uiState.helpTab === "craft") {
       body = `<ul class="help-list">
         <li><b>Трофеи и редкость:</b> у вещей от Обычной до Легендарной бывает до 2 процедурных аффиксов и от 0 до 4 гнёзд под камни.</li>
-        <li><b>Кузница ⚒️ (города Зоны 2 и 3):</b>
+        <li><b>Кузница ⚒️ (города Зон 2–4):</b>
           <br>— <b>Разбор ♻️:</b> превращает ненужные трофеи из мешка в осколки 🔩.
           <br>— <b>Заточка:</b> усиливает надетое оружие (+1–+1 урона) и доспех (+1 защиты) до +3.
-          <br>— <b>Перенос аффиксов ✨:</b> переносит 1 выбранный аффикс с вещи-донора (донор уничтожается, на цели не более 3 разных аффиксов).</li>
+          <br>— <b>Перенос аффиксов ✨:</b> переносит 1 выбранный аффикс с вещи-донора (донор уничтожается, на цели не более 3 разных аффиксов).
+          <br>— <b>Новое гнездо:</b> можно добавить до 4 гнёзд (50 / 100 / 200 / 400🪙) под камни инкрустации.</li>
         <li><b>Камни инкрустации 💎:</b>
           <br>— <b>Простые:</b> дают один бонус в оружии и другой в броне/реликвии.
-          <br>— <b>«Странные» (Зона 2–3):</b> мощный эффект ценой штрафа, работает в любом слоте.</li>
+          <br>— <b>«Странные» (Зоны 2–4):</b> мощный эффект ценой штрафа, работает в любом слоте.</li>
         <li><b>Извлечение камней:</b> вынуть камень можно бесплатно со сломом (💥) или целым при наличии 🔧 <b>Клещей ювелира</b>.</li>
       </ul>`;
     } else {
       body = `<ul class="help-list">
         <li><b>Карта:</b> клик — путь до гекса; кнопка внизу карты — войти в город или активировать текущую клетку; перетаскивание — панорама; колесо — масштаб; <b>⌖</b> — к отряду.</li>
-        <li><b>Бой:</b> клик по врагу — выбрать цель (повторный клик — быстрая атака), <kbd>Tab</kbd> — сменить цель, <kbd>1</kbd> — атака, <kbd>2</kbd> <kbd>3</kbd> — приёмы, <kbd>4</kbd> — шаг/рывок, <kbd>5</kbd> — защита, <kbd>F</kbd> — Фокус, <kbd>Esc</kbd> — отмена.</li>
+        <li><b>Бой:</b> клик по врагу — выбрать цель (повторный клик — быстрая атака), <kbd>Tab</kbd> — сменить цель, <kbd>1</kbd> — атака, <kbd>2</kbd> <kbd>3</kbd> — приёмы, <kbd>Q</kbd> — навык оружия, <kbd>4</kbd> — шаг/рывок, <kbd>5</kbd> — защита, <kbd>F</kbd> — Фокус, <kbd>Esc</kbd> — отмена.</li>
         <li><b>Общее:</b> <kbd>Space</kbd> — конец хода (или пропуск броска кубиков), <kbd>H</kbd> — эта справка, <kbd>Esc</kbd> — закрыть окно.</li>
         <li><b>Сохранение:</b> кнопка 💾 доступна во время путешествия (хранится в браузере).</li>
       </ul>`;
@@ -33222,6 +34468,9 @@ function bindInput(ctx) {
     "forge-upgrade": (el, s) => {
       game.upgradeHeroItem(el.dataset.hero, el.dataset.slot);
     },
+    "forge-add-socket": (el, s) => {
+      game.addSocketToHero(el.dataset.hero, el.dataset.slot);
+    },
     "forge-pick-affix": (el, s) => {
       uiState.forgeDonorIdx = Number(el.dataset.idx);
       uiState.forgeAffixIdx = Number(el.dataset.af);
@@ -33427,6 +34676,22 @@ function bindInput(ctx) {
           uiState.focusMode = false;
           game.combatAction("skill", {
             skillId: sid,
+            targetUid: uiState.selectedTarget,
+            focused: useFocus,
+          });
+        }
+        return;
+      }
+      if (e.code === "KeyQ") {
+        const wSid = getHeroWeaponSkill(act.ref);
+        const sk = wSid ? SKILLS[wSid] : null;
+        const cd = wSid && act.ref.cds ? act.ref.cds[wSid] || 0 : 0;
+        if (sk && cd <= 0 && (!sk.needTarget || uiState.selectedTarget)) {
+          const useFocus = uiState.focusMode;
+          uiState.moveMode = false;
+          uiState.focusMode = false;
+          game.combatAction("skill", {
+            skillId: wSid,
             targetUid: uiState.selectedTarget,
             focused: useFocus,
           });
@@ -34977,8 +36242,15 @@ function validateContent() {
 
   // --- 3а. Реестр боевых навыков (content/skills.js) ---
   for (const [sid, sk] of Object.entries(SKILLS)) {
-    if (sk.owner !== "hero" && sk.owner !== "enemy" && sk.owner !== "both")
-      E(`SKILLS.${sid}: owner должен быть "hero" | "enemy" | "both"`);
+    if (
+      sk.owner !== "hero" &&
+      sk.owner !== "enemy" &&
+      sk.owner !== "both" &&
+      sk.owner !== "weapon"
+    )
+      E(
+        `SKILLS.${sid}: owner должен быть "hero" | "enemy" | "both" | "weapon"`,
+      );
     if (sk.owner !== "enemy") {
       if (!isNum(sk.cd) || sk.cd < 0)
         E(`SKILLS.${sid}: cd не неотрицательное число`);
@@ -34987,6 +36259,23 @@ function validateContent() {
       if (!Array.isArray(sk.tags) || !sk.tags.length)
         E(`SKILLS.${sid}: отсутствуют теги (tags)`);
     }
+  }
+
+  for (const [fam, sid] of Object.entries(WEAPON_FAMILY_SKILLS)) {
+    if (!WEAPON_FAMILIES[fam])
+      E(`WEAPON_FAMILY_SKILLS: неизвестный тип оружия "${fam}"`);
+    if (!SKILLS[sid])
+      E(`WEAPON_FAMILY_SKILLS.${fam}: навык "${sid}" не найден`);
+    else if (SKILLS[sid].owner !== "weapon")
+      E(
+        `WEAPON_FAMILY_SKILLS.${fam}: навык "${sid}" должен иметь owner="weapon"`,
+      );
+  }
+  for (const [r, p] of Object.entries(WEAPON_SKILL_CHANCE)) {
+    if (!RARITY_IDS.includes(r))
+      E(`WEAPON_SKILL_CHANCE: неизвестная редкость "${r}"`);
+    if (!isNum(p) || p < 0 || p > 1)
+      E(`WEAPON_SKILL_CHANCE.${r}: шанс должен быть числом 0..1`);
   }
 
   for (const [id, sg] of Object.entries(SUPPORT_GEMS)) {

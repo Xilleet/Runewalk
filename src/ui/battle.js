@@ -2,7 +2,9 @@ import { battlefieldSig, getTileAt, getTileMods } from "../battlefield.js";
 import {
   activeUnit,
   enemyTier,
+  findPolaritySwapPartner,
   getCoverInfo,
+  getHeroWeaponSkill,
   getIntentPreview,
   getSkillSupports,
   heroCombatStats,
@@ -406,6 +408,10 @@ export function createBattleView(ctx) {
         badges.push(
           '<span class="bu-badge cover" title="Оплот: защита ÷2 и прикрывает весь ряд тыла">🧱 Весь тыл</span>',
         );
+      else if (h.riposte)
+        badges.push(
+          '<span class="bu-badge stun" title="Рипост: защита ÷2 и контратака на первый удар врага">⚔️ Рипост</span>',
+        );
       else if (h.defending)
         badges.push('<span class="bu-badge" title="Защита: урон ÷2">🛡️</span>');
       if (h.injured)
@@ -535,7 +541,12 @@ export function createBattleView(ctx) {
       }
       if (e.marked) {
         badges.push(
-          '<span class="bu-badge stun" title="Метка сокола: +15% точности и +25% крита по цели до конца раунда">🎯 Метка</span>',
+          '<span class="bu-badge stun" title="Метка охотника: +15% точности и +25% крита по цели до конца раунда">🎯 Метка</span>',
+        );
+      }
+      if (e.sundered) {
+        badges.push(
+          '<span class="bu-badge weak" title="Раскол брони: +20% входящего урона до конца раунда">🔨+20%</span>',
         );
       }
       if (e.weakened) {
@@ -581,7 +592,8 @@ export function createBattleView(ctx) {
         } else if (prev.type === "summon") {
           intentEl.className = "bu-intent summon";
           intentEl.textContent = "🪦 Призовёт";
-          intentEl.title = "Призовёт скелета в свободную клетку";
+          intentEl.title =
+            "Призовёт скелета-слугу в свободную клетку (макс. 4 врага в бою)";
         } else if (prev.type === "move") {
           intentEl.className = "bu-intent move";
           intentEl.textContent = prev.label;
@@ -997,6 +1009,91 @@ export function createBattleView(ctx) {
             .join("")
         : "";
 
+    let weaponSkillBtn = "";
+    const wSid =
+      act && act.kind === "hero" ? getHeroWeaponSkill(act.ref) : null;
+    if (wSid && SKILLS[wSid]) {
+      const sk = SKILLS[wSid];
+      const cd = (act.ref.cds && act.ref.cds[wSid]) || 0;
+      const off =
+        !heroTurn || cd > 0 || (sk.needTarget && !uiState.selectedTarget);
+      const pv = heroTurn
+        ? previewHeroAction(s, act.ref, targetObj, wSid, uiState.focusMode)
+        : null;
+      let pvTag = "";
+      let pvHint = "";
+      let shiftCells = "";
+      if (pv?.kind === "riposte") {
+        pvTag = " ⚔️";
+        pvHint = " — защита ÷2 и контратака (+25% ур., +25% точн., +1 ⚡)";
+      } else if (pv?.kind === "rune") {
+        pvTag = pv.refresh ? " 🛡️+1⚡" : " 🛡️✨";
+        pvHint = pv.refresh
+          ? " — защита ÷2, обновит Древнюю руну и вернёт +1 ⚡"
+          : " — защита ÷2 и создаст ✨ Древнюю руну на 4 х. (+15% крита, +1 ур.)";
+      } else if (pv?.kind === "attack") {
+        const rngStr =
+          pv.minDmg === pv.maxDmg
+            ? `${pv.minDmg}`
+            : `${pv.minDmg}–${pv.maxDmg}`;
+        const hitTag = pv.hits > 1 ? `×${pv.hits}` : "";
+        pvTag = ` ${rngStr}${hitTag}${pv.lethal === "sure" ? "💀" : ""}`;
+        pvHint = ` — по цели: ${rngStr}${hitTag} урона, 🎯 ${Math.round(pv.hitChance * 100)}%, 💥 ${Math.round(pv.critChance * 100)}%${pv.covered ? ` (🧱 −${pv.coverPct}%)` : ""}`;
+      }
+      if (heroTurn && targetObj?.grid) {
+        const { row: tr, col: tc } = targetObj.grid;
+        if (wSid === "wpn_cleave_row") {
+          const adj = c.enemies
+            .filter(
+              (e) =>
+                e !== targetObj &&
+                e.hp > 0 &&
+                e.grid &&
+                e.grid.row === tr &&
+                Math.abs(e.grid.col - tc) === 1,
+            )
+            .sort((a, b) =>
+              a.defending === b.defending
+                ? a.grid.col - b.grid.col
+                : a.defending
+                  ? -1
+                  : 1,
+            );
+          if (adj[0]) {
+            shiftCells = `${adj[0].grid.row},${adj[0].grid.col}:cleave`;
+            pvHint += ` · 🪓 заденет ${adj[0].name} и собьёт Блок`;
+          }
+        } else if (wSid === "wpn_knockback_bolt") {
+          if (tr === 0) {
+            const back = c.enemies.find(
+              (e) => e.hp > 0 && e.grid?.row === 1 && e.grid?.col === tc,
+            );
+            if (back) {
+              shiftCells = `0,${tc}:clash;1,${tc}:clash`;
+              pvHint += ` · 💥 столкнётся с ${back.name}: −${4 + tier} ОЗ обоим и 💫 оглушение`;
+            } else {
+              const dt = getTileAt(c, "enemy", { grid: { row: 1, col: tc } });
+              shiftCells = `1,${tc}:dest`;
+              pvHint += ` · 🏹 отбросит в тыл${tileShiftNote(dt)}`;
+            }
+          } else {
+            pvHint += ` · цель в тылу (−40% к след. атаке)`;
+          }
+        } else if (wSid === "wpn_polarity_swap") {
+          const partner = findPolaritySwapPartner(c, targetObj);
+          if (partner) {
+            shiftCells = `${tr},${tc}:swap;${partner.grid.row},${partner.grid.col}:swap`;
+            pvHint += ` · 🔄 поменяет местами с ${partner.name}`;
+          } else {
+            pvHint += ` · одиночная цель (−40% к след. атаке)`;
+          }
+        }
+      }
+      const shiftAttr = shiftCells ? ` data-shift-cells="${shiftCells}"` : "";
+      const armedCls = uiState.focusMode && !off ? " focus-armed" : "";
+      weaponSkillBtn = `<button class="btn skill-btn weapon-skill-btn${armedCls}" data-action="combat-skill" data-skill="${wSid}"${shiftAttr} data-hint="${esc(`${sk.emoji} ${sk.name} (навык оружия): ${sk.desc}${pvHint}`)}" title="${esc(sk.desc)}" ${off ? "disabled" : ""}>${sk.emoji} ${sk.name}${cd > 0 ? ` (${cd})` : pvTag} <kbd>Q</kbd></button>`;
+    }
+
     let atkLabel = minAtk ? `⚔️ Атака ${minAtk}–${maxAtk}` : "⚔️ Атака";
     let atkHint = `Обычная атака оружием (${minAtk}–${maxAtk} урона до защиты врага)`;
     let atkShiftAttr = "";
@@ -1037,6 +1134,7 @@ export function createBattleView(ctx) {
       <button class="btn focus-btn${uiState.focusMode ? " active" : ""}" data-action="combat-focus-toggle" data-hint="${focusHint}" ${heroTurn && heroFocus > 0 ? "" : "disabled"}>⚡ Фокус (${heroFocus}) <kbd>F</kbd></button>
       <button class="btn primary${uiState.focusMode && heroTurn ? " focus-armed" : ""}" data-action="combat-attack"${atkShiftAttr} data-hint="${esc(atkHint)}" ${heroTurn && uiState.selectedTarget ? "" : "disabled"}>${atkLabel} <kbd>1</kbd></button>
       ${skillBtns}
+      ${weaponSkillBtn}
       <button class="btn${uiState.moveMode ? " primary" : ""}${uiState.focusMode && heroTurn ? " focus-armed" : ""}" data-action="combat-move-toggle" data-hint="${moveHint}" ${heroTurn ? "" : "disabled"}>${uiState.focusMode ? "⚡ Рывок" : "👣 Шаг"} <kbd>4</kbd></button>
       <button class="btn" data-action="combat-defend" data-hint="${defHint}" ${heroTurn ? "" : "disabled"}>🛡️ Защита <kbd>5</kbd></button>
     </div>

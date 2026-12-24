@@ -1,6 +1,6 @@
 // input.js — все слушатели событий и реестр действий ACTIONS
 
-import { activeUnit, canSocketSupport } from "../combat.js";
+import { activeUnit, canSocketSupport, getHeroWeaponSkill } from "../combat.js";
 import { CLASSES, CONSUMABLES, SKILLS } from "../data.js";
 import { hide3dDice } from "../dice3d.js";
 import { getItem } from "../loot.js";
@@ -738,6 +738,9 @@ export function bindInput(ctx) {
     "forge-upgrade": (el, s) => {
       game.upgradeHeroItem(el.dataset.hero, el.dataset.slot);
     },
+    "forge-add-socket": (el, s) => {
+      game.addSocketToHero(el.dataset.hero, el.dataset.slot);
+    },
     "forge-pick-affix": (el, s) => {
       uiState.forgeDonorIdx = Number(el.dataset.idx);
       uiState.forgeAffixIdx = Number(el.dataset.af);
@@ -943,6 +946,22 @@ export function bindInput(ctx) {
           uiState.focusMode = false;
           game.combatAction("skill", {
             skillId: sid,
+            targetUid: uiState.selectedTarget,
+            focused: useFocus,
+          });
+        }
+        return;
+      }
+      if (e.code === "KeyQ") {
+        const wSid = getHeroWeaponSkill(act.ref);
+        const sk = wSid ? SKILLS[wSid] : null;
+        const cd = wSid && act.ref.cds ? act.ref.cds[wSid] || 0 : 0;
+        if (sk && cd <= 0 && (!sk.needTarget || uiState.selectedTarget)) {
+          const useFocus = uiState.focusMode;
+          uiState.moveMode = false;
+          uiState.focusMode = false;
+          game.combatAction("skill", {
+            skillId: wSid,
             targetUid: uiState.selectedTarget,
             focused: useFocus,
           });

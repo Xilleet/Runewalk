@@ -76,6 +76,7 @@ export function startCombat(state, enemyIds, opts = {}) {
   for (const h of state.party) {
     h.cds = {};
     h.defending = false;
+    h.riposte = false;
     h.weakened =
       opts.ambushed && h.hp > 0 && heroHasTrait(h, "coward") ? 1 : false;
     h.stunned = false;
@@ -129,6 +130,16 @@ export function startCombat(state, enemyIds, opts = {}) {
       cls: "cl-hit",
     });
   }
+  for (const h of state.party) {
+    if (h.hp > 0 && heroHasTrait(h, "cursed_blood") && enemies.length) {
+      const victim = state.rng.pick(enemies);
+      victim.weakened = Math.max(Number(victim.weakened) || 0, 1);
+      state.combat.log.push({
+        text: `🌑 Проклятый (${h.name}): ${victim.name} начинает бой ослабленным (−40%)!`,
+        cls: "cl-hit",
+      });
+    }
+  }
   buildOrder(state);
   state.phase = "combat";
   addLog(
@@ -178,6 +189,7 @@ function unitAlive(u) {
 function startUnitTurn(state, u) {
   if (!u) return;
   u.ref.defending = false;
+  u.ref.riposte = false;
   u.ref.bulwarkAll = false;
   u.ref._bulwarkFocusReady = false;
   if (u.kind === "hero" && u.ref.cds) {
@@ -204,6 +216,7 @@ function buildOrder(state) {
   const c = state.combat;
   for (const e of c.enemies) {
     e.marked = false;
+    e.sundered = false;
     if (e.hp > 0) e.intent = rollEnemyIntent(state, e);
   }
   const units = [

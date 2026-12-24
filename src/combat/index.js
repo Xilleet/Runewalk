@@ -34,5 +34,9 @@ export {
 export { heroCombatStats } from "./stats.js";
 export { previewHeroAction, performAttack, performMove } from "./attacks.js";
 export { performSkill } from "./skills/index.js";
+export {
+  getHeroWeaponSkill,
+  findPolaritySwapPartner,
+} from "./skills/weapons.js";
 export { executeAllyTurn, executeEnemyTurn } from "./ai.js";
 export { combatRewards, attemptFlee, reviveDowned } from "./rewards.js";

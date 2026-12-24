@@ -20,6 +20,9 @@ import {
   WEATHER_CONFIG,
   DEFAULT_WEATHER_WEIGHTS,
   WEAPONS,
+  WEAPON_FAMILIES,
+  WEAPON_FAMILY_SKILLS,
+  WEAPON_SKILL_CHANCE,
   ARMORS,
   TRINKETS,
   GEMS,
@@ -287,8 +290,15 @@ export function validateContent() {
 
   // --- 3а. Реестр боевых навыков (content/skills.js) ---
   for (const [sid, sk] of Object.entries(SKILLS)) {
-    if (sk.owner !== "hero" && sk.owner !== "enemy" && sk.owner !== "both")
-      E(`SKILLS.${sid}: owner должен быть "hero" | "enemy" | "both"`);
+    if (
+      sk.owner !== "hero" &&
+      sk.owner !== "enemy" &&
+      sk.owner !== "both" &&
+      sk.owner !== "weapon"
+    )
+      E(
+        `SKILLS.${sid}: owner должен быть "hero" | "enemy" | "both" | "weapon"`,
+      );
     if (sk.owner !== "enemy") {
       if (!isNum(sk.cd) || sk.cd < 0)
         E(`SKILLS.${sid}: cd не неотрицательное число`);
@@ -297,6 +307,23 @@ export function validateContent() {
       if (!Array.isArray(sk.tags) || !sk.tags.length)
         E(`SKILLS.${sid}: отсутствуют теги (tags)`);
     }
+  }
+
+  for (const [fam, sid] of Object.entries(WEAPON_FAMILY_SKILLS)) {
+    if (!WEAPON_FAMILIES[fam])
+      E(`WEAPON_FAMILY_SKILLS: неизвестный тип оружия "${fam}"`);
+    if (!SKILLS[sid])
+      E(`WEAPON_FAMILY_SKILLS.${fam}: навык "${sid}" не найден`);
+    else if (SKILLS[sid].owner !== "weapon")
+      E(
+        `WEAPON_FAMILY_SKILLS.${fam}: навык "${sid}" должен иметь owner="weapon"`,
+      );
+  }
+  for (const [r, p] of Object.entries(WEAPON_SKILL_CHANCE)) {
+    if (!RARITY_IDS.includes(r))
+      E(`WEAPON_SKILL_CHANCE: неизвестная редкость "${r}"`);
+    if (!isNum(p) || p < 0 || p > 1)
+      E(`WEAPON_SKILL_CHANCE.${r}: шанс должен быть числом 0..1`);
   }
 
   for (const [id, sg] of Object.entries(SUPPORT_GEMS)) {
